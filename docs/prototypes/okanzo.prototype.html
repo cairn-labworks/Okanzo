@@ -1617,8 +1617,9 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
       </label>
       <label class="control">Add holding action
         <select id="add-layout" class="lab-select">
-          <option value="expand">Expanding button</option>
-          <option value="dialog">Dialog (original)</option>
+          <option value="unified">Unified auto-detect</option>
+          <option value="expand">Expanding button (legacy)</option>
+          <option value="dialog">Dialog (legacy)</option>
         </select>
       </label>
       <label class="control">Valuation control
@@ -1943,7 +1944,7 @@ const state = {
   hidden:false,
   errors:{},
   message:'',
-  addLayout:params.get('add')==='dialog'?'dialog':'expand',
+  addLayout:['unified','expand','dialog'].includes(params.get('add'))?params.get('add'):'unified',
   addOpen:false,
   valuationControl:params.get('valuation')==='checkbox'?'checkbox':'selector',
   busy:false,
@@ -1973,9 +1974,10 @@ const state = {
 
 function getGuidedTourSteps() {
   const w = activeWording();
+  const unified = state.addLayout === 'unified';
   return [
     {target:'netWorth',screen:'home',icon:'coin',title:'Net worth',message:'What you own, minus what you owe, in one currency. Your data stays on this device.',selector:'.networth-card'},
-    {target:'addHolding',screen:'home',icon:'plus',title:'Add holding',message:'Tap +, then choose an asset you own or a liability you owe.',selector:'.add-launcher',tapSelector:'#add-trigger'},
+    {target:'addHolding',screen:'home',icon:'plus',title:'Add holding',message:unified?'Tap + to add anything you own or owe. Asset or liability is detected from the type.':'Tap +, then choose an asset you own or a liability you owe.',selector:unified?'#add-trigger':'.add-launcher',tapSelector:'#add-trigger'},
     {target:'assetEditor',screen:'editor',kind:'asset',icon:'trend',title:'Add asset',message:'Choose a type and add a value or quantity. Live quotes are optional.',selector:'#holding-start-fields',tapSelector:'#holding-type'},
     {target:'liabilityEditor',screen:'editor',kind:'liability',icon:'down',title:'Add liability',message:'Enter what you still owe, not the original loan amount. Save to update your net worth.',selector:'#holding-start-fields',tapSelector:'#holding-type'},
     {target:'categories',screen:'home',icon:'wallet',title:'What you own',message:'Tap a category to see its holdings. Switch to Liabilities to see what you owe.',selector:'.holding-group:has(.group-toggle[data-value="stock"])',tapSelector:'.group-toggle[data-value="stock"]'},
@@ -2843,6 +2845,7 @@ function homeGroups(dispCurr,sectionTotal) {
 }
 
 function addHoldingControl() {
+  if(state.addLayout==='unified')return `<button class="primary" id="add-trigger" data-action="add">${icon('plus')}Add holding</button>`;
   if(state.addLayout==='dialog')return `<button class="primary" data-action="add">${icon('plus')}Add holding</button>`;
   return `<div class="add-anchor"><div class="add-launcher${state.addOpen?' is-open':''}" id="add-launcher">
     <button class="add-trigger" id="add-trigger" data-action="add" aria-expanded="${state.addOpen}" aria-controls="add-options" aria-label="${state.addOpen?'Close add holding options':'Add holding'}">
@@ -3307,9 +3310,11 @@ function marketHelperHint() {
 
 function typeSelect() {
   const hint=state.kind==='asset'?'e.g. Stock, Cash, Valuables, Real estate':'e.g. Loan, Mortgage, Credit card';
+  const tp=currentType(),unifiedCreate=state.addLayout==='unified'&&draft().id===null;
+  const label=unifiedCreate&&tp.id==='other'?(state.kind==='asset'?'Other asset':'Other liability'):tp.label;
   return `<div class="field"><span id="type-label">Type</span>
     <button class="picker" id="holding-type" type="button" data-action="type-picker" data-entry-step aria-haspopup="dialog" aria-labelledby="type-label type-value">
-      ${icon(currentType().icon)}<span class="picker-value" id="type-value">${currentType().label}</span>${icon('down-chev')}
+      ${icon(tp.icon)}<span class="picker-value" id="type-value">${label}</span>${icon('down-chev')}
     </button><small class="hint">${hint}</small></div>`;
 }
 function currencySelect() {
@@ -3433,25 +3438,36 @@ function detailFields({canvas=false}={}) {
   return html;
 }
 const saveHint = invalid => state.busy?'Getting an example quote…':invalid?'Complete the required fields with valid values.':!isPriced()?'Ready to save without a price; refresh when available.':'All required details are ready.';
-function editorFooter(primary,action,{back=false}={}) {
+function editorFooter(primary,action,{back=false,cancel=false}={}) {
   const gated=action==='save'||action==='review',invalid=gated&&Object.keys(draftErrors()).length>0;
   return `<footer class="app-footer">
     ${gated?footerEstimate():''}
     <div class="footer-actions">
       ${back?`<button class="secondary" data-action="previous-step" aria-label="Previous step">${icon('back','dir-flip')}</button>`:''}
-      <button class="primary" data-action="${action}"${state.busy||invalid?' disabled':''}>${action==='save'&&draft().id!==null?'Save changes':primary}${action!=='save'?icon('next','dir-flip'):''}</button>
+      ${cancel?`<button class="secondary" style="flex:1" data-action="back">Cancel</button>`:''}
+      <button class="primary" style="${cancel?'flex:1':''}" data-action="${action}"${state.busy||invalid?' disabled':''}>${action==='save'&&draft().id!==null?'Save changes':primary}${action!=='save'?icon('next','dir-flip'):''}</button>
     </div>
     ${gated?`<p class="save-hint" id="save-help">${saveHint(invalid)}</p>`:''}
   </footer>`;
 }
+function detectedKindBadge() {
+  const isAsset=state.kind==='asset';
+  const tone=isAsset?'var(--positive)':'var(--negative)';
+  const bg=isAsset?'color-mix(in srgb, var(--positive) 14%, transparent)':'color-mix(in srgb, var(--negative) 14%, transparent)';
+  return `<div class="row" style="gap:8px;flex-wrap:wrap;margin:2px 0 16px" aria-live="polite">
+    <span class="badge-pill" style="background:${bg};color:${tone};border:0;display:inline-flex;align-items:center;gap:5px">${icon(isAsset?'trend':'down')}<span>${isAsset?'Asset':'Liability'}</span></span>
+    <span class="subtle" style="margin:0">${isAsset?'Added to net worth':'Subtracted from net worth'}</span>
+  </div>`;
+}
 function canvasView() {
+  const unifiedCreate=state.addLayout==='unified'&&draft().id===null;
   return `${editorAppBar()}<div class="app-scroll"><div class="page">
-    ${kindTabs()}
+    ${unifiedCreate?'':kindTabs()}
     <p class="app-eyebrow">To ${escapeHTML(state.portfolio)}</p>
-    <h1 class="page-title" tabindex="-1">${draft().id===null?'Add':'Edit'} ${state.kind}</h1>
-    <p class="app-copy">${state.kind==='asset'?'A little more of your picture, in one place.':'Keep what you owe in perspective.'}</p>
+    <h1 class="page-title" tabindex="-1">${unifiedCreate?'New entry':`${draft().id===null?'Add':'Edit'} ${state.kind}`}</h1>
+    ${unifiedCreate?detectedKindBadge():`<p class="app-copy">${state.kind==='asset'?'A little more of your picture, in one place.':'Keep what you owe in perspective.'}</p>`}
     ${offlineBanner()}${detailFields({canvas:true})}
-  </div></div>${editorFooter('Save '+state.kind,'save')}`;
+  </div></div>${editorFooter('Save '+state.kind,'save',{cancel:unifiedCreate})}`;
 }
 function guideView() {
   const choosing=state.phase==='type';
@@ -3643,7 +3659,7 @@ function startGuidedTour() {
   Object.assign(state,{
     variant:'A',portfolio:'Personal',defaultPortfolio:'Personal',lockedPortfolios:[],showUsdOnHome:false,simpleNetWorth:false,
     homeTab:'asset',filterOpen:false,quickFind:'',filterCollapsed:{},portfolioMenuOpen:false,portfolioCardMenu:null,
-    hidden:false,errors:{},message:'',addLayout:'expand',addOpen:false,busy:false,phase:'details',
+    hidden:false,errors:{},message:'',addLayout:'unified',addOpen:false,busy:false,phase:'details',
     portfolios:['Personal','Family','Business'],expanded:{},sorts:{},statSelections:{overview:null,assets:null,liabilities:null},
     trendRange:'3M',trendShowSeries:false,trendPinnedIndex:null,
     snapshots:{Personal:tourTrendSnapshots,Family:[],Business:[]},
@@ -3693,7 +3709,7 @@ function stopGuidedTour() {
 function applyGuidedTourDemo() {
   if(!guidedTour.active)return;
   clearTimeout(guidedTour.timer);guidedTour.timer=null;guidedTour.acted=true;
-  if(guidedTour.index===1)state.addOpen=true;
+  if(guidedTour.index===1&&state.addLayout==='expand')state.addOpen=true;
   if(guidedTour.index===4)state.expanded[groupKey('asset','stock')]=true;
   if(guidedTour.index===5)state.trendPinnedIndex=5;
   if(guidedTour.index===7)state.hidden=true;
@@ -3708,7 +3724,8 @@ function selectGuidedTourStep(index) {
   guidedTour.index=index;guidedTour.acted=false;
   Object.assign(state,{screen:step.screen,kind:step.kind||'asset',phase:'details',settingsSection:null,addOpen:false,hidden:false,expanded:{},statSelections:{overview:null,assets:null,liabilities:null},trendRange:'3M',trendShowSeries:false,trendPinnedIndex:null});
   render();
-  if(!state.reducedMotion&&[1,4,5,7].includes(index)){
+  const delayedSteps=state.addLayout==='expand'?[1,4,5,7]:[4,5,7];
+  if(!state.reducedMotion&&delayedSteps.includes(index)){
     guidedTour.timer=setTimeout(()=>{
       if(!guidedTour.active||guidedTour.index!==index)return;
       applyGuidedTourDemo();
@@ -3960,6 +3977,31 @@ function selectionPicker({eyebrow,title,items=[],closeFocus,placeholder='Search'
 }
 
 function typePicker() {
+  if(state.addLayout==='unified'&&draft().id===null){
+    selectionPicker({
+      eyebrow:'Asset or liability is detected automatically',title:'Choose type',closeFocus:'holding-type',
+      placeholder:'e.g. Stock, Cash, Credit card, Loan',
+      render(rawQuery=''){
+        const q=rawQuery.trim().toUpperCase();
+        const match=(tp,lbl,extra)=>!q||`${lbl} ${tp.hint} ${extra}`.toUpperCase().includes(q);
+        const assetRows=ASSETS.filter(tp=>match(tp,tp.id==='other'?'Other asset':tp.label,'Asset Assets')).map(tp=>{
+          const lbl=tp.id==='other'?'Other asset':tp.label,sel=state.kind==='asset'&&draft().type===tp.id;
+          return `<button class="picker-option" type="button" data-action="pick-unified-type" data-kind="asset" data-value="${tp.id}" aria-pressed="${sel}">${icon(tp.icon)}<span class="grow"><strong>${escapeHTML(lbl)}</strong><small>${escapeHTML(tp.hint)}</small></span>${sel?icon('check'):''}</button>`;
+        });
+        const liabRows=LIABILITIES.filter(tp=>match(tp,tp.id==='other'?'Other liability':tp.label,'Liability Liabilities')).map(tp=>{
+          const lbl=tp.id==='other'?'Other liability':tp.label,sel=state.kind==='liability'&&draft().type===tp.id;
+          return `<button class="picker-option" type="button" data-action="pick-unified-type" data-kind="liability" data-value="${tp.id}" aria-pressed="${sel}">${icon(tp.icon)}<span class="grow"><strong>${escapeHTML(lbl)}</strong><small>${escapeHTML(tp.hint)}</small></span>${sel?icon('check'):''}</button>`;
+        });
+        if(!assetRows.length&&!liabRows.length)return '<p class="picker-empty">No matching options.</p>';
+        let out='';
+        if(assetRows.length)out+=`<p class="app-eyebrow" style="color:var(--positive);display:flex;align-items:center;gap:6px;margin:6px 4px">${icon('trend')}<span>Assets</span></p>`+assetRows.join('');
+        if(assetRows.length&&liabRows.length)out+=`<hr style="border:0;border-top:1px solid var(--line);margin:8px 0">`;
+        if(liabRows.length)out+=`<p class="app-eyebrow" style="color:var(--negative);display:flex;align-items:center;gap:6px;margin:6px 4px">${icon('down')}<span>Liabilities</span></p>`+liabRows.join('');
+        return out;
+      }
+    });
+    return;
+  }
   selectionPicker({
     eyebrow:state.kind==='asset'?'What you own':'What you owe',title:'Choose a type',closeFocus:'holding-type',
     placeholder:'e.g. Stock, Valuables, Cash',
@@ -4238,6 +4280,13 @@ function previousStep() {
 }
 
 function addHolding(useDialog=false) {
+  if(state.addLayout==='unified'){
+    closeDialog();
+    const nextKind=useDialog?(state.saved?.kind||state.homeTab):state.homeTab;
+    const defaultType=nextKind==='liability'?'loan':'stock';
+    begin(nextKind,defaultType,true);
+    return;
+  }
   if(state.addLayout==='expand'&&!useDialog){
     if(state.screen!=='home'){goHome();setAddOpen(true,true);}else setAddOpen(!state.addOpen);
     return;
@@ -4578,6 +4627,24 @@ document.addEventListener('click',event=>{
   else if(action==='currency-picker')currencyPicker(false);
   else if(action==='exchange-picker')exchangePicker();
   else if(action==='market-picker')marketPicker();
+  else if(action==='pick-unified-type'){
+    pickerConfig=null;
+    const targetKind=btn.dataset.kind;
+    if(targetKind!==state.kind){
+      const prev=draft();
+      state.kind=targetKind;
+      const next=draft();
+      if(prev.name&&!next.name)next.name=prev.name;
+      next.currency=prev.currency;
+      next.notes=prev.notes;
+      if(prev.amount&&(!metals()||prev.useTotalValue))next.amount=prev.amount;
+      next.dirty=true;
+      state.errors={};
+    }
+    changeType(value);
+    closeDialog();render(true);
+    if(metals())metalPicker();else focusEditorStart();
+  }
   else if(action==='pick-type'){pickerConfig=null;changeType(value);closeDialog();render(true);if(metals())metalPicker();else focusEditorStart();}
   else if(action==='pick-metal'){
     const d=draft();

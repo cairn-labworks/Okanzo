@@ -107,8 +107,7 @@ class AppGuidedTour {
       destination: GuidedTourDestination.home,
       icon: ReleaseHighlightIcon.assets,
       title: 'Add holding',
-      description:
-          'Tap +, then choose an asset you own or a liability you owe.',
+      description: 'Tap + to add anything you own or owe. Asset or liability is detected from the type.',
     ),
     GuidedTourStep(
       target: GuidedTourTarget.assetEditor,

@@ -19,7 +19,6 @@ import 'package:okanzo/ui/components/guided_tour_welcome_dialog.dart';
 import 'package:okanzo/ui/components/net_worth_trend_card.dart';
 import 'package:okanzo/ui/components/whats_new_dialog.dart';
 import 'package:okanzo/ui/home/home_screen.dart';
-import 'package:okanzo/ui/home/add_holding_button.dart';
 import 'package:okanzo/ui/home/net_worth_card.dart';
 import 'package:okanzo/ui/portfolio/portfolio_screen.dart';
 import 'package:okanzo/ui/settings/settings_screen.dart';
@@ -93,8 +92,15 @@ void _expectTourStep(WidgetTester tester, int index, AppLocalizations strings) {
       expect(find.text('\$162,900'), findsOneWidget);
       expect(find.text('\$14,500'), findsOneWidget);
     case 1:
-      expect(find.text(strings.text('An asset')), findsOneWidget);
-      expect(find.text(strings.text('A liability')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(GuidedTourAddHoldingPreview),
+          matching: find.text(strings.text('Add holding')),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(strings.text('An asset')), findsNothing);
+      expect(find.text(strings.text('A liability')), findsNothing);
     case 2:
     case 3:
       _expectUnobscuredHighlight(
@@ -110,7 +116,8 @@ void _expectTourStep(WidgetTester tester, int index, AppLocalizations strings) {
         tester,
         labels: <String>['Apple Inc.', 'Global Index ETF'],
       );
-      expect(find.byType(AddHoldingButton), findsNothing);
+      expect(find.byKey(const ValueKey<String>('add-holding')), findsNothing);
+      expect(find.byType(GuidedTourAddHoldingPreview), findsNothing);
     case 5:
       expect(find.text('91%'), findsOneWidget);
       expect(find.text('91.8%'), findsOneWidget);
@@ -271,49 +278,47 @@ void main() {
       expect(find.text('\$148,400'), findsOneWidget);
       await capture(tester, '02-step1-home-networth-sample');
 
-      // Step 2 keeps the collapsed button visible before the simulated tap.
+      // Step 2 spotlights the unified Add holding button directly.
       await tester.tapAt(const Offset(8, 100));
       await tester.pump();
       await _waitForTapPreview(tester);
-      expect(find.text('An asset'), findsNothing);
-      final Rect collapsedAdd = _expectUnobscuredHighlight(tester);
-      await capture(tester, '03a-step2-collapsed-add-holding', settle: false);
       await tester.pumpAndSettle();
       expect(find.text('2 of 8'), findsOneWidget);
-      expect(find.text('Close'), findsOneWidget);
-      final Rect expandedAdd = _expectUnobscuredHighlight(tester);
-      expect(expandedAdd.height, greaterThan(collapsedAdd.height));
-      expect(expandedAdd.width, greaterThan(collapsedAdd.width));
+      expect(find.byType(GuidedTourAddHoldingPreview), findsOneWidget);
+      expect(find.text('An asset'), findsNothing);
+      _expectUnobscuredHighlight(tester);
       await capture(tester, '03-step2-home-add-holding');
 
-      // 4. Step 3 (Add Asset window preview with exact 12 × $225 = $2,700 & Save asset)
+      // 4. Step 3 (Unified New entry Asset preview with exact 12 × $225 = $2,700 & Save asset)
       await _tap(tester, find.text('Next'));
       expect(find.text('3 of 8'), findsOneWidget);
       expect(find.byType(GuidedTourHoldingPreview), findsOneWidget);
       expect(
         find.descendant(
           of: find.byType(GuidedTourHoldingPreview),
-          matching: find.text('Add asset'),
+          matching: find.text('New entry'),
         ),
         findsOneWidget,
       );
+      expect(find.text('Added to net worth'), findsOneWidget);
       expect(find.text('Apple Inc.'), findsOneWidget);
       expect(find.text('\$2,700'), findsOneWidget);
       expect(find.text('Save asset'), findsOneWidget);
       _expectUnobscuredHighlight(tester, labels: <String>['Type', 'Currency']);
       await capture(tester, '04-step3-add-asset-window');
 
-      // 5. Step 4 (Add Liability window preview with Currency, $14,500 & Save liability)
+      // 5. Step 4 (Unified New entry Liability preview with Currency, $14,500 & Save liability)
       await _tap(tester, find.text('Next'));
       expect(find.text('4 of 8'), findsOneWidget);
       expect(find.byType(GuidedTourHoldingPreview), findsOneWidget);
       expect(
         find.descendant(
           of: find.byType(GuidedTourHoldingPreview),
-          matching: find.text('Add liability'),
+          matching: find.text('New entry'),
         ),
         findsOneWidget,
       );
+      expect(find.text('Subtracted from net worth'), findsOneWidget);
       expect(find.text('Currency'), findsOneWidget);
       expect(find.text('Home Loan'), findsOneWidget);
       expect(find.text('Save liability'), findsOneWidget);
@@ -335,7 +340,8 @@ void main() {
         labels: <String>['Apple Inc.', 'Global Index ETF'],
       );
       expect(expandedCategory.height, greaterThan(collapsedCategory.height));
-      expect(find.byType(AddHoldingButton), findsNothing);
+      expect(find.byKey(const ValueKey<String>('add-holding')), findsNothing);
+      expect(find.byType(GuidedTourAddHoldingPreview), findsNothing);
       await capture(tester, '06-step5-home-categories');
 
       // 7. Step 6 (Portfolio growth trend chart in Statistics)

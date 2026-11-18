@@ -33,8 +33,9 @@ import 'package:okanzo/ui/components/guided_tour_welcome_dialog.dart';
 import 'package:okanzo/ui/components/holding_editor_chrome.dart';
 import 'package:okanzo/ui/components/net_worth_trend_card.dart';
 import 'package:okanzo/ui/components/whats_new_dialog.dart';
+import 'package:okanzo/ui/holding/holding_create_screen.dart'
+    show DetectedHoldingKindBanner;
 import 'package:okanzo/ui/home/home_screen.dart';
-import 'package:okanzo/ui/home/add_holding_button.dart';
 import 'package:okanzo/ui/home/net_worth_card.dart';
 import 'package:okanzo/ui/lock/lock_screen.dart';
 import 'package:okanzo/ui/navigation/guided_tour_view_model.dart';
@@ -640,7 +641,7 @@ void main() {
 
     for (final int step in <int>[1, 4]) {
       testWidgets(
-        'leaving expanding step ${step + 1} waits for the next spotlight to settle',
+        'leaving tour step ${step + 1} waits for the next spotlight to settle',
         (WidgetTester tester) async {
           await tester.pumpWidget(
             AppScope(
@@ -657,7 +658,12 @@ void main() {
           await tester.pump(const Duration(milliseconds: 16));
           await tester.pump(const Duration(milliseconds: 80));
           expect(
-            find.text(step == 1 ? 'An asset' : 'Apple Inc.'),
+            step == 1
+                ? find.descendant(
+                    of: find.byType(GuidedTourAddHoldingPreview),
+                    matching: find.text('Add holding'),
+                  )
+                : find.text('Apple Inc.'),
             findsOneWidget,
           );
           await tester.tap(find.text('Next'));
@@ -945,7 +951,7 @@ void main() {
     });
 
     testWidgets(
-      'expanded Add holding keeps its shadow and rounded viewport with short large-text space',
+      'GuidedTourAddHoldingPreview fits short large-text viewports cleanly without overflow',
       (WidgetTester tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = const Size(390, 420);
@@ -953,58 +959,26 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-        final bool disabledShadows = debugDisableShadows;
-        debugDisableShadows = false;
-        try {
-          final GlobalKey boundary = GlobalKey();
-          await tester.pumpWidget(
-            RepaintBoundary(
-              key: boundary,
-              child: MaterialApp(
-                home: Scaffold(
-                  backgroundColor: Colors.white,
-                  body: Align(
-                    alignment: Alignment.topRight,
-                    child: Padding(
-                      padding: EdgeInsets.only(top: 100, bottom: 40, right: 24),
-                      child: AddHoldingButton(
-                        onAsset: () {},
-                        onLiability: () {},
-                      ),
-                    ),
-                  ),
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            localizationsDelegates: <LocalizationsDelegate<dynamic>>[
+              AppLocalizations.delegate,
+            ],
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomRight,
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: GuidedTourAddHoldingPreview(),
                 ),
               ),
             ),
-          );
-          final Finder button = find.byKey(
-            const ValueKey<String>('add-holding'),
-          );
-          final Rect anchor = tester.getRect(button);
-          await tester.tap(button);
-          await tester.pumpAndSettle();
-          final Rect surface = tester.getRect(
-            find.byKey(const ValueKey<String>('expanded-add-holding')),
-          );
-          expect(surface.top, greaterThanOrEqualTo(0));
-          expect(surface.bottom, closeTo(anchor.bottom, 0.1));
-          final List<Color> pixels = await _pixelsAt(tester, boundary, <Offset>[
-            Offset(surface.center.dx, anchor.bottom + 3),
-            Offset(surface.left - 20, anchor.bottom + 3),
-          ]);
-          expect(
-            pixels.first.computeLuminance(),
-            lessThan(pixels.last.computeLuminance()),
-            reason: 'The elevated surface shadow must extend below its bounds',
-          );
-          await tester.ensureVisible(find.text('Close'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Close'));
-          await tester.pumpAndSettle();
-          expect(tester.takeException(), isNull);
-        } finally {
-          debugDisableShadows = disabledShadows;
-        }
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Add holding'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       },
     );
 
@@ -1088,15 +1062,18 @@ void main() {
         await _selectTourStep(tester, 2);
         await tester.pumpAndSettle();
 
-        expect(find.byType(HoldingEditorHeading), findsOneWidget);
+        expect(find.byType(DetectedHoldingKindBanner), findsOneWidget);
         expect(find.byType(HoldingEditorFooter), findsOneWidget);
         for (final String label in <String>[
+          'New entry',
+          'Added to net worth',
           'Type',
           'Currency',
           'Exchange',
           'Company or Ticker',
           'Quantity',
           'Custom name (optional)',
+          'Cancel',
         ]) {
           expect(find.text(label), findsOneWidget);
         }
@@ -1110,7 +1087,7 @@ void main() {
           find.descendant(of: preview, matching: find.byType(AppBar)),
         );
         final Rect heading = tester.getRect(
-          find.descendant(of: preview, matching: find.text('Add asset')),
+          find.descendant(of: preview, matching: find.text('New entry')),
         );
         expect(heading.top, greaterThanOrEqualTo(appBar.bottom));
         expect(footer.top, greaterThan(fields.bottom));
@@ -1152,41 +1129,36 @@ void main() {
       },
     );
 
-    testWidgets(
-      'tour Add holding matches the real expanded button dimensions',
-      (WidgetTester tester) async {
-        await repository.setLastSeenVersion(AppReleaseNotes.currentVersion);
-        await repository.setGuidedTourSeen(true);
-        await tester.pumpWidget(
-          AppScope(
-            container: _TourTestContainer(repository),
-            child: const OkanzoApp(),
-          ),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey<String>('add-holding')));
-        await tester.pumpAndSettle();
-        final Size actualSize = tester.getSize(
-          find.byKey(const ValueKey<String>('expanded-add-holding')),
-        );
-        await tester.tap(find.text('Close'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Settings'));
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find.byKey(const ValueKey<String>('settings-guided-tour-card')),
-        );
-        await tester.pumpAndSettle();
-        await _selectTourStep(tester, 1);
-        await tester.pumpAndSettle();
+    testWidgets('tour Add holding matches the real unified button dimensions', (
+      WidgetTester tester,
+    ) async {
+      await repository.setLastSeenVersion(AppReleaseNotes.currentVersion);
+      await repository.setGuidedTourSeen(true);
+      await tester.pumpWidget(
+        AppScope(
+          container: _TourTestContainer(repository),
+          child: const OkanzoApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final Size actualSize = tester.getSize(
+        find.byKey(const ValueKey<String>('add-holding')),
+      );
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('settings-guided-tour-card')),
+      );
+      await tester.pumpAndSettle();
+      await _selectTourStep(tester, 1);
+      await tester.pumpAndSettle();
 
-        final Size previewSize = tester.getSize(
-          find.byType(GuidedTourAddHoldingPreview),
-        );
-        expect(previewSize.width, closeTo(actualSize.width, 1));
-        expect(previewSize.height, closeTo(actualSize.height, 1));
-      },
-    );
+      final Size previewSize = tester.getSize(
+        find.byType(GuidedTourAddHoldingPreview),
+      );
+      expect(previewSize.width, closeTo(actualSize.width, 1));
+      expect(previewSize.height, closeTo(actualSize.height, 1));
+    });
 
     testWidgets(
       'keeps GuidedTourOverlay completely unmounted during normal app usage',
@@ -1218,36 +1190,7 @@ void main() {
     );
 
     testWidgets(
-      'keeps Add holding collapsed while its spotlight is still settling',
-      (WidgetTester tester) async {
-        await tester.pumpWidget(
-          AppScope(
-            container: _TourTestContainer(repository),
-            child: const OkanzoApp(),
-          ),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Start tour'));
-        await tester.pumpAndSettle();
-        await _selectTourStep(tester, 1);
-        await tester.pump(const Duration(seconds: 2));
-        await tester.pump(const Duration(milliseconds: 400));
-
-        expect(find.text('An asset'), findsNothing);
-        expect(
-          find.descendant(
-            of: find.byType(GuidedTourAddHoldingPreview),
-            matching: find.text('Add holding'),
-          ),
-          findsOneWidget,
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('An asset'), findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      'shows Add holding collapsed, then visibly morphs after the simulated tap',
+      'spotlights the unified Add holding button with a centered tap preview and no manual kind chooser',
       (WidgetTester tester) async {
         await tester.pumpWidget(
           AppScope(
@@ -1260,7 +1203,7 @@ void main() {
         await tester.pumpAndSettle();
         await _selectTourStep(tester, 1);
         await _waitForTapPreview(tester);
-        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pumpAndSettle();
 
         final Finder preview = find.byType(GuidedTourAddHoldingPreview);
         expect(
@@ -1268,21 +1211,13 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('An asset'), findsNothing);
-        final Rect collapsed = tester.getRect(preview);
-        expect(_tourTip(tester).overlaps(collapsed), isFalse);
-
-        await tester.pump(const Duration(milliseconds: 820));
-        await tester.pump(const Duration(milliseconds: 180));
-        final Rect transitioning = tester.getRect(preview);
-        await tester.pumpAndSettle();
-        final Rect expanded = tester.getRect(preview);
-
-        expect(find.text('An asset'), findsOneWidget);
-        expect(find.text('A liability'), findsOneWidget);
-        expect(transitioning.height, greaterThan(collapsed.height));
-        expect(transitioning.height, lessThan(expanded.height));
-        expect(expanded.width, greaterThan(collapsed.width));
-        expect(_tourTip(tester).overlaps(expanded), isFalse);
+        expect(find.text('A liability'), findsNothing);
+        final Rect buttonRect = tester.getRect(preview);
+        final Offset touch = tester.getCenter(
+          find.byKey(const ValueKey<String>('guided-tour-tap-preview')),
+        );
+        expect(buttonRect.contains(touch), isTrue);
+        expect(_tourTip(tester).overlaps(buttonRect), isFalse);
         expect(tester.binding.hasScheduledFrame, isFalse);
       },
     );
@@ -1530,13 +1465,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Global Index ETF'), findsOneWidget);
-        final Finder addHolding = find.byType(AddHoldingButton);
-        if (addHolding.evaluate().isNotEmpty) {
-          expect(
-            _tourHighlight(tester).overlaps(tester.getRect(addHolding)),
-            isFalse,
-          );
-        }
+        expect(find.byKey(const ValueKey<String>('add-holding')), findsNothing);
+        expect(find.byType(GuidedTourAddHoldingPreview), findsNothing);
       },
     );
 
@@ -1645,15 +1575,16 @@ void main() {
         expect(find.text('No assets yet'), findsNothing);
         expect(find.text('Back'), findsNothing);
 
-        // Step 2: Home - Expanded Add holding morph
+        // Step 2: Home - Unified Add holding button spotlight
         await tester.tap(find.text('Next'));
         await tester.pumpAndSettle();
         expect(find.text('2 of 8'), findsOneWidget);
         expect(_tourText('Add holding'), findsOneWidget);
-        expect(find.text('Close'), findsOneWidget);
+        expect(find.byType(GuidedTourAddHoldingPreview), findsOneWidget);
+        expect(find.text('An asset'), findsNothing);
         expect(find.text('Back'), findsOneWidget);
 
-        // Step 3: Add Asset window preview (Apple Inc., 12 × $225 = $2,700 + Save asset)
+        // Step 3: Unified New entry Asset preview (Apple Inc., 12 × $225 = $2,700 + Save asset)
         await tester.tap(find.text('Next'));
         await tester.pumpAndSettle();
         expect(find.text('3 of 8'), findsOneWidget);
@@ -1662,16 +1593,17 @@ void main() {
         expect(
           find.descendant(
             of: find.byType(GuidedTourHoldingPreview),
-            matching: find.text('Add asset'),
+            matching: find.text('New entry'),
           ),
           findsOneWidget,
         );
+        expect(find.text('Added to net worth'), findsOneWidget);
         expect(find.text('Apple Inc.'), findsOneWidget);
         expect(find.text('12 × \$225'), findsOneWidget);
         expect(find.text('\$2,700'), findsOneWidget);
         expect(find.text('Save asset'), findsOneWidget);
 
-        // Step 4: Add Liability window preview (Home Loan, Currency, $14,500 above Save liability)
+        // Step 4: Unified New entry Liability preview (Home Loan, Currency, $14,500 above Save liability)
         await tester.tap(find.text('Next'));
         await tester.pumpAndSettle();
         expect(find.text('4 of 8'), findsOneWidget);
@@ -1680,10 +1612,11 @@ void main() {
         expect(
           find.descendant(
             of: find.byType(GuidedTourHoldingPreview),
-            matching: find.text('Add liability'),
+            matching: find.text('New entry'),
           ),
           findsOneWidget,
         );
+        expect(find.text('Subtracted from net worth'), findsOneWidget);
         expect(find.text('Currency'), findsOneWidget);
         expect(find.text('Home Loan'), findsOneWidget);
         expect(find.text('Save liability'), findsOneWidget);

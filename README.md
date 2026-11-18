@@ -91,7 +91,7 @@ Your financial data is stored **encrypted on your device** and never leaves it, 
 - **Simple net worth** (`Settings → Currency → Simple net worth`) shortens only the home headline from 1,000 upward (`$7K`, `$165.3M`, or `₹1.65 Cr` in INR lakh/crore) while keeping detailed totals exact
 - **Multiple portfolios** (*Personal*, *Family*, *Business*), each with a distinct name (ignoring case and surrounding spaces), explicit **Viewing** vs. **Default** badges, and 1-tap switching
 - **Custom ordering**: long-press and drag to reorder categories; arrange holdings inside a category using its **Sort or arrange** menu
-- **Canvas holding entry**: the compact bottom-right **Add holding** button expands in place over a blurred background, without moving the portfolio list. Choose **An asset** or **A liability**. The amount-led editors use outlined fields and searchable type/currency/exchange dialogs. A live **Estimated value** for assets or **Outstanding amount** for liabilities appears above the pinned Save button. Name or Custom name identifies each holding, without a separate Notes field; previously stored notes remain preserved. Switch between asset and liability tabs without losing either draft; Back protects unsaved changes, and Save is available once the required fields are valid.
+- **Canvas holding entry**: tapping the compact bottom-right **Add holding** button opens a unified **New entry** screen that automatically detects whether the entry is an **Asset** or a **Liability** from the selected **Type** (`↗ Asset · Added to net worth` / `↘ Liability · Subtracted from net worth`). The amount-led editors use outlined fields and grouped/searchable type, currency and exchange pickers. A live **Estimated value** for assets or **Outstanding amount** for liabilities appears above the pinned Cancel/Save actions. Name or Custom name identifies each holding, without a separate Notes field; previously stored notes remain preserved. Back protects unsaved changes, Cancel remains available during automatic quote lookups, and Save is available once the required fields are valid.
 - **Amount precision**: if an amount or quantity would lose digits when saved, the editor keeps what you typed and disables Save until you correct it. This also applies to large whole numbers.
 - **Holding details and order**: tap a holding for its valuation provenance (**Market quote** vs. **Manual valuation**), converted base-currency value, portfolio percentage share bar, Edit, or isolated confirmed Delete. The category's **Sort or arrange** menu offers name/value sorting and **Arrange manually**; saved custom order is preserved when trying other sorts. Sort choices are session-scoped and separate for each portfolio/category.
 - **Readable names and quotes**: newly entered names and custom names are limited to 60 user-perceived characters, with a counter. Search suggestions appear directly below the search field. Tap a selected market holding to search again; selecting a stock, fund or crypto listing fetches its price once automatically, without waiting for a quantity. An unavailable quote does not block saving offline.
@@ -115,7 +115,7 @@ Your financial data is stored **encrypted on your device** and never leaves it, 
 
 ### Focused forms & statistics
 
-- **Focused entry forms**: a large page heading leads into the value or live estimate, compact type/currency/exchange chips (long-press the exchange chip for suffix guidance), paired underlined valuation fields with distinct labels and muted placeholders, expandable optional notes and an inline save button
+- **Focused entry forms**: unified creation automatically classifies entries as an **Asset** or **Liability** from the selected type, with a large page heading leading into the value or live estimate, compact type/currency/exchange pickers (long-press the exchange chip for suffix guidance), paired valuation fields with distinct labels and muted placeholders, and pinned Cancel/Save actions
 - **Guided field entry**: selecting an editor option or pressing **Next/Enter** in a single-line input moves to the next empty required field, skipping completed and optional fields. Finishing closes the keyboard; tap **Save** to save.
 - **Statistics**: interactive donut charts breaking down overview (assets vs. liabilities), assets by category and warm-terracotta liabilities by category in your base currency, with 1-decimal percentage shares alongside amounts in every legend row
 - **Guided tour**: optional first-launch invitation and 8 short, contextual tips across **Home**, the **Add asset** & **Add liability** windows, **Statistics** and **Portfolios**. Gentle spotlights and safe tap demonstrations explain the controls using sample data. Tap the page or **Next** to continue, use **Back**, select a step from the progress counter, or **Skip** anytime. Replay from **Settings** (`Settings → Guided tour` or `Settings → About → Guided tour`). Exiting restores the starting tab and Home filter; no sample holdings are saved, and no tour animations or measurements run while inactive.
@@ -352,13 +352,13 @@ dialogs, and the **App lock** gate), all three theme styles (**Sage Polish**,
 and **System**),
 adaptive phone (`<600dp`) and wide `NavigationRail` (`>=600dp`) shells, and
 standardized `OkanzoMark` / `OkanzoVaultMark` branding. It also preserves both
-the shipped **Canvas** holding editor and the alternative **Guide** study flow
-(`?variant=A&add=expand` for Canvas or `?variant=B` for Guide; `?style=classic|sculpted|liquid-glass`;
+the shipped **Canvas** holding editor (defaulting to unified **New entry** with automatic Asset/Liability detection by type) and the alternative **Guide** study flow
+(`?variant=A&add=unified` for unified Canvas, `?variant=A&add=expand` for legacy expanding chooser, or `?variant=B` for Guide; `?style=classic|sculpted|liquid-glass`;
 `?mode=light|dark|oled-dark|system`; `?orient=portrait|landscape`).
 To preview **OLED Dark**, use `?mode=oled-dark` or
 choose it in **Settings → Appearance**. Toggle between Dark and OLED Dark on
 the same screen to compare the regular dark background with true black.
-Try **Add holding → An asset**, then choose **Valuables** as the type.
+Try **Add holding**, then choose **Valuables** as the type.
 The type picker opens the precious-item picker directly after choosing Valuables.
 Choosing a supported metal then opens its purity picker before returning to the form.
 Supported metals use weight, purity, and an editable sample per-gram rate.
@@ -395,9 +395,9 @@ to preview the first-launch invitation (`?tour=welcome`) and the current
 and editor drafts are isolated for the tour and restored on exit. Try page taps,
 the step chooser, **Back**, **Skip**, keyboard arrows, and **Escape**, including
 wide windows, RTL layout, large text, and **Remove animations**.
-The **Add holding** tip starts with the collapsed button and demonstrates its
-expansion using the same control surface as the app. The editor previews reuse
-the real form controls and pinned save footer, highlighting **Type / Currency**;
+The **Add holding** tip spotlights the unified button that opens **New entry**,
+where Asset vs. Liability is detected automatically from the chosen type. The editor previews reuse
+the real form controls and pinned Cancel/Save footer, highlighting **Type / Currency**;
 the category tip
 keeps both the collapsed header and revealed holdings in the spotlight, and the
 **Net worth over time** tip spotlights the portfolio growth curve and
