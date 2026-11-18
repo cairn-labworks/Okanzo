@@ -15,10 +15,11 @@ import 'package:okanzo/data/repository/portfolio_repository.dart';
 import 'package:okanzo/data/repository/settings_repository.dart';
 import 'package:okanzo/di/app_container.dart';
 import 'package:okanzo/domain/model/asset_type.dart';
+import 'package:okanzo/domain/model/holding_type.dart';
 import 'package:okanzo/domain/model/liability_type.dart';
 import 'package:okanzo/domain/model/net_worth_summary.dart';
 import 'package:okanzo/l10n/app_localizations.dart';
-import 'package:okanzo/ui/components/holding_create_screen.dart';
+import 'package:okanzo/ui/holding/holding_create_screen.dart';
 import 'package:okanzo/ui/home/home_screen.dart';
 import 'package:okanzo/ui/home/home_view_model.dart';
 import 'package:okanzo/ui/home/net_worth_card.dart';
@@ -652,7 +653,10 @@ void main() {
         container: container,
         child: MaterialApp(
           theme: light,
-          home: const HoldingCreateScreen(portfolioId: 1, asset: false),
+          home: const HoldingCreateScreen(
+            portfolioId: 1,
+            initialType: HoldingType.liability(LiabilityType.loan),
+          ),
         ),
       ),
     );
@@ -666,13 +670,13 @@ void main() {
           ?.color,
       finance.negative,
     );
-    final TextButton liabilityTab = tester.widget<TextButton>(
-      find.widgetWithText(TextButton, 'Liability / I owe'),
+    final Text detectedBadge = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('detected-holding-kind')),
+        matching: find.text('Liability'),
+      ),
     );
-    expect(
-      liabilityTab.style?.foregroundColor?.resolve(const <WidgetState>{}),
-      finance.negative,
-    );
+    expect(detectedBadge.style?.color, finance.negative);
     final TextField prominentField = tester
         .widgetList<TextField>(find.byType(TextField))
         .first;
