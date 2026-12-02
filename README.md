@@ -118,10 +118,10 @@ Your financial data is stored **encrypted on your device** and never leaves it, 
 </td>
 <td width="50%" valign="top">
 
-### Mineral Ledger, Midnight & 21 languages
+### Sage Polish, Liquid Glass & 21 languages
 
 - **Unified precision UI**: warm alabaster and stone surfaces in Light mode, deep-green Midnight surfaces in Dark mode, sage accents, non-alarmist warm terracotta liabilities, tabular number typography, quiet inset cards and subtle separators across every screen
-- **Settings → Appearance → Theme style** offers **Original**, **Sculpted** (layered satin surfaces and tactile buttons), and **Liquid Glass** (frosted translucent surfaces and light-catching edges). **Theme** independently selects **Light**, **Dark**, or **System default**. The new styles use softened paper/sage light surfaces and support all three appearance modes; Original preserves the existing Light/Midnight palettes. Wallpaper-derived colors are not used.
+- **Settings → Appearance → Theme style** offers **Sage Polish** (formerly Original, with warm paper in Light and the Midnight palette in Dark), **Sculpted** (layered satin surfaces and tactile buttons), and **Liquid Glass** (frosted translucent surfaces and softer reflections). **Theme** independently selects **Light**, **Dark**, or **System default**. All styles use clearer field boundaries and chart colors tuned to each appearance. Wallpaper-derived colors are not used.
 - **Grouped settings** (**Appearance**, **Currency**, **Security**, **Data**, **About**) and adaptive navigation (bottom bar on phones, navigation rail on tablets and wide windows)
 - **21 languages** with immediate override or automatic device-language selection, including right-to-left Arabic layout
 
@@ -418,7 +418,7 @@ flutter drive -d <emulator-id> --use-application-binary build/app/outputs/flutte
 ```
 
 Build with `--dart-define=CANVAS_STORED_GLASS=true` to verify that this journey
-pins Original even when Liquid Glass was stored; the previous theme is restored.
+pins Sage Polish even when Liquid Glass was stored; the previous theme is restored.
 
 The Valuables regression uses the same driver and `CANVAS_EVIDENCE`, with
 `--target integration_test/valuables_test.dart` when building. It verifies the

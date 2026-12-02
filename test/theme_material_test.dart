@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:okanzo/domain/model/app_theme.dart';
 import 'package:okanzo/domain/model/net_worth_summary.dart';
+import 'package:okanzo/ui/components/form_components.dart';
 import 'package:okanzo/ui/components/ui_components.dart';
 import 'package:okanzo/ui/home/net_worth_card.dart';
 import 'package:okanzo/ui/theme/app_material.dart';
@@ -34,6 +35,63 @@ Widget _app(AppTheme style, Brightness brightness, Widget child) => MaterialApp(
 );
 
 void main() {
+  testWidgets('Canvas control boundaries remain visible in every appearance', (
+    tester,
+  ) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    for (final AppTheme style in [
+      AppTheme.classic,
+      AppTheme.sculpted,
+      AppTheme.liquidGlass,
+    ]) {
+      for (final Brightness brightness in Brightness.values) {
+        await tester.pumpWidget(
+          _app(
+            style,
+            brightness,
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LabeledTextField(
+                  label: 'Value',
+                  controller: controller,
+                  canvas: true,
+                  prominent: true,
+                ),
+                LabeledTextField(
+                  label: 'Name',
+                  controller: controller,
+                  canvas: true,
+                ),
+              ],
+            ),
+          ),
+        );
+        final Iterable<Element> fields = find.byType(TextField).evaluate();
+        final Color page = Theme.of(fields.first).colorScheme.surface;
+        for (final Element field in fields) {
+          final InputDecoration decoration =
+              (field.widget as TextField).decoration!;
+          final Color fill = decoration.filled!
+              ? Color.alphaBlend(decoration.fillColor!, page)
+              : page;
+          final Color edge = decoration.enabledBorder!.borderSide.color;
+          for (final Color background in [page, fill]) {
+            final double ratio =
+                (edge.computeLuminance() + .05) /
+                (background.computeLuminance() + .05);
+            expect(
+              ratio >= 1 ? ratio : 1 / ratio,
+              greaterThanOrEqualTo(3),
+              reason: '$style $brightness ${decoration.enabledBorder}',
+            );
+          }
+        }
+      }
+    }
+  });
+
   testWidgets('pushed glass pages own an opaque route backdrop', (
     WidgetTester tester,
   ) async {

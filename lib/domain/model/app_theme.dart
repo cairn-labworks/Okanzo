@@ -3,7 +3,7 @@
 /// [midnight] is retained for legacy dark-mode preferences. The other styles
 /// support light, dark and system appearances.
 enum AppTheme {
-  classic('CLASSIC', 'Original', 'Sage, adapts to light and dark'),
+  classic('CLASSIC', 'Sage Polish', 'Sage, adapts to light and dark'),
   midnight('MIDNIGHT', 'Midnight', 'Deep green and sage, always dark'),
   sculpted('SCULPTED', 'Sculpted', 'Satin surfaces and tactile controls'),
   liquidGlass(
