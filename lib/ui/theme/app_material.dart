@@ -68,14 +68,14 @@ class AppSurface extends StatelessWidget {
     } else if (style.isGlass) {
       fills = dark
           ? const <Color>[
-              Color(0xC7355343),
-              Color(0xB81B2C24),
-              Color(0xD6243B30),
+              Color(0xD72D4B3E),
+              Color(0xD11C322A),
+              Color(0xE2243C33),
             ]
           : const <Color>[
-              Color(0xD9EDF0E5),
-              Color(0xABE8ECDC),
-              Color(0xCCE3E9D9),
+              Color(0xE8F7FAF1),
+              Color(0xDCECF5E9),
+              Color(0xE6E0EDE2),
             ];
     } else {
       fills = dark
@@ -92,7 +92,7 @@ class AppSurface extends StatelessWidget {
           : <Color>[colors.surfaceContainerLowest, colors.surfaceContainerLow];
     }
     final Color rim = style.isGlass
-        ? (dark ? const Color(0x6BECFFF0) : const Color(0xA6F5F7E5))
+        ? (dark ? const Color(0x5CE2FAEB) : const Color(0xC9FCFFF9))
         : Color.lerp(colors.outlineVariant, colors.primary, .18)!;
     final BoxDecoration decoration = BoxDecoration(
       gradient: LinearGradient(
@@ -105,7 +105,7 @@ class AppSurface extends StatelessWidget {
     );
     final List<BoxShadow> shadows = <BoxShadow>[
       BoxShadow(
-        color: Colors.black.withValues(alpha: dark ? .24 : .08),
+        color: Colors.black.withValues(alpha: dark ? .21 : .06),
         blurRadius: control ? 4 : 20,
         offset: Offset(0, control ? 2 : 8),
       ),
@@ -145,14 +145,14 @@ class AppThemeBackground extends StatelessWidget {
     final bool dark = colors.brightness == Brightness.dark;
     final List<(Alignment, Color)> lights = dark
         ? const <(Alignment, Color)>[
-            (Alignment(-1, -.8), Color(0x6682B18C)),
-            (Alignment(1, .2), Color(0x596D9E98)),
-            (Alignment(-.5, 1), Color(0x38879668)),
+            (Alignment(-1, -.8), Color(0x497AAC8F)),
+            (Alignment(1, .2), Color(0x3D6CA49D)),
+            (Alignment(-.5, 1), Color(0x236A8B67)),
           ]
         : const <(Alignment, Color)>[
-            (Alignment(-1, -.8), Color(0x7093B79B)),
-            (Alignment(1, .2), Color(0x80B8D3CE)),
-            (Alignment(-.5, 1), Color(0x7AD7D1B4)),
+            (Alignment(-1, -.8), Color(0x47A5C6AE)),
+            (Alignment(1, .2), Color(0x60B3D6CC)),
+            (Alignment(-.5, 1), Color(0x38DADCB8)),
           ];
     return ColoredBox(
       color: colors.surface,

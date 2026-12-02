@@ -322,7 +322,7 @@ class _StockSearchFieldState extends State<StockSearchField> {
                     ? colors.error
                     : _focus.hasFocus
                     ? colors.primary
-                    : canvasBoxBorderColor(colors),
+                    : colors.outline,
                 width: _focus.hasFocus ? 1.5 : 1,
               ),
             ),

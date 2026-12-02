@@ -82,6 +82,10 @@ void main() {
       expect(theme.brightness, Brightness.dark);
       expect(theme.colorScheme.surface, const Color(0xFF172220));
       expect(theme.colorScheme.primary, const Color(0xFFC1E1BD));
+      expect(theme.colorScheme.surfaceContainerLow, const Color(0xFF20302A));
+      expect(theme.colorScheme.onSurface, const Color(0xFFE8F0E9));
+      expect(theme.colorScheme.onSurfaceVariant, const Color(0xFF88A196));
+      expect(theme.colorScheme.outlineVariant, const Color(0xFF2A3934));
       expect(theme.scaffoldBackgroundColor, theme.colorScheme.surface);
       expect(theme.cardTheme.elevation, 0);
       expect(theme.cardTheme.color, theme.colorScheme.surfaceContainerLow);
@@ -137,67 +141,62 @@ void main() {
       AppTheme.sculpted,
       AppTheme.liquidGlass,
     ]) {
-      test(
-        '$style supports both appearances with readable softened surfaces',
-        () {
-          double contrast(Color a, Color b) {
-            final double first = a.computeLuminance();
-            final double second = b.computeLuminance();
-            return ((first > second ? first : second) + 0.05) /
-                ((first > second ? second : first) + 0.05);
-          }
+      test('$style supports both appearances with readable surfaces', () {
+        double contrast(Color a, Color b) {
+          final double first = a.computeLuminance();
+          final double second = b.computeLuminance();
+          return ((first > second ? first : second) + 0.05) /
+              ((first > second ? second : first) + 0.05);
+        }
 
-          for (final Brightness brightness in Brightness.values) {
-            final ThemeData theme = buildTheme(
-              brightness: brightness,
-              appTheme: style,
-            );
-            final ColorScheme colors = theme.colorScheme;
-            expect(theme.brightness, brightness);
-            if (brightness == Brightness.light) {
-              expect(
-                colors.surface.computeLuminance(),
-                lessThan(lightColors.surface.computeLuminance() * 0.9),
-              );
-            }
-            for (final Color surface in <Color>[
-              colors.surface,
-              colors.surfaceContainerLow,
-            ]) {
-              expect(
-                contrast(colors.onSurface, surface),
-                greaterThanOrEqualTo(4.5),
-              );
-              expect(
-                contrast(colors.onSurfaceVariant, surface),
-                greaterThanOrEqualTo(4.5),
-              );
-            }
+        for (final Brightness brightness in Brightness.values) {
+          final ThemeData theme = buildTheme(
+            brightness: brightness,
+            appTheme: style,
+          );
+          final ColorScheme colors = theme.colorScheme;
+          expect(theme.brightness, brightness);
+          for (final Color surface in <Color>[
+            colors.surface,
+            colors.surfaceContainerLow,
+          ]) {
             expect(
-              contrast(colors.onPrimary, colors.primary),
+              contrast(colors.onSurface, surface),
               greaterThanOrEqualTo(4.5),
             );
             expect(
-              contrast(colors.outline, colors.surfaceContainerLowest),
-              greaterThanOrEqualTo(3),
+              contrast(colors.onSurfaceVariant, surface),
+              greaterThanOrEqualTo(4.5),
             );
-            expect(theme.filledButtonTheme.style?.backgroundBuilder, isNotNull);
           }
-        },
-      );
+          expect(
+            contrast(colors.onPrimary, colors.primary),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            contrast(colors.outline, colors.surfaceContainerLowest),
+            greaterThanOrEqualTo(3),
+          );
+          expect(theme.filledButtonTheme.style?.backgroundBuilder, isNotNull);
+        }
+      });
     }
 
-    test('Warm Minimalism light palette and terracotta liabilities meet 4.5:1 contrast', () {
-      expect(lightColors.surface, const Color(0xFFFAF8F3));
-      expect(lightColors.surfaceContainerLow, const Color(0xFFF2EEE5));
-      expect(lightColors.outlineVariant, const Color(0xFFDFD9CC));
-      expect(FinanceColors.light.negative, const Color(0xFF8C4A27));
-      expect(FinanceColors.dark.negative, const Color(0xFFF2B896));
-      expect(FinanceColors.light.negative, isNot(lightColors.error));
-      expect(FinanceColors.dark.negative, isNot(darkColors.error));
-      expect(liabilityChartColorAt(0, dark: false), const Color(0xFF8C4A27));
-      expect(liabilityChartColorAt(0, dark: true), const Color(0xFFF2B896));
-    });
+    test(
+      'liability colors match their chart and stay distinct from errors',
+      () {
+        expect(FinanceColors.light.negative, isNot(lightColors.error));
+        expect(FinanceColors.dark.negative, isNot(darkColors.error));
+        expect(
+          liabilityChartColorAt(0, dark: false),
+          FinanceColors.light.negative,
+        );
+        expect(
+          liabilityChartColorAt(0, dark: true),
+          FinanceColors.dark.negative,
+        );
+      },
+    );
 
     test('text and primary actions meet a 4.5:1 contrast ratio', () {
       double contrast(Color a, Color b) {

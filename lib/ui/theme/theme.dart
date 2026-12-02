@@ -160,13 +160,12 @@ ThemeData buildTheme({
     AppTheme.sculpted => AppStyle.sculpted,
     AppTheme.liquidGlass => AppStyle.liquidGlass,
   };
-  final ColorScheme scheme = midnight
-      ? midnightColors
-      : appStyle.isEnhanced
-      ? (dark
-            ? (appStyle.isGlass ? glassDarkColors : darkColors)
-            : softenedLightColors)
-      : (dark ? darkColors : lightColors);
+  final ColorScheme scheme = switch (appTheme) {
+    AppTheme.classic => dark ? darkColors : lightColors,
+    AppTheme.midnight => midnightColors,
+    AppTheme.sculpted => dark ? sculptedDarkColors : sculptedLightColors,
+    AppTheme.liquidGlass => dark ? glassDarkColors : glassLightColors,
+  };
   final Typography typography = Typography.material2021(
     platform: defaultTargetPlatform,
   );

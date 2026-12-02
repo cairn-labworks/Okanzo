@@ -59,6 +59,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   Widget build(BuildContext context) {
     final StatisticsViewModel viewModel = _viewModel!;
     final FinanceColors finance = FinanceColors.of(context);
+    final bool dark = Theme.of(context).brightness == Brightness.dark;
     return ListenableBuilder(
       listenable: viewModel,
       builder: (BuildContext context, _) {
@@ -135,7 +136,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                               PieSlice(
                                 state.assetsByType[i].label.tr(context),
                                 state.assetsByType[i].amount,
-                                chartColorAt(i),
+                                assetChartColorAt(i, dark: dark),
                               ),
                           ],
                           defaultCenterLabel: 'Assets'.tr(context),
@@ -162,12 +163,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                               PieSlice(
                                 state.liabilitiesByType[i].label.tr(context),
                                 state.liabilitiesByType[i].amount,
-                                liabilityChartColorAt(
-                                  i,
-                                  dark:
-                                      Theme.of(context).brightness ==
-                                      Brightness.dark,
-                                ),
+                                liabilityChartColorAt(i, dark: dark),
                               ),
                           ],
                           defaultCenterLabel: 'Liabilities'.tr(context),

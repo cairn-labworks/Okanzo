@@ -120,6 +120,18 @@ void main() {
   });
 
   test(
+    'the Sage Polish style name is translated in every non-English locale',
+    () {
+      const name = 'Sage Polish';
+      for (final locale in AppLocalizations.supportedLocales.skip(1)) {
+        final translated = AppLocalizations(locale).text(name);
+        expect(translated.trim(), isNotEmpty, reason: '$locale');
+        expect(translated, isNot(name), reason: '$locale');
+      }
+    },
+  );
+
+  test(
     'Warm Minimalism ledger, filter and provenance strings are translated',
     () {
       const List<String> keys = <String>[

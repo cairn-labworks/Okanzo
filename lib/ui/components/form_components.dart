@@ -13,9 +13,8 @@ import 'type_icons.dart';
 
 const EdgeInsets _editorFieldPadding = EdgeInsets.only(top: 24, bottom: 4);
 
-/// Slightly higher-contrast border for Canvas editor boxes and modal panels,
-/// matching `--box-line` in the prototype (`#3B5446` dark, `#C5D3C0` light)
-/// while keeping row/section dividers on the subtler `outlineVariant`.
+/// Tonal border for Canvas panels. Editable field boundaries use
+/// [ColorScheme.outline] instead.
 Color canvasBoxBorderColor(ColorScheme colors) {
   if (colors.outlineVariant == const Color(0xFF2A3934)) {
     return const Color(0xFF3B5446);
@@ -160,11 +159,7 @@ class LabeledTextField extends StatelessWidget {
           : theme.textTheme.bodyLarge;
       final OutlineInputBorder border = OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide(
-          color: style.isEnhanced
-              ? colors.outline
-              : canvasBoxBorderColor(colors),
-        ),
+        borderSide: BorderSide(color: colors.outline),
       );
       return Padding(
         padding: const EdgeInsets.only(bottom: 6),
@@ -214,12 +209,12 @@ class LabeledTextField extends StatelessWidget {
                       : colors.surfaceContainerLow,
                   border: prominent
                       ? UnderlineInputBorder(
-                          borderSide: BorderSide(color: colors.outlineVariant),
+                          borderSide: BorderSide(color: colors.outline),
                         )
                       : border,
                   enabledBorder: prominent
                       ? UnderlineInputBorder(
-                          borderSide: BorderSide(color: colors.outlineVariant),
+                          borderSide: BorderSide(color: colors.outline),
                         )
                       : border,
                   errorBorder: prominent
@@ -441,9 +436,7 @@ class PickerChip extends StatelessWidget {
             radius: 10,
             control: true,
             child: Material(
-              color: style.isEnhanced
-                  ? Colors.transparent
-                  : theme.colorScheme.surfaceContainerLow,
+              color: Colors.transparent,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
                 side: BorderSide(

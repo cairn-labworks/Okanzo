@@ -2610,26 +2610,25 @@ void main() {
     },
   );
 
-  testWidgets('theme style picker keeps appearance mode independent', (
-    WidgetTester tester,
+  testWidgets('Sage Polish and Liquid Glass keep appearance mode independent', (
+    tester,
   ) async {
     await container.settingsRepository.setAppearanceMode(AppThemeMode.dark);
     await open(tester, SettingsScreen(onClose: () {}));
     await _tap(tester, find.text('Appearance'));
     expect(find.text('Theme style'), findsOneWidget);
-    for (final AppTheme style in <AppTheme>[
-      AppTheme.sculpted,
-      AppTheme.liquidGlass,
-      AppTheme.classic,
+    for (final (AppTheme style, String label) in [
+      (AppTheme.sculpted, 'Sculpted'),
+      (AppTheme.liquidGlass, 'Liquid Glass'),
+      (AppTheme.classic, 'Sage Polish'),
     ]) {
       await _tap(tester, find.text('Theme style'));
-      await _tap(
-        tester,
-        find.descendant(
-          of: find.byType(Dialog),
-          matching: find.text(style.displayName),
-        ),
+      final Finder choice = find.descendant(
+        of: find.byType(Dialog),
+        matching: find.text(label),
       );
+      expect(choice, findsOneWidget);
+      await _tap(tester, choice);
       expect(container.settingsRepository.current.themeStyle, style);
       expect(
         container.settingsRepository.current.appearanceMode,
@@ -3344,7 +3343,7 @@ void main() {
     );
     expect(
       (triggerBox.shape! as RoundedRectangleBorder).side.color,
-      canvasBoxBorderColor(assetColors),
+      assetColors.outline,
     );
     final TextField quantityInput = tester.widget<TextField>(
       find.descendant(of: _field('Quantity'), matching: find.byType(TextField)),
@@ -3353,7 +3352,7 @@ void main() {
       (quantityInput.decoration?.enabledBorder as OutlineInputBorder?)
           ?.borderSide
           .color,
-      canvasBoxBorderColor(assetColors),
+      assetColors.outline,
     );
     expect(quantityInput.style?.fontSize, 16);
     await _openMarketSearch(tester);
@@ -5322,6 +5321,61 @@ void main() {
       expect(find.text('v${AppReleaseNotes.currentVersion}'), findsOneWidget);
     },
   );
+
+  testWidgets('asset wedges are visible in light and dark Statistics', (
+    tester,
+  ) async {
+    seedHoldings();
+    container.assetRepository.items = <AssetEntity>[
+      ...container.assetRepository.items,
+      const AssetEntity(
+        id: 3,
+        portfolioId: 1,
+        type: AssetType.realEstate,
+        name: 'Townhome',
+        currency: 'USD',
+        manualValue: 215000,
+        createdAt: 0,
+        updatedAt: 0,
+      ),
+    ];
+    for (final Brightness brightness in Brightness.values) {
+      await tester.pumpWidget(
+        _app(
+          container,
+          const StatisticsScreen(),
+          brightness: brightness,
+          appTheme: brightness == Brightness.dark
+              ? AppTheme.midnight
+              : AppTheme.classic,
+        ),
+      );
+      await _tap(tester, find.text('Open'));
+      final Finder chart = find.byWidgetPredicate(
+        (widget) => widget is DonutChart && widget.slices.length == 3,
+      );
+      await tester.scrollUntilVisible(
+        chart,
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final Card card = tester.widget<Card>(
+        find.ancestor(of: chart, matching: find.byType(Card)),
+      );
+      final double panel = card.color!.computeLuminance();
+      for (final PieSlice slice in tester.widget<DonutChart>(chart).slices) {
+        final double wedge = slice.color.computeLuminance();
+        final double ratio = (wedge + .05) / (panel + .05);
+        expect(
+          ratio >= 1 ? ratio : 1 / ratio,
+          greaterThanOrEqualTo(3),
+          reason: '$brightness ${slice.label} must stand out from the card',
+        );
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    }
+  });
 
   for (final bool reducedMotion in <bool>[false, true]) {
     testWidgets(
