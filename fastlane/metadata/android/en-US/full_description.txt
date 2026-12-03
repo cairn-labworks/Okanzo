@@ -25,7 +25,7 @@ Features:
 * Optionally lock every screen and dialog with fingerprint or device credentials, and require authentication for lock-setting changes and protected exports. Screenshots and recent-apps previews are blocked by default (configurable in Settings).
 * Hide balances and holding quantities across Home, Statistics and Portfolios with synchronized eye controls.
 * Export and import password-protected encrypted backups.
-* Use the warm Mineral Ledger light theme or deep-green Midnight dark theme, or follow your device. Motion respects reduced-animation settings.
+* Choose Sage Polish, Sculpted or Liquid Glass styles with independent Light, Dark or System appearance. Motion respects reduced-animation settings.
 * Find preferences in grouped settings and enter holdings with outlined fields, searchable pickers, guided focus, live values and a pinned Save action.
 * Review centered save confirmations, undo an addition or update, or add another holding without losing draft inputs.
 * See release highlights after updating, or reopen them from Settings. App information has its own About dialog.

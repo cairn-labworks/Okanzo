@@ -42,9 +42,24 @@ class ReleaseNotes {
 class AppReleaseNotes {
   const AppReleaseNotes._();
 
-  static const String currentVersion = '1.7.0';
+  static const String currentVersion = '1.7.1';
 
   static const List<ReleaseNotes> all = <ReleaseNotes>[
+    ReleaseNotes(
+      version: '1.7.1',
+      highlights: <ReleaseHighlight>[
+        ReleaseHighlight(
+          icon: ReleaseHighlightIcon.theme,
+          title: 'Theme style',
+          description: 'Choose Sage Polish, Sculpted or Liquid Glass in Light, Dark or System appearance.',
+        ),
+        ReleaseHighlight(
+          icon: ReleaseHighlightIcon.backup,
+          title: 'Export portfolios',
+          description: 'Choose portfolios and confirm your password in a clearer export dialog.',
+        ),
+      ],
+    ),
     ReleaseNotes(
       version: '1.7.0',
       highlights: <ReleaseHighlight>[
