@@ -2634,6 +2634,7 @@ void main() {
         container.settingsRepository.current.appearanceMode,
         AppThemeMode.dark,
       );
+      expect(find.text('Light or Midnight dark'), findsNothing);
     }
   });
 
@@ -3225,15 +3226,25 @@ void main() {
           findsOneWidget,
         );
         tester.view.viewInsets = const FakeViewPadding(bottom: 240);
-        await tester.enterText(
-          find.widgetWithText(TextField, strings.text('Password')),
-          'demo',
+        final Finder password = find.widgetWithText(
+          TextField,
+          strings.text('Password'),
         );
-        await tester.enterText(
-          find.widgetWithText(TextField, strings.text('Confirm password')),
-          'demo',
+        final Finder confirmation = find.widgetWithText(
+          TextField,
+          strings.text('Confirm password'),
         );
+        expect(
+          tester.widget<TextField>(password).textInputAction,
+          TextInputAction.next,
+        );
+        await tester.enterText(password, 'demo');
         await tester.pumpAndSettle();
+        await tester.testTextInput.receiveAction(TextInputAction.next);
+        await tester.pumpAndSettle();
+        tester.testTextInput.enterText('demo');
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(confirmation).controller!.text, 'demo');
         final Finder export = find.widgetWithText(
           FilledButton,
           strings.text('Export'),

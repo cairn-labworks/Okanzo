@@ -768,13 +768,6 @@ class _ThemeSegmentedRowState extends State<_ThemeSegmentedRow> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text('Theme'.tr(context), style: theme.textTheme.bodyMedium),
-          const SizedBox(height: 3),
-          Text(
-            'Light or Midnight dark'.tr(context),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
           const SizedBox(height: 12),
           DecoratedBox(
             key: const ValueKey<String>('settings-theme-segmented'),
@@ -1357,6 +1350,7 @@ class _ExportDialogState extends State<_ExportDialog> {
   };
   final TextEditingController _password = TextEditingController();
   final TextEditingController _confirm = TextEditingController();
+  final FocusNode _confirmFocus = FocusNode();
   bool _visible = false;
   bool _choosingPortfolios = false;
 
@@ -1364,6 +1358,7 @@ class _ExportDialogState extends State<_ExportDialog> {
   void dispose() {
     _password.dispose();
     _confirm.dispose();
+    _confirmFocus.dispose();
     super.dispose();
   }
 
@@ -1555,12 +1550,15 @@ class _ExportDialogState extends State<_ExportDialog> {
               visible: _visible,
               onToggleVisibility: () => setState(() => _visible = !_visible),
               onChanged: (_) => setState(() {}),
+              textInputAction: TextInputAction.next,
+              onEditingComplete: _confirmFocus.requestFocus,
               isError: password.isNotEmpty && password.length < 4,
               supportingText: 'Use at least 4 characters'.tr(context),
             ),
             const SizedBox(height: 8),
             _PasswordField(
               controller: _confirm,
+              focusNode: _confirmFocus,
               label: 'Confirm password'.tr(context),
               visible: _visible,
               onToggleVisibility: () => setState(() => _visible = !_visible),
@@ -1684,7 +1682,10 @@ class _PasswordField extends StatelessWidget {
     required this.label,
     required this.visible,
     required this.onToggleVisibility,
+    this.focusNode,
     this.onChanged,
+    this.textInputAction,
+    this.onEditingComplete,
     this.isError = false,
     this.supportingText,
   });
@@ -1693,7 +1694,10 @@ class _PasswordField extends StatelessWidget {
   final String label;
   final bool visible;
   final VoidCallback onToggleVisibility;
+  final FocusNode? focusNode;
   final ValueChanged<String>? onChanged;
+  final TextInputAction? textInputAction;
+  final VoidCallback? onEditingComplete;
   final bool isError;
   final String? supportingText;
 
@@ -1701,7 +1705,10 @@ class _PasswordField extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
+      focusNode: focusNode,
       onChanged: onChanged,
+      textInputAction: textInputAction,
+      onEditingComplete: onEditingComplete,
       obscureText: !visible,
       autocorrect: false,
       enableSuggestions: false,
