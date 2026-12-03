@@ -5,7 +5,9 @@ in a portrait Android viewport, with fictional portfolio data and composited
 phone frames. The main screens use Sage Polish in Dark mode (Midnight). Each
 poster is a 2160×3840 PNG; the
 [Fastlane screenshots](../fastlane/metadata/android/en-US/images/phoneScreenshots/)
-are identical copies in the order below.
+are identical copies in the order below. The README gallery displays
+[480-pixel-wide WebP previews](screenshots/thumbnails/) at 240 pixels and
+links each preview to its full-resolution PNG.
 
 | Poster | App view |
 |---|---|
@@ -22,6 +24,19 @@ When refreshing the gallery, capture current app screens with sample data,
 replace the posters, and copy each PNG to the corresponding numbered Fastlane
 file. [generate.html](generate.html) contains the older mockups; it does not
 reproduce the current screenshots.
+
+Regenerate the README previews from the poster PNGs with FFmpeg (`libwebp`),
+from the repository root:
+
+```bash
+mkdir -p marketing/screenshots/thumbnails
+for poster in marketing/screenshots/0?-*.png; do
+  name=${poster##*/}
+  ffmpeg -v error -y -i "$poster" -frames:v 1 -vf 'scale=480:-1:flags=lanczos' \
+    -c:v libwebp -quality 88 -compression_level 6 \
+    "marketing/screenshots/thumbnails/${name%.png}.webp"
+done
+```
 
 ## Exchange feature screenshots
 
