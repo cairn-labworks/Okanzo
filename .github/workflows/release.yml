@@ -5,12 +5,17 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      release_ref:
+        description: Existing release tag or commit to rebuild
+        required: false
+        type: string
 
 jobs:
   build:
     runs-on: ubuntu-latest
     # Match F-Droid's build environment and embedded Flutter/NDK paths.
-    container: registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie@sha256:1ea8bef1820bff06c2974e31b4fc4c79c364cd24231b86e71fa4b926797e0dac
+    container: registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie@sha256:dee12d536b891127ee984a699ce6542486f652b740f9f8ed56a9fa5b9c8a2bf2
     env:
       RELEASE_WORKSPACE: /home/vagrant/build/com.cairnlabworks.okanzo
       PUB_CACHE: /home/vagrant/build/com.cairnlabworks.okanzo/.pub-cache
@@ -25,6 +30,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: ${{ inputs.release_ref || github.ref }}
       - name: Prepare canonical build directory
         working-directory: ${{ github.workspace }}
         run: |
