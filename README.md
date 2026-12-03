@@ -51,15 +51,18 @@ Track your assets and liabilities across currencies and portfolios — encrypted
 
 <div align="center">
 
-<img src="marketing/screenshots/01-networth.png" alt="Quiet overview" width="240" />
-<img src="marketing/screenshots/02-statistics.png" alt="Statistics" width="240" />
-<img src="marketing/screenshots/03-currency.png" alt="Multi-currency" width="240" />
+<img src="marketing/screenshots/01-networth.png" alt="Home overview showing net worth, assets, and liabilities in Dark mode" width="240" />
+<img src="marketing/screenshots/02-statistics.png" alt="Statistics charts comparing assets and liabilities" width="240" />
+<img src="marketing/screenshots/03-currency.png" alt="A euro holding with its converted dollar value" width="240" />
 
 <img src="marketing/screenshots/04-private.png" alt="Private by design" width="240" />
 <img src="marketing/screenshots/05-portfolios.png" alt="Portfolios" width="240" />
-<img src="marketing/screenshots/06-backup.png" alt="Encrypted backup" width="240" />
+<img src="marketing/screenshots/06-backup.png" alt="Encrypted export dialog with two portfolios selected" width="240" />
 
-<sub><b>Quiet overview</b> · <b>Statistics</b> · <b>Multi-currency</b> · <b>Private by design</b> · <b>Portfolios</b> · <b>Encrypted backup</b></sub>
+<img src="marketing/screenshots/07-valuables.png" alt="Valuables editor showing a gold valuation by weight" width="240" />
+<img src="marketing/screenshots/08-appearance.png" alt="Sage Polish, Sculpted, and Liquid Glass theme styles in Dark mode" width="240" />
+
+<sub><b>Net worth</b> · <b>Statistics</b> · <b>Multi-currency</b> · <b>Private by design</b> · <b>Portfolios</b> · <b>Encrypted backup</b> · <b>Valuables</b> · <b>Appearance</b></sub>
 
 </div>
 
