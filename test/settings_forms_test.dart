@@ -3234,6 +3234,10 @@ void main() {
           TextField,
           strings.text('Confirm password'),
         );
+        expect(
+          tester.widget<TextField>(password).textInputAction,
+          TextInputAction.next,
+        );
         await tester.enterText(password, 'demo');
         await tester.pumpAndSettle();
         await tester.testTextInput.receiveAction(TextInputAction.next);
