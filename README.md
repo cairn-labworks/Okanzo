@@ -51,15 +51,20 @@ Track your assets and liabilities across currencies and portfolios — encrypted
 
 <div align="center">
 
-<img src="marketing/screenshots/01-networth.png" alt="Quiet overview" width="240" />
-<img src="marketing/screenshots/02-statistics.png" alt="Statistics" width="240" />
-<img src="marketing/screenshots/03-currency.png" alt="Multi-currency" width="240" />
+<a href="marketing/screenshots/01-networth.png"><img src="marketing/screenshots/thumbnails/01-networth.webp" alt="Home overview showing net worth, assets, and liabilities in Dark mode" width="240" /></a>
+<a href="marketing/screenshots/02-statistics.png"><img src="marketing/screenshots/thumbnails/02-statistics.webp" alt="Statistics charts comparing assets and liabilities" width="240" /></a>
+<a href="marketing/screenshots/03-currency.png"><img src="marketing/screenshots/thumbnails/03-currency.webp" alt="A euro holding with its converted dollar value" width="240" /></a>
 
-<img src="marketing/screenshots/04-private.png" alt="Private by design" width="240" />
-<img src="marketing/screenshots/05-portfolios.png" alt="Portfolios" width="240" />
-<img src="marketing/screenshots/06-backup.png" alt="Encrypted backup" width="240" />
+<a href="marketing/screenshots/04-private.png"><img src="marketing/screenshots/thumbnails/04-private.webp" alt="Okanzo's optional app lock screen" width="240" /></a>
+<a href="marketing/screenshots/05-portfolios.png"><img src="marketing/screenshots/thumbnails/05-portfolios.webp" alt="Separate portfolios with Viewing and Default badges" width="240" /></a>
+<a href="marketing/screenshots/06-backup.png"><img src="marketing/screenshots/thumbnails/06-backup.webp" alt="Encrypted export dialog with two portfolios selected" width="240" /></a>
 
-<sub><b>Quiet overview</b> · <b>Statistics</b> · <b>Multi-currency</b> · <b>Private by design</b> · <b>Portfolios</b> · <b>Encrypted backup</b></sub>
+<a href="marketing/screenshots/07-valuables.png"><img src="marketing/screenshots/thumbnails/07-valuables.webp" alt="Valuables editor showing a gold valuation by weight" width="240" /></a>
+<a href="marketing/screenshots/08-appearance.png"><img src="marketing/screenshots/thumbnails/08-appearance.webp" alt="Sage Polish, Sculpted, and Liquid Glass theme styles in Dark mode" width="240" /></a>
+
+<sub><b>Net worth</b> · <b>Statistics</b> · <b>Multi-currency</b> · <b>Private by design</b> · <b>Portfolios</b> · <b>Encrypted backup</b> · <b>Valuables</b> · <b>Appearance</b></sub>
+
+<sub>Open any preview for the full-resolution image.</sub>
 
 </div>
 
