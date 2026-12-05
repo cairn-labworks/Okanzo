@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/model/release_notes.dart';
 import '../../l10n/app_localizations.dart';
+import 'okanzo_brand.dart';
 import 'type_icons.dart';
 
 Future<void> showWhatsNewDialog(
@@ -23,11 +24,39 @@ class WhatsNewDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
     return AlertDialog(
-      title: Text(
-        "What's new in {version}"
-            .tr(context)
-            .replaceAll('{version}', releaseNotes.version),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const OkanzoMark(
+                key: ValueKey<String>('whats-new-brand-mark'),
+                size: 24,
+              ),
+              const SizedBox(width: 9),
+              Flexible(
+                child: Text(
+                  '${'Okanzo'.tr(context)} · v${releaseNotes.version}',
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.6,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            "What's new in {version}"
+                .tr(context)
+                .replaceAll('{version}', releaseNotes.version),
+          ),
+        ],
       ),
       content: SizedBox(
         width: 420,

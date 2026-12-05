@@ -357,8 +357,23 @@
 
   /* App Bar */
   .m3-appbar {
-    min-height: 54px; padding: 6px 14px 6px 20px; flex-shrink: 0;
+    min-height: 56px; padding: 6px 14px 6px 24px; flex-shrink: 0;
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .m3-appbar.with-leading { padding-inline-start: 10px; }
+  .okanzo-mark-svg {
+    display: inline-block; flex-shrink: 0; border-radius: 22.2%;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  }
+  .rail-brand {
+    padding: 2px 0 12px; margin-bottom: 2px;
+    border-bottom: 0.5px solid var(--line);
+    width: 44px; display: grid; place-items: center;
+  }
+  .settings-colophon {
+    margin-top: 20px; padding: 12px 14px; border-radius: 16px;
+    background: var(--soft); border: 1px solid var(--line);
+    display: flex; align-items: center; gap: 12px;
   }
   .portfolio-chip {
     display: inline-flex; align-items: center; gap: 7px;
@@ -830,12 +845,18 @@
     from { opacity: 0; transform: scale(0.985); }
     to { opacity: 1; transform: scale(1); }
   }
-  .lock-badge {
-    width: 92px; height: 92px; border-radius: 28px;
-    background: var(--soft); border: 1px solid var(--line);
-    display: grid; place-items: center; color: var(--accent); margin-bottom: 22px;
+  .okanzo-vault-mark {
+    position: relative; width: 72px; height: 72px; margin-bottom: 24px;
+    display: inline-block;
   }
-  .lock-badge svg.ico { width: 40px; height: 40px; }
+  .okanzo-vault-lock-chip {
+    position: absolute; inset-inline-end: -6px; bottom: -6px;
+    width: 28px; height: 28px; border-radius: 999px;
+    background: var(--soft); border: 2.2px solid var(--bg);
+    color: var(--accent); display: grid; place-items: center;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+  }
+  .okanzo-vault-lock-chip svg.ico { width: 14px; height: 14px; }
 
   /* Add / Edit Holding Canvas Screen */
   .kind-tabs {
@@ -1340,6 +1361,17 @@
 <body>
 <svg class="sprite" aria-hidden="true">
   <defs>
+    <linearGradient id="okanzo-sage-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0E6B50"/>
+      <stop offset="100%" stop-color="#195824"/>
+    </linearGradient>
+    <symbol id="okanzo-emblem" viewBox="0 0 108 108">
+      <rect width="108" height="108" rx="24" fill="url(#okanzo-sage-grad)"/>
+      <rect x="0.75" y="0.75" width="106.5" height="106.5" rx="23.25" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+      <path d="M26,74 L46,54 L59,62 L82,36" fill="none" stroke="#FFFFFF" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M67,35 L83,35 L83,51" fill="none" stroke="#FFFFFF" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="26" cy="74" r="6" fill="#FFFFFF"/>
+    </symbol>
     <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10.5 9-7.5 9 7.5M5.5 9v11h13V9M10 20v-6h4v6"/></symbol>
     <symbol id="i-pie" viewBox="0 0 24 24"><path d="M12 3v9h9a9 9 0 1 1-9-9Zm4 .9A9 9 0 0 1 20.1 8H16V3.9Z"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2.5h6.5A2.5 2.5 0 0 1 21 10v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-11Z"/></symbol>
@@ -1382,11 +1414,11 @@
 
 <header class="top-bar">
   <div class="brand-cluster">
-    <div class="brand-badge"><svg class="ico"><use href="#i-up"/></svg></div>
+    <svg width="34" height="34" aria-hidden="true" style="flex-shrink:0;"><use href="#okanzo-emblem"/></svg>
     <div>
       <div class="brand-title">Okanzo · All-Screens E2E Navigation &amp; Motion Prototype</div>
     </div>
-    <span class="brand-sub">Warm Minimalism + Midnight Precision · v1.6.1</span>
+    <span class="brand-sub">Warm Minimalism + Midnight Precision · v1.7.1</span>
   </div>
 
   <div class="mode-switch" role="group" aria-label="Prototype view mode">
@@ -1507,7 +1539,7 @@
         </button>
         <button class="step-btn" data-step="11">
           <span class="step-num">11</span>
-          <span><strong>Encrypted Backup &amp; What's New 1.6.1</strong><small>Password-protected .okanzo export &amp; release highlights</small></span>
+          <span><strong>Encrypted Backup &amp; What's New 1.7.1</strong><small>Password-protected .okanzo export &amp; release highlights</small></span>
         </button>
         <button class="step-btn" data-step="12">
           <span class="step-num">12</span>
@@ -1735,7 +1767,7 @@ const LANGUAGES = [
 ];
 
 const WHATS_NEW_161 = {
-  version: '1.6.1',
+  version: '1.7.1',
   highlights: [
     { icon: 'sparkle', title: 'Canvas holding entry', desc: 'Add holdings with searchable pickers, live values and centered save confirmations.' },
     { icon: 'gem', title: 'Valuables your way', desc: 'Track metals, gems and jewellery using quoted or custom per-gram rates, or a total appraisal.' },
@@ -2010,6 +2042,10 @@ function holdingSubtitle(h, baseCurrency, masked) {
   return `${h.currency !== baseCurrency ? `${h.currency} · ` : ''}Manual valuation · ${h.updatedAgo || 'Saved'}`;
 }
 
+function okanzoMark(size = 26) {
+  return `<svg class="okanzo-mark-svg" width="${size}" height="${size}" aria-hidden="true"><use href="#okanzo-emblem"/></svg>`;
+}
+
 function renderShellDestinations(current, blurred = false, isRail = false) {
   const items = [
     ['home', 'Home', 'home'],
@@ -2018,6 +2054,7 @@ function renderShellDestinations(current, blurred = false, isRail = false) {
   ];
   const cls = isRail ? `m3-navrail${blurred ? ' is-blurred' : ''}` : `m3-navbar${blurred ? ' is-blurred' : ''}`;
   return `<nav class="${cls}" id="shell-nav" aria-label="Primary destinations">
+    ${isRail ? `<div class="rail-brand" title="Okanzo">${okanzoMark(32)}</div>` : ''}
     ${items.map(([id, label, iconName]) => `
       <button class="nav-dest" data-nav="${id}" ${current === id ? 'aria-current="page"' : ''}>
         <span class="nav-pill">${ico(iconName)}</span>
@@ -2075,13 +2112,17 @@ function renderHomeView(st) {
          <span class="fx-pill-seg${st.displayInUsd ? ' is-active' : ''}">USD</span>
        </button>`;
 
+  const useRail = st.formFactor === 'tablet';
   const content = `
     <header class="m3-appbar">
-      <button class="portfolio-chip" data-act="open-portfolio-switcher" title="Switch portfolio">
-        ${ico('folder')}
-        <span>${esc(p.name)}</span>
-        ${ico('chev')}
-      </button>
+      <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+        ${useRail ? '' : okanzoMark(26)}
+        <button class="portfolio-chip" data-act="open-portfolio-switcher" title="Switch portfolio">
+          ${useRail ? ico('folder') : ''}
+          <span>${esc(p.name)}</span>
+          ${ico('chev')}
+        </button>
+      </div>
       <div class="appbar-actions">
         <button class="icon-btn${st.masked ? ' is-active' : ''}" data-act="toggle-mask" title="${st.masked ? 'Show balances' : 'Hide balances'}">${ico(st.masked ? 'eye-off' : 'eye')}</button>
         <button class="icon-btn" data-act="open-settings" title="Settings">${ico('settings')}</button>
@@ -2463,10 +2504,11 @@ function renderEditorView(st) {
   }
 
   return `
-    <header class="m3-appbar" style="min-height:48px;">
+    <header class="m3-appbar with-leading">
       <button class="icon-btn" data-act="editor-back" title="Back">${ico('back', 'dir-flip')}</button>
-      <span style="font-size:11px;letter-spacing:0.18em;font-weight:700;color:var(--muted);">OKANZO</span>
-      <span style="font-size:11px;font-weight:650;color:var(--muted);">${esc(p.name.toUpperCase())}</span>
+      <div class="appbar-actions">
+        ${d.id !== null ? `<button class="icon-btn" data-act="prompt-delete" data-id="${d.id}" title="Delete">${ico('trash')}</button>` : ''}
+      </div>
     </header>
 
     <div class="scroll-view">
@@ -2696,9 +2738,12 @@ function renderSettingsView(st) {
           </button>
         `).join('')}
       </div>
-      <div style="display:flex;align-items:center;gap:8px;margin-top:20px;color:var(--muted);font-size:12px;">
-        ${ico('lock')}
-        <span>Private by design. Stored on your device.</span>
+      <div class="settings-colophon">
+        ${okanzoMark(28)}
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:13px;font-weight:600;color:var(--ink);">Okanzo <span style="font-weight:400;color:var(--muted);">· v${WHATS_NEW_161.version}</span></div>
+          <div style="font-size:11.5px;color:var(--muted);margin-top:1px;">Private by design. Stored on your device.</div>
+        </div>
       </div>
     `;
   } else if (cat.id === 'appearance') {
@@ -2827,10 +2872,9 @@ function renderSettingsView(st) {
   }
 
   return `
-    <header class="m3-appbar" style="min-height:48px;">
+    <header class="m3-appbar with-leading">
       <button class="icon-btn" data-act="settings-back" title="Back">${ico('back', 'dir-flip')}</button>
-      <span></span>
-      <span style="font-size:11px;letter-spacing:0.15em;font-weight:700;color:var(--muted);padding-inline-end:6px;">OKANZO</span>
+      <div class="appbar-actions"></div>
     </header>
     <div class="scroll-view">${bodyHtml}</div>
   `;
@@ -2838,7 +2882,10 @@ function renderSettingsView(st) {
 
 function renderLockScreenHtml(st) {
   return `
-    <div class="lock-badge">${ico('lock')}</div>
+    <div class="okanzo-vault-mark">
+      ${okanzoMark(72)}
+      <span class="okanzo-vault-lock-chip">${ico('lock')}</span>
+    </div>
     <h2 style="margin:0;font-size:23px;font-weight:600;letter-spacing:-0.02em;">Okanzo is locked</h2>
     <p style="margin:8px 0 0;font-size:13.5px;color:var(--muted);max-width:270px;line-height:1.5;">
       Unlock with your fingerprint or device PIN to view your net worth.
@@ -3250,8 +3297,11 @@ function renderModal(st) {
   }
   if (m.type === 'whats-new') {
     return `<div class="glance-card">
-      <p class="eyebrow">Release highlights</p>
-      <h2 style="margin:4px 0 14px;font-size:20px;">What's new in ${WHATS_NEW_161.version}</h2>
+      <div style="display:flex;align-items:center;gap:9px;margin-bottom:8px;">
+        ${okanzoMark(24)}
+        <span style="font-size:11px;font-weight:600;letter-spacing:0.05em;color:var(--muted);">Okanzo · v${WHATS_NEW_161.version}</span>
+      </div>
+      <h2 style="margin:0 0 14px;font-size:20px;">What's new in ${WHATS_NEW_161.version}</h2>
       <div style="display:grid;gap:12px;">
         ${WHATS_NEW_161.highlights.map(item => `
           <div style="display:flex;align-items:flex-start;gap:11px;">
@@ -3269,17 +3319,20 @@ function renderModal(st) {
   }
   if (m.type === 'about-dialog') {
     return `<div class="glance-card">
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
-        <span class="settings-cat-icon" style="width:42px;height:42px;">${ico('up')}</span>
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
+        ${okanzoMark(48)}
         <div>
-          <h2 style="margin:0;font-size:20px;">Okanzo</h2>
-          <span style="font-size:12px;color:var(--muted);">Version ${WHATS_NEW_161.version} · Open source (MIT)</span>
+          <h2 style="margin:0;font-size:21px;font-weight:600;">Okanzo</h2>
+          <span style="font-size:12px;font-weight:500;color:var(--muted);">Version ${WHATS_NEW_161.version} · Open source (MIT)</span>
         </div>
       </div>
-      <p style="font-size:13px;color:var(--muted);line-height:1.55;margin:10px 0 16px;">
-        Private by design. Stored on your device. SQLCipher AES-256 database encryption with Android Keystore / iOS Keychain passphrase storage.
-      </p>
-      <button class="btn-primary" data-act="close-modal">Close</button>
+      <div class="kv-box" style="padding:12px 14px;font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:16px;">
+        Private by design. Stored on your device.
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button class="btn-outlined" data-act="view-licenses">View licenses</button>
+        <button class="btn-primary" data-act="close-modal">Close</button>
+      </div>
     </div>`;
   }
   if (m.type === 'privacy-dialog') {
@@ -4057,7 +4110,7 @@ function renderAllStaticFrames() {
   document.getElementById('renders-band-settings').innerHTML = [
     makeFrameSnapshot(s => {
       s.screen = 'settings'; s.settingsCategory = null;
-    }, 'Frame 10 · Settings Hub (All 5 Categories)', 'Content-area heading, grouped inset card for Appearance, Currency, Security, Data & About, plus on-device privacy footer.'),
+    }, 'Frame 10 · Settings Hub (Clean AppBar + Colophon)', 'Clean 56dp AppBar, grouped inset card for Appearance, Currency, Security, Data & About, and Okanzo brand colophon.'),
     makeFrameSnapshot(s => {
       s.screen = 'settings'; s.settingsCategory = 'appearance';
     }, 'Frame 11 · Settings → Appearance (Design B)', 'Grouped inset card, inline 3-way segmented Theme (Light / Dark / System), and outlined tactile App language pill with Search button.'),
@@ -4068,10 +4121,10 @@ function renderAllStaticFrames() {
     makeFrameSnapshot(s => {
       s.screen = 'settings'; s.settingsCategory = 'about';
       s.modal = { type: 'whats-new' };
-    }, "Frame 13 · What's New in 1.6.1 Dialog", 'Release highlights launched automatically post-update or via Settings → About → What’s new.'),
+    }, "Frame 13 · What's New in 1.7.1 Dialog", 'Branded release highlights header launched automatically post-update or via Settings → About → What’s new.'),
     makeFrameSnapshot(s => {
       s.appLockEnabled = true; s.locked = true;
-    }, 'Frame 14 · Full-Screen App Lock Gate', 'LockScreen overlaying the active navigation stack without losing unsaved drafts or scroll state.')
+    }, 'Frame 14 · Branded Vault App Lock Gate', 'Branded OkanzoVaultMark LockScreen overlaying the active navigation stack without losing unsaved drafts or scroll state.')
   ].join('');
 
   // Band 4: Midnight Precision, Hide Balances & Resilience (4 frames)
@@ -4611,7 +4664,15 @@ document.addEventListener('click', e => {
     const id = Number(actEl.dataset.id);
     app.holdings = app.holdings.filter(x => x.id !== id);
     app.modal = null;
+    if (app.screen === 'editor' && app.draft.id === id) {
+      app.screen = app.editorReturnScreen || 'home';
+    }
     showToast('Holding deleted');
+    renderStudio();
+  }
+  else if (act === 'view-licenses') {
+    app.modal = null;
+    showToast('Open-source licenses (MIT · Flutter · SQLCipher · PointyCastle)');
     renderStudio();
   }
   else if (act === 'close-modal') { app.modal = null; renderStudio(); }

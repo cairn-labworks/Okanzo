@@ -258,7 +258,7 @@ ThemeData buildTheme({
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
-      toolbarHeight: 72,
+      toolbarHeight: 56,
       titleTextStyle: textTheme.headlineSmall?.copyWith(
         color: scheme.onSurface,
       ),
