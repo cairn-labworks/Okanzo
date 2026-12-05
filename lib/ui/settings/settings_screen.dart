@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
@@ -18,6 +19,7 @@ import '../../util/currency_util.dart';
 import '../../util/link_opener.dart';
 import '../../util/relative_time.dart';
 import '../components/form_components.dart';
+import '../components/okanzo_brand.dart';
 import '../components/type_icons.dart';
 import '../components/ui_components.dart';
 import '../components/whats_new_dialog.dart';
@@ -273,26 +275,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           },
           child: Scaffold(
             appBar: AppBar(
-              toolbarHeight: 48,
+              toolbarHeight: 56,
               leading: IconButton(
                 tooltip: 'Back'.tr(context),
                 onPressed: _back,
                 icon: const Icon(Icons.arrow_back),
               ),
-              actions: <Widget>[
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 26),
-                  child: Center(
-                    child: Text(
-                      'OKANZO',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        letterSpacing: 1.2,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
             ),
             body: Builder(
               builder: (BuildContext context) {
@@ -416,27 +404,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 24),
-                      Row(
-                        children: <Widget>[
-                          Icon(
-                            Icons.lock_outline,
-                            size: 14,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Private by design. Stored on your device.'.tr(
-                                context,
-                              ),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      const SizedBox(height: 20),
+                      const OkanzoSettingsColophon(),
                     ],
                     const SizedBox(height: 24),
                   ],
@@ -492,22 +461,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _showAppInformation() {
-    showAboutDialog(
-      context: context,
-      applicationName: 'Okanzo',
-      applicationVersion: AppReleaseNotes.currentVersion,
-      applicationIcon: Icon(
-        Icons.account_balance_wallet_outlined,
-        color: Theme.of(context).colorScheme.primary,
-      ),
-      applicationLegalese: 'Version {version} · Open source (MIT)'
-          .tr(context)
-          .replaceAll('{version}', AppReleaseNotes.currentVersion),
-      children: <Widget>[
-        const SizedBox(height: 16),
-        Text('Private by design. Stored on your device.'.tr(context)),
-      ],
-    );
+    unawaited(showOkanzoAboutDialog(context));
   }
 
   Future<void> _showWhatsNew() async {

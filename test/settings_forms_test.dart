@@ -36,6 +36,7 @@ import 'package:okanzo/ui/components/form_components.dart';
 import 'package:okanzo/ui/components/holding_editor_chrome.dart';
 import 'package:okanzo/ui/components/holding_create_screen.dart';
 import 'package:okanzo/ui/components/holding_saved_summary_screen.dart';
+import 'package:okanzo/ui/components/okanzo_brand.dart';
 import 'package:okanzo/ui/components/drag_reorder_column.dart';
 import 'package:okanzo/ui/components/type_icons.dart';
 import 'package:okanzo/ui/components/ui_components.dart';
@@ -2130,29 +2131,52 @@ void main() {
         await tester.pumpAndSettle();
         await _tap(tester, find.text(strings.text('About')));
         await _tap(tester, find.text('Okanzo'));
-        expect(find.byType(AboutDialog), findsOneWidget);
+        expect(find.byType(OkanzoAboutDialog), findsOneWidget);
         expect(find.byType(WhatsNewDialog), findsNothing);
-        final AboutDialog information = tester.widget<AboutDialog>(
-          find.byType(AboutDialog),
+        final OkanzoAboutDialog information = tester.widget<OkanzoAboutDialog>(
+          find.byType(OkanzoAboutDialog),
         );
-        expect(information.applicationName, 'Okanzo');
-        expect(information.applicationVersion, AppReleaseNotes.currentVersion);
-        expect(information.applicationLegalese, contains('MIT'));
+        expect(information.version, AppReleaseNotes.currentVersion);
         expect(
-          find.text(strings.text('Private by design. Stored on your device.')),
+          find.byKey(const ValueKey<String>('about-brand-mark')),
+          findsOneWidget,
+        );
+        expect(
+          find.byIcon(Icons.account_balance_wallet_outlined),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(OkanzoAboutDialog),
+            matching: find.textContaining('MIT'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(OkanzoAboutDialog),
+            matching: find.text(
+              strings.text('Private by design. Stored on your device.'),
+            ),
+          ),
           findsOneWidget,
         );
         expect(container.settingsRepository.current.lastSeenVersion, '1.2.5');
         await tester.tap(
           find.text(
-            MaterialLocalizations.of(tester.element(find.byType(AboutDialog)))
-                .closeButtonLabel,
+            MaterialLocalizations.of(
+              tester.element(find.byType(OkanzoAboutDialog)),
+            ).closeButtonLabel,
           ),
         );
         await tester.pumpAndSettle();
         await _tap(tester, find.text(strings.text("What's new")));
         expect(find.byType(WhatsNewDialog), findsOneWidget);
-        expect(find.byType(AboutDialog), findsNothing);
+        expect(find.byType(OkanzoAboutDialog), findsNothing);
+        expect(
+          find.byKey(const ValueKey<String>('whats-new-brand-mark')),
+          findsOneWidget,
+        );
         await _tap(tester, find.text(strings.text('Got it')));
         expect(
           container.settingsRepository.current.lastSeenVersion,
@@ -6106,6 +6130,120 @@ void main() {
       expect(find.text('Refreshing Quotes'), findsNothing);
       await tester.pumpAndSettle();
       expect(find.text('Updated 2 price(s)'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Branding is standardized across phone shell, wide rail, editors, settings colophon, about, lock, and whats new',
+    (WidgetTester tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(412, 915);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      seedHoldings();
+      await container.settingsRepository.setBaseCurrency('USD');
+      await container.settingsRepository.setLastSeenVersion(
+        AppReleaseNotes.currentVersion,
+      );
+
+      // 1. Phone (< 600dp): Home shows 26dp OkanzoMark; Statistics & Portfolios
+      // share 56dp/24dp AppBar geometry and Settings action without repeating mark.
+      await open(tester, const AppShell());
+      expect(
+        find.byKey(const ValueKey<String>('home-brand-mark')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('rail-brand-mark')),
+        findsNothing,
+      );
+      final AppBar homeBar = tester.widget<AppBar>(find.byType(AppBar));
+      expect(homeBar.toolbarHeight, 56);
+      expect(homeBar.titleSpacing, 24);
+
+      await tester.tap(find.text('Statistics'));
+      await tester.pumpAndSettle();
+      expect(find.byType(OkanzoMark), findsNothing);
+      final AppBar statsBar = tester.widget<AppBar>(find.byType(AppBar));
+      expect(statsBar.toolbarHeight, 56);
+      expect(statsBar.titleSpacing, 24);
+      expect(find.byTooltip('Settings'), findsOneWidget);
+
+      await tester.tap(find.text('Portfolios'));
+      await tester.pumpAndSettle();
+      expect(find.byType(OkanzoMark), findsNothing);
+      final AppBar portfoliosBar = tester.widget<AppBar>(find.byType(AppBar));
+      expect(portfoliosBar.toolbarHeight, 56);
+      expect(portfoliosBar.titleSpacing, 24);
+      expect(find.byTooltip('Settings'), findsOneWidget);
+
+      // 2. Settings root: clean AppBar with zero OKANZO text + brand colophon.
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.text('OKANZO'), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('settings-brand-colophon')),
+        findsOneWidget,
+      );
+      await _tap(tester, find.text('Appearance'));
+      expect(find.text('OKANZO'), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('settings-brand-colophon')),
+        findsNothing,
+      );
+      await _tap(tester, find.byTooltip('Back'));
+      await _tap(tester, find.byTooltip('Back'));
+
+      // 3. Add/Edit Holding: clean AppBar without centered OKANZO or duplicate portfolio text.
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Add holding'));
+      await _tap(tester, find.text('An asset'));
+      expect(find.byType(AssetEditScreen), findsOneWidget);
+      expect(find.text('OKANZO'), findsNothing);
+      expect(tester.widget<AppBar>(find.byType(AppBar)).title, isNull);
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byType(HoldingPortfolioLabel),
+        ),
+        findsNothing,
+      );
+      expect(find.byType(HoldingPortfolioLabel), findsOneWidget);
+      await _tap(tester, find.text('Liability / I owe'));
+      expect(find.byType(LiabilityEditScreen), findsOneWidget);
+      expect(find.text('OKANZO'), findsNothing);
+      expect(tester.widget<AppBar>(find.byType(AppBar)).title, isNull);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // 4. Wide window (>= 600dp): NavigationRail.leading carries the single
+      // 32dp OkanzoMark without remounting HomeScreen.
+      final Element homeElement = tester.element(find.byType(HomeScreen));
+      tester.view.physicalSize = const Size(840, 680);
+      await tester.pumpAndSettle();
+      expect(tester.element(find.byType(HomeScreen)), same(homeElement));
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('rail-brand-mark')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('home-brand-mark')),
+        findsNothing,
+      );
+
+      // 5. LockScreen uses OkanzoVaultMark instead of a generic padlock box.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await open(tester, LockScreen(onUnlock: () async {}));
+      expect(find.byType(OkanzoVaultMark), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('lock-brand-mark')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     },
   );
 }

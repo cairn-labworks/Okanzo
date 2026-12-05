@@ -7,6 +7,7 @@ import '../../di/app_container.dart';
 import '../../domain/model/release_notes.dart';
 import '../../l10n/app_localizations.dart';
 import '../asset/asset_edit_screen.dart';
+import '../components/okanzo_brand.dart';
 import '../components/whats_new_dialog.dart';
 import '../components/holding_create_screen.dart';
 import '../home/home_screen.dart';
@@ -152,76 +153,96 @@ class _AppShellState extends State<AppShell> {
               onManagePortfolios: () =>
                   _select(TopLevelDestination.portfolios.index),
               onOpenSettings: _openSettings,
+              showBrandMark: !useRail,
             ),
             _index == TopLevelDestination.statistics.index
-                ? const StatisticsScreen()
+                ? StatisticsScreen(onOpenSettings: _openSettings)
                 : const SizedBox.shrink(),
             _index == TopLevelDestination.portfolios.index
-                ? const PortfolioScreen()
+                ? PortfolioScreen(onOpenSettings: _openSettings)
                 : const SizedBox.shrink(),
           ],
         ),
       ),
     );
 
-    if (!useRail) {
-      return Scaffold(
-        body: body,
-        bottomNavigationBar: AppSurface(
-          radius: 0,
-          control: true,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(
-                  color: Theme.of(context).colorScheme.outlineVariant,
-                  width: 0.5,
-                ),
-              ),
-            ),
-            child: NavigationBar(
-              selectedIndex: _index,
-              onDestinationSelected: _select,
-              destinations: <Widget>[
-                for (final TopLevelDestination destination
-                    in TopLevelDestination.values)
-                  NavigationDestination(
-                    icon: Icon(destination.unselectedIcon),
-                    selectedIcon: Icon(destination.selectedIcon),
-                    label: destination.label.tr(context),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
     return Scaffold(
       body: Row(
         children: <Widget>[
-          AppSurface(
-            radius: 0,
-            control: true,
-            child: NavigationRail(
-              selectedIndex: _index,
-              onDestinationSelected: _select,
-              labelType: NavigationRailLabelType.all,
-              destinations: <NavigationRailDestination>[
-                for (final TopLevelDestination destination
-                    in TopLevelDestination.values)
-                  NavigationRailDestination(
-                    icon: Icon(destination.unselectedIcon),
-                    selectedIcon: Icon(destination.selectedIcon),
-                    label: Text(destination.label.tr(context)),
+          if (useRail) ...<Widget>[
+            AppSurface(
+              radius: 0,
+              control: true,
+              child: NavigationRail(
+                selectedIndex: _index,
+                onDestinationSelected: _select,
+                labelType: NavigationRailLabelType.all,
+                leading: Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      const OkanzoMark(
+                        key: ValueKey<String>('rail-brand-mark'),
+                        size: 32,
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: 40,
+                        child: Divider(
+                          height: 1,
+                          thickness: 0.5,
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                      ),
+                    ],
                   ),
-              ],
+                ),
+                destinations: <NavigationRailDestination>[
+                  for (final TopLevelDestination destination
+                      in TopLevelDestination.values)
+                    NavigationRailDestination(
+                      icon: Icon(destination.unselectedIcon),
+                      selectedIcon: Icon(destination.selectedIcon),
+                      label: Text(destination.label.tr(context)),
+                    ),
+                ],
+              ),
             ),
-          ),
-          const VerticalDivider(width: 1, thickness: 1),
-          Expanded(child: body),
+            const VerticalDivider(width: 1, thickness: 1),
+          ],
+          Expanded(key: const ValueKey<String>('shell-body'), child: body),
         ],
       ),
+      bottomNavigationBar: useRail
+          ? null
+          : AppSurface(
+              radius: 0,
+              control: true,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                      width: 0.5,
+                    ),
+                  ),
+                ),
+                child: NavigationBar(
+                  selectedIndex: _index,
+                  onDestinationSelected: _select,
+                  destinations: <Widget>[
+                    for (final TopLevelDestination destination
+                        in TopLevelDestination.values)
+                      NavigationDestination(
+                        icon: Icon(destination.unselectedIcon),
+                        selectedIcon: Icon(destination.selectedIcon),
+                        label: destination.label.tr(context),
+                      ),
+                  ],
+                ),
+              ),
+            ),
     );
   }
 }

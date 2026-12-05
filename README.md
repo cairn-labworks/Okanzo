@@ -339,11 +339,20 @@ currency pill responds to presses, and the Assets/Liabilities selector follows
 horizontal swipes. Holding disclosures and chart selection also animate.
 These transitions follow Android's **Remove animations** accessibility setting.
 
-Open [the holding experience prototype](docs/prototypes/add-holding.prototype.html)
-directly in a browser; no server or dependencies are needed. It preserves the
-approved **Canvas** design and the alternative **Guide** flow for future
-iterations, including Home, Add holding, and both asset/liability editors.
-Use `?variant=A&add=expand` for Canvas or `?variant=B` for Guide.
+Open [the canonical Okanzo UX prototype](docs/prototypes/okanzo.prototype.html)
+directly in a browser; no server or dependencies are needed. It is kept in sync
+with `main` and active UX changes across every screen (**Home** with currency
+toggle, Simple net worth, Quick-Find, Expand/Collapse all, and custom group
+arrangement; **Statistics** interactive donut charts; **Portfolios**;
+**Settings** across **Appearance / Currency / Security / Data / About**, quiet
+multi-portfolio **Encrypted backup export / import**, **About** & **What's new**
+dialogs, and the **App lock** gate), all three theme styles (**Sage Polish**,
+**Sculpted**, and **Liquid Glass** across **Light**, **Dark**, and **System**),
+adaptive phone (`<600dp`) and wide `NavigationRail` (`>=600dp`) shells, and
+standardized `OkanzoMark` / `OkanzoVaultMark` branding. It also preserves both
+the shipped **Canvas** holding editor and the alternative **Guide** study flow
+(`?variant=A&add=expand` for Canvas or `?variant=B` for Guide; `?style=classic|sculpted|liquid-glass`;
+`?mode=light|dark|system`; `?orient=portrait|landscape`).
 Try **Add holding → An asset**, then choose **Valuables** as the type.
 The type picker opens the precious-item picker directly after choosing Valuables.
 Choosing a supported metal then opens its purity picker before returning to the form.
@@ -358,24 +367,15 @@ Switching controls or methods preserves all draft values.
 Diamonds, other gemstones, jewellery, and other precious items start in
 total-value mode but also support a custom weight and rate. Custom rates and
 totals must be finite decimal numbers; saving requires a positive valuation.
-Choosing a market-linked type focuses its search picker
+Choosing a market-linked type (including **NSE** `.NS`, **BSE** `.BO`, US, and
+Euronext exchanges) focuses its search picker
 before Quantity. Use **Enter / Next** to move through the fields and **Save**
 to see a centered confirmation matching the holding glance on Home. The live
 estimate (or outstanding liability amount) stays above the editor action.
 
-Open [the Warm Minimalism end-to-end navigation prototype](docs/prototypes/warm-minimalism-e2e.prototype.html)
-directly in a browser to explore the approved **Mineral Ledger** and **Midnight
-Precision** designs across every screen in Okanzo (**Home**, **Portfolios**,
-**Add / edit asset, valuables & liability**, **Saved summary**, **Holding
-details**, **Statistics**, **Settings** and its five **Appearance / Currency /
-Security / Data / About** drill-in screens, **Encrypted backup export /
-import**, **What's new**, and the full-screen **App lock** gate, plus adaptive
-tablet rail mode). It includes a direct all-screens jumper, a 12-step guided
-walkthrough (`?mode=studio`), an 18-frame storyboard gallery (`?mode=renders`),
-and live screen, tab, currency, and swipe feedback alongside the existing
-disclosure, Add, and chart transitions. It honors both its **Remove animations**
-control and the browser's reduced-motion preference. For the Settings selector study
-that settled on **Design B (Segmented + Pill)**, open
+For historical design studies, open
+[the Warm Minimalism end-to-end navigation study](docs/prototypes/warm-minimalism-e2e.prototype.html)
+(`?mode=studio|renders`) or
 [the Settings selector options prototype](docs/prototypes/settings-selectors.prototype.html)
 (`?variant=A|B|C|D|current`).
 

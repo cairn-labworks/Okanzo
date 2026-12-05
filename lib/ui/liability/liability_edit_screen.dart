@@ -144,28 +144,8 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
           onDiscard: () {},
           child: Scaffold(
             appBar: AppBar(
-              toolbarHeight: 48,
-              centerTitle: true,
-              title: Text(
-                'OKANZO',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  letterSpacing: 2,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
+              toolbarHeight: 56,
               actions: <Widget>[
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 16),
-                  child: Center(
-                    child: HoldingPortfolioLabel(
-                      portfolioId: widget.portfolioId,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        letterSpacing: 1.2,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ),
                 if (form.isEditing)
                   IconButton(
                     tooltip: 'Delete'.tr(context),

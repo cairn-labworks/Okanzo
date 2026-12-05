@@ -14,11 +14,12 @@ import 'portfolio_list_view_model.dart';
 
 /// Manage portfolios: create, rename, set default and delete.
 class PortfolioScreen extends StatefulWidget {
-  const PortfolioScreen({this.onClose, super.key});
+  const PortfolioScreen({this.onClose, this.onOpenSettings, super.key});
 
   /// When null the screen is hosted in the navigation shell and shows no
   /// back button.
   final VoidCallback? onClose;
+  final VoidCallback? onOpenSettings;
 
   @override
   State<PortfolioScreen> createState() => _PortfolioScreenState();
@@ -67,6 +68,8 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
         final bool hideBalances = viewModel.hideBalances;
         return Scaffold(
           appBar: AppBar(
+            toolbarHeight: 56,
+            titleSpacing: widget.onClose == null ? 24 : null,
             title: Text('Portfolios'.tr(context)),
             leading: widget.onClose == null
                 ? null
@@ -80,6 +83,12 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
                 hideBalances: hideBalances,
                 onPressed: viewModel.toggleHideBalances,
               ),
+              if (widget.onOpenSettings != null)
+                IconButton(
+                  onPressed: widget.onOpenSettings,
+                  tooltip: 'Settings'.tr(context),
+                  icon: const Icon(Icons.settings_outlined),
+                ),
             ],
           ),
           floatingActionButton: FloatingActionButton.extended(

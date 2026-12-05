@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../components/okanzo_brand.dart';
 
 /// Full-screen gate shown while the app is locked.
 class LockScreen extends StatelessWidget {
@@ -20,19 +21,7 @@ class LockScreen extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                Container(
-                  width: 96,
-                  height: 96,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-                  child: Icon(
-                    Icons.lock_outlined,
-                    size: 44,
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
+                const OkanzoVaultMark(),
                 Padding(
                   padding: const EdgeInsets.only(top: 24),
                   child: Text(
