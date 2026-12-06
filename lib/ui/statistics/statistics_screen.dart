@@ -91,13 +91,15 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           ),
           body: !state.hasAnything
               ? Center(
-                  child: EmptyState(
-                    icon: Icons.pie_chart,
-                    title: 'Nothing to chart yet'.tr(context),
-                    subtitle:
-                        'Add assets or liabilities to this portfolio to '
-                                'see its breakdown.'
-                            .tr(context),
+                  child: SingleChildScrollView(
+                    child: EmptyState(
+                      icon: Icons.pie_chart,
+                      title: 'Nothing to chart yet'.tr(context),
+                      subtitle:
+                          'Add assets or liabilities to this portfolio to '
+                                  'see its breakdown.'
+                              .tr(context),
+                    ),
                   ),
                 )
               : GestureDetector(

@@ -356,32 +356,56 @@ body[data-style="liquid-glass"] .device::before {
 }
 .okanzo-vault-badge svg { width: 14px; height: 14px; }
 .settings-colophon {
-  display: flex; flex-direction: column; align-items: center; text-align: center;
-  padding: 22px 12px 10px; gap: 5px;
+  display: flex; align-items: center; gap: 12px; text-align: left;
+  margin-top: 16px; padding: 12px 14px; border-radius: 16px;
+  background: var(--soft); border: var(--card-border);
+  box-shadow: var(--card-shadow); backdrop-filter: var(--card-backdrop);
 }
-.settings-colophon strong { font-size: 0.78em; font-weight: 600; color: var(--ink); letter-spacing: 0.01em; }
-.settings-colophon small { font-size: 0.7em; color: var(--muted); }
+.settings-colophon-copy { flex: 1; min-width: 0; }
+.settings-colophon strong { font-size: 0.84em; font-weight: 600; color: var(--ink); }
+.settings-colophon .ver { font-size: 0.76em; color: var(--muted); font-weight: 400; }
+.settings-colophon small { display: block; font-size: 0.72em; color: var(--muted); margin-top: 2px; }
 
-/* Unified 56dp AppBar with 24dp horizontal inset */
+/* Unified 56dp AppBar with 24dp horizontal inset & Anchored Portfolio Menu */
 .app-header {
   display: flex; justify-content: space-between; align-items: center; gap: 8px;
-  padding: 0 24px; height: 56px; min-height: 56px; flex-shrink: 0;
+  padding: 0 24px; height: 56px; min-height: 56px; flex-shrink: 0; position: relative; z-index: 5;
+  transition: filter 0.2s ease;
 }
+.app-header.is-blurred, .home-scroll.is-blurred { filter: blur(6px); pointer-events: none; }
 .app-header.has-leading { padding-inline-start: 12px; }
-.header-title-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.header-title-row { display: flex; align-items: center; gap: 10px; min-width: 0; position: relative; }
 .header-screen-title { font-size: 1.18em; font-weight: 650; letter-spacing: -0.02em; margin: 0; }
+.portfolio-pill-wrap { position: relative; min-width: 0; }
 .portfolio-pill-btn {
-  display: inline-flex; align-items: center; gap: 6px; min-width: 0;
-  padding: 6px 11px; border-radius: 999px;
-  background: var(--soft); border: var(--card-border);
-  font-size: 0.9em; font-weight: 600; color: var(--ink);
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 210px;
+  padding: 6px 10px 6px 12px; border-radius: 999px;
+  background: var(--soft); border: 1px solid var(--line);
+  font-size: 0.88em; font-weight: 600; color: var(--ink);
 }
-.portfolio-pill-btn svg { width: 15px; height: 15px; color: var(--muted); }
+.portfolio-pill-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.portfolio-pill-btn svg { width: 16px; height: 16px; color: var(--muted); }
+.popup-menu {
+  position: absolute; top: calc(100% + 6px); inset-inline-start: 0; z-index: 30;
+  min-width: 214px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 16px; padding: 6px 0;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.20); backdrop-filter: var(--card-backdrop);
+}
+.popup-menu.align-end { inset-inline-start: auto; inset-inline-end: 0; }
+.popup-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 16px;
+  text-align: left; font-size: 0.82em; color: var(--ink);
+}
+.popup-item:hover { background: var(--panel); }
+.popup-item.is-danger { color: var(--danger); }
+.popup-divider { height: 1px; background: var(--line); margin: 5px 0; }
 .header-actions { display: flex; align-items: center; gap: 2px; margin-inline-end: -8px; }
 .icon-button {
   width: 40px; min-width: 40px; height: 40px; border-radius: 50%;
   display: grid; place-items: center; color: var(--ink);
 }
+.icon-button.compact { width: 34px; min-width: 34px; height: 34px; color: var(--muted); }
+.icon-button.compact.is-active { color: var(--accent); background: var(--tint); }
 .icon-button:hover { background: var(--panel); }
 .icon-button.danger-icon { color: var(--danger); }
 
@@ -409,6 +433,7 @@ body[data-style="liquid-glass"] .device::before {
   width: 84px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center;
   padding: 12px 6px; gap: 6px; border-inline-end: 1px solid var(--line);
   background: var(--bg); backdrop-filter: var(--card-backdrop);
+  min-height: 0; overflow-y: auto;
 }
 .rail-brand {
   display: flex; flex-direction: column; align-items: center; gap: 10px;
@@ -443,95 +468,175 @@ body[data-style="liquid-glass"] .device::before {
 .muted { color: var(--muted); }
 .subtle { font-size: 0.7em; color: var(--muted); margin: 4px 0; }
 
-/* Home NetWorthCard, Currency Pill, & Coverage Bar */
-.networth-card { padding: 18px; margin: 4px 0 16px; }
-.nw-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.nw-label { font-size: 0.74em; font-weight: 600; color: var(--muted); }
-.curr-pill {
-  display: inline-flex; align-items: center; padding: 3px; border-radius: 999px;
-  background: var(--panel); border: 1px solid var(--line); font-size: 0.68em; font-weight: 650;
+/* Home NetWorthCard, Currency Pill, Bounce Refresh, & Coverage Bar */
+.refresh-banner-slot {
+  display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden;
+  transition: grid-template-rows var(--move) var(--ease-out), opacity var(--move) ease, visibility var(--move);
 }
-.curr-pill button, .curr-pill span {
-  padding: 3px 9px; border-radius: 999px; color: var(--muted);
+.refresh-banner-slot.is-visible { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+.refresh-banner-inner { overflow: hidden; display: flex; justify-content: center; }
+.refresh-pill {
+  margin: 6px 0 4px; padding: 6px 14px; border-radius: 999px;
+  background: var(--panel); border: 1px solid var(--box-line);
+  display: inline-flex; align-items: center; gap: 8px; font-size: 0.74em; font-weight: 600;
 }
-.curr-pill button[aria-pressed="true"], .curr-pill span.is-static {
-  background: var(--tint); color: var(--on-tint);
+.refresh-spinner {
+  width: 13px; height: 13px; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-top-color: var(--accent); animation: spin 0.75s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.networth-card { padding: 20px; margin: 4px 0 22px; border-radius: 24px; }
+.nw-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.nw-label { font-size: 0.78em; font-weight: 500; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+.curr-pill-toggle {
+  position: relative; width: 98px; padding: 2.5px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--box-line);
+  display: grid; grid-template-columns: 1fr 1fr; align-items: center;
+  font-size: 0.68em; font-weight: 650; letter-spacing: 0.025em;
+}
+.curr-pill-thumb {
+  position: absolute; top: 2.5px; bottom: 2.5px; inset-inline-start: 2.5px;
+  width: calc(50% - 2.5px); border-radius: 999px; background: var(--accent);
+  transition: transform var(--quick) var(--ease-out);
+}
+.curr-pill-toggle[data-usd="true"] .curr-pill-thumb { transform: translateX(100%); }
+[dir="rtl"] .curr-pill-toggle[data-usd="true"] .curr-pill-thumb { transform: translateX(-100%); }
+.curr-pill-seg {
+  position: relative; z-index: 1; padding: 4px 0; text-align: center;
+  color: var(--muted); transition: color var(--quick) ease;
+}
+.curr-pill-seg.is-active { color: var(--on-accent); }
+.curr-pill-static {
+  padding: 5px 11px; border-radius: 999px; background: var(--surface);
+  border: 1px solid var(--line); font-size: 0.68em; font-weight: 650; color: var(--muted);
 }
 .networth-val {
-  font-size: 2.25em; line-height: 1.14; letter-spacing: -0.035em;
-  margin: 8px 0 4px; color: var(--ink); font-weight: 650; overflow-wrap: anywhere;
+  font-size: 2.62em; line-height: 1.15; letter-spacing: -1.8px;
+  margin: 8px 0 0; color: var(--accent); font-weight: 500; overflow-wrap: anywhere;
 }
-.totals-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
-.tone-tile {
-  padding: 11px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line);
+.networth-val.is-negative { color: var(--neg); }
+.totals-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.tone-tile { padding: 11px 13px; border-radius: 16px; }
+.tone-tile.is-pos {
+  background: color-mix(in srgb, var(--surface), var(--pos) 8%);
+  border: 1px solid color-mix(in srgb, var(--line), var(--pos) 42%);
 }
-.tone-tile small { display: flex; align-items: center; gap: 5px; font-size: 0.68em; color: var(--muted); margin-bottom: 4px; }
-.tone-tile.is-pos small svg { color: var(--pos); width: 15px; height: 15px; }
-.tone-tile.is-neg small svg { color: var(--neg); width: 15px; height: 15px; }
-.tone-tile strong { font-size: 0.96em; font-weight: 600; display: block; overflow-wrap: anywhere; }
-.coverage-bar {
-  display: flex; height: 6px; border-radius: 999px; overflow: hidden;
-  background: var(--panel); gap: 2px; margin-top: 12px;
+.tone-tile.is-neg {
+  background: color-mix(in srgb, var(--surface), var(--neg) 8%);
+  border: 1px solid color-mix(in srgb, var(--line), var(--neg) 42%);
 }
+body[data-resolved-theme="dark"] .tone-tile.is-pos { background: color-mix(in srgb, var(--surface), var(--pos) 11%); }
+body[data-resolved-theme="dark"] .tone-tile.is-neg { background: color-mix(in srgb, var(--surface), var(--neg) 11%); }
+.tone-tile-head { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
+.tone-badge {
+  width: 20px; height: 20px; border-radius: 7px; display: grid; place-items: center; flex-shrink: 0;
+}
+.tone-badge svg { width: 13px; height: 13px; }
+.tone-tile.is-pos .tone-badge { background: color-mix(in srgb, var(--pos) 15%, transparent); color: var(--pos); }
+.tone-tile.is-neg .tone-badge { background: color-mix(in srgb, var(--neg) 15%, transparent); color: var(--neg); }
+.tone-tile-head span:last-child { font-size: 0.74em; font-weight: 600; color: var(--muted); }
+.tone-tile strong { font-size: 1.02em; font-weight: 600; display: block; overflow-wrap: anywhere; }
+.coverage-wrap { margin-top: 14px; }
+.coverage-bar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; gap: 3px; }
 .coverage-pos { background: var(--pos); border-radius: 999px; transition: width var(--move) var(--ease-out); }
 .coverage-neg { background: var(--neg); border-radius: 999px; transition: width var(--move) var(--ease-out); }
+.coverage-legend { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 7px; font-size: 0.7em; color: var(--muted); }
+.cov-item { display: inline-flex; align-items: center; gap: 6px; }
+.cov-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.cov-neg-note { display: block; margin-top: 4px; font-size: 0.7em; font-weight: 600; color: var(--neg); }
 
-/* Segmented Controls, Quick-Find, & Holdings Groups */
+/* Segmented Controls, Filter Disclosure, & Holdings Groups */
+.section-tabs {
+  position: relative; display: grid; grid-template-columns: 1fr 1fr;
+  background: var(--soft); border-radius: 24px; padding: 4px; margin: 0 0 18px;
+}
+body[data-style="sculpted"] .section-tabs,
+body[data-style="liquid-glass"] .section-tabs { border: var(--card-border); }
+.section-tabs-thumb {
+  position: absolute; top: 4px; bottom: 4px; inset-inline-start: 4px;
+  width: calc(50% - 4px); border-radius: 20px; background: var(--panel);
+  transition: transform var(--quick) var(--ease-out);
+}
+.section-tabs[data-tab="liability"] .section-tabs-thumb { transform: translateX(100%); }
+[dir="rtl"] .section-tabs[data-tab="liability"] .section-tabs-thumb { transform: translateX(-100%); }
+.section-tabs button {
+  position: relative; z-index: 1; border-radius: 20px; min-height: 48px; padding: 8px 10px;
+  font-size: 0.78em; color: var(--muted); font-weight: 500;
+}
+.section-tabs button[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 .segmented {
-  display: flex; background: var(--soft); border: var(--card-border);
-  border-radius: 999px; padding: 4px; gap: 4px; margin: 10px 0 12px;
+  display: flex; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 14px; padding: 4px; gap: 4px; margin: 10px 0 12px;
 }
 .segmented button {
-  flex: 1; border-radius: 999px; min-height: 38px; padding: 6px 10px;
-  font-size: 0.76em; color: var(--muted); font-weight: 550;
+  flex: 1; border-radius: 10px; min-height: 40px; padding: 6px 8px;
+  font-size: 0.76em; color: var(--muted); font-weight: 500;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
 }
-.segmented button[aria-pressed="true"] { background: var(--tint); color: var(--on-tint); font-weight: 650; }
-.home-toolbar { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
-.quick-find {
-  flex: 1; display: flex; align-items: center; gap: 7px;
-  background: var(--soft); border: var(--card-border); border-radius: 12px;
-  padding: 0 11px; min-height: 38px;
-}
-.quick-find svg { width: 15px; height: 15px; color: var(--muted); }
-.quick-find input {
-  flex: 1; min-width: 0; border: 0; background: transparent; font-size: 0.76em; outline: none;
-}
+.segmented button svg { width: 15px; height: 15px; }
+.segmented button[aria-pressed="true"] { background: var(--panel); color: var(--ink); font-weight: 600; }
 .mini-pill-btn {
   padding: 7px 10px; border-radius: 11px; background: var(--soft); border: var(--card-border);
   font-size: 0.69em; font-weight: 600; color: var(--muted); white-space: nowrap;
 }
-.holdings { padding: 0 15px; margin: 8px 0 0; }
+.section-bar { display: flex; align-items: center; gap: 4px; min-height: 34px; margin: 0 0 6px; }
+.section-bar .sec-eyebrow {
+  flex: 1; font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase;
+  color: var(--muted); font-weight: 600;
+}
+.section-bar .sec-count { font-size: 0.72em; color: var(--muted); margin-inline-end: 2px; }
+.filter-box {
+  display: flex; align-items: center; gap: 8px; margin: 2px 0 12px;
+  background: var(--soft); border: 1px solid var(--box-line); border-radius: 13px;
+  padding: 0 10px 0 12px; min-height: 44px;
+}
+.filter-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 0.5px var(--accent); }
+.filter-box > svg { width: 18px; height: 18px; color: var(--muted); }
+.filter-box input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 0.84em; outline: none; }
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  padding: 40px 20px 28px;
+}
+.empty-state-icon { color: var(--accent); margin-bottom: 14px; }
+.empty-state-icon svg { width: 42px; height: 42px; }
+.empty-state strong { font-size: 1.05em; font-weight: 600; margin-bottom: 6px; }
+.empty-state p { font-size: 0.8em; color: var(--muted); max-width: 260px; margin: 0; line-height: 1.5; }
+.holdings { padding: 0 16px; margin: 6px 0 0; }
 .holding-group { border-bottom: 1px solid var(--line); }
 .holding-group:last-child { border: 0; }
 .group-toggle {
-  display: flex; align-items: center; gap: 11px; width: 100%;
-  text-align: left; padding: 14px 0; min-height: 66px;
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  text-align: left; padding: 15px 0; min-height: 68px;
 }
 .group-toggle .grow { flex: 1; min-width: 0; }
-.group-toggle strong { font-size: 0.84em; font-weight: 600; display: block; }
-.group-toggle small { font-size: 0.66em; color: var(--muted); }
-.group-total { text-align: right; font-size: 0.8em; font-weight: 600; max-width: 40%; }
-.group-total small { display: block; font-size: 0.78em; color: var(--muted); font-weight: 500; }
-.group-toggle > svg { width: 16px; height: 16px; transition: transform var(--quick) var(--ease-out); color: var(--muted); }
-.group-toggle[aria-expanded="true"] > svg { transform: rotate(90deg); }
-.group-holdings { padding: 0 0 10px 12px; border-inline-start: 1px solid var(--line); margin: 0 0 10px 19px; }
-.group-list-heading { display: flex; align-items: center; justify-content: space-between; min-height: 34px; }
-.group-list-heading > span { font-size: 0.6em; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.group-toggle strong { font-size: 0.88em; font-weight: 500; display: block; }
+.group-toggle small { font-size: 0.74em; color: var(--muted); display: block; margin-top: 2px; }
+.group-total { text-align: right; font-size: 0.88em; font-weight: 500; max-width: 42%; }
+.group-toggle > svg { width: 18px; height: 18px; color: var(--muted); }
+.group-holdings { padding: 0 0 10px 12px; border-inline-start: 1px solid var(--line); margin: 0 0 12px 19px; }
+.group-list-heading { display: flex; align-items: center; justify-content: space-between; min-height: 36px; position: relative; }
+.group-list-heading > span { font-size: 0.68em; letter-spacing: 0.04em; color: var(--muted); }
 .holding-row + .holding-row { border-top: 1px solid var(--line); }
 .holding-open {
-  display: flex; align-items: center; gap: 11px; width: 100%; min-height: 62px;
-  padding: 11px 6px; text-align: left; border-radius: 10px;
+  display: flex; align-items: center; gap: 11px; width: 100%; min-height: 56px;
+  padding: 11px 4px; text-align: left; border-radius: 10px;
 }
 .holding-open:hover { background: var(--panel); }
 .holding-open .grow { flex: 1; min-width: 0; }
-.holding-open strong { font-size: 0.82em; font-weight: 550; display: block; overflow-wrap: anywhere; }
-.holding-open small { font-size: 0.66em; color: var(--muted); display: block; margin-top: 2px; }
-.holding-open .value { font-size: 0.8em; font-weight: 600; text-align: right; max-width: 45%; }
+.holding-open strong { font-size: 0.86em; font-weight: 500; display: block; overflow-wrap: anywhere; }
+.holding-open small { font-size: 0.7em; color: var(--muted); display: block; margin-top: 2px; }
+.holding-open .value { font-size: 0.86em; font-weight: 500; text-align: right; max-width: 45%; }
 .tile-icon {
   background: var(--panel); color: var(--accent); border-radius: 12px;
-  width: 38px; height: 38px; display: grid; place-items: center; flex-shrink: 0;
+  width: 40px; height: 40px; display: grid; place-items: center; flex-shrink: 0;
 }
-.tile-icon svg { width: 19px; height: 19px; }
+.tile-icon.is-liab {
+  background: color-mix(in srgb, var(--neg) 14%, var(--soft));
+  color: var(--neg);
+}
+.tile-icon svg { width: 20px; height: 20px; }
 .new-label {
   font-size: 0.64em; color: var(--on-tint); background: var(--tint);
   border-radius: 5px; padding: 1px 6px; margin-inline-start: 6px; font-weight: 600;
@@ -628,6 +733,26 @@ body[data-style="liquid-glass"] .device::before {
 .settings-row strong { display: block; font-size: 0.84em; font-weight: 550; }
 .settings-row small { display: block; font-size: 0.68em; color: var(--muted); margin-top: 2px; }
 .settings-summary { font-size: 0.72em; color: var(--muted); font-weight: 600; }
+.tactile-pill {
+  display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px 4px 5px;
+  border-radius: 11px; border: 1px solid var(--box-line); background: var(--surface);
+  font-size: 0.78em; font-weight: 600; color: var(--ink);
+}
+.tactile-pill-badge {
+  width: 24px; height: 24px; border-radius: 7px; background: var(--tint); color: var(--on-tint);
+  display: grid; place-items: center;
+}
+.tactile-pill-badge svg { width: 14px; height: 14px; }
+.tactile-pill > svg { width: 14px; height: 14px; color: var(--muted); }
+.portfolio-fab {
+  position: absolute; bottom: 16px; inset-inline-end: 24px; z-index: 3;
+  display: inline-flex; align-items: center; gap: 8px; padding: 14px 18px;
+  border-radius: 16px; background: var(--accent); color: var(--on-accent);
+  font-size: 0.86em; font-weight: 600; box-shadow: 0 4px 14px rgba(0,0,0,0.18);
+}
+.asset-kind button.is-liab[aria-pressed="true"] { border-color: var(--neg); color: var(--neg); }
+.field input.prominent.is-liab, .footer-estimate .estimated.is-liab { color: var(--neg); }
+.picker > svg.picker-chev { width: 16px; transform: none; color: var(--muted); }
 .switch-pill {
   width: 44px; height: 26px; border-radius: 999px; background: var(--panel);
   border: 1px solid var(--box-line); position: relative; flex-shrink: 0;
@@ -807,10 +932,11 @@ body[data-resolved-theme="dark"] [data-metal="jewellery"] { --metal-tone: #E4B7C
 .share-bar-track { height: 6px; border-radius: 999px; background: var(--panel); overflow: hidden; margin-top: 6px; }
 .share-bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
 .prototype-switcher {
-  position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 20;
+  margin: 10px auto 0; width: fit-content;
   display: flex; align-items: center; gap: 8px; background: #23392C; color: #F5F8EE;
-  border: 1px solid #4B6251; border-radius: 999px; padding: 5px; box-shadow: 0 8px 24px rgba(18, 35, 27, 0.28);
+  border: 1px solid #4B6251; border-radius: 999px; padding: 5px; box-shadow: 0 8px 24px rgba(18, 35, 27, 0.18);
 }
+.prototype-switcher[hidden] { display: none; }
 .prototype-switcher button { height: 36px; width: 36px; border-radius: 50%; background: rgba(255,255,255,0.08); display: grid; place-items: center; color: #E8F1E4; }
 .switcher-label { min-width: 152px; text-align: center; padding: 0 12px; font-size: 12px; font-weight: 600; }
 .switcher-label small { display: block; color: #B9CBB5; font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -839,6 +965,13 @@ body[data-resolved-theme="dark"] [data-metal="jewellery"] { --metal-tone: #E4B7C
   <symbol id="i-back" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6M8 12h12"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
   <symbol id="i-down-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-up-chev" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+  <symbol id="i-unfold-more" viewBox="0 0 24 24"><path d="m8 9 4-4 4 4M8 15l4 4 4-4"/></symbol>
+  <symbol id="i-unfold-less" viewBox="0 0 24 24"><path d="m8 5 4 4 4-4M8 19l4-4 4 4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 5h16l2 9v5H2v-5l2-9Zm-2 9h6l2 3h4l2-3h6"/></symbol>
+  <symbol id="i-search-off" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4M8 8l5 5m0-5-5 5"/></symbol>
+  <symbol id="i-more-vert" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
@@ -914,6 +1047,7 @@ body[data-resolved-theme="dark"] [data-metal="jewellery"] { --metal-tone: #E4B7C
         <button class="jump-chip" data-action="jump" data-value="portfolios">Portfolios</button>
         <button class="jump-chip" data-action="jump" data-value="settings">Settings Hub</button>
         <button class="jump-chip" data-action="jump" data-value="lock">App Lock Gate</button>
+        <button class="jump-chip" data-action="refresh-holdings">Pull-Refresh Quotes</button>
       </div>
 
       <span class="screen-map-lbl">Settings Drill-Ins &amp; Dialogs</span>
@@ -966,6 +1100,11 @@ body[data-resolved-theme="dark"] [data-metal="jewellery"] { --metal-tone: #E4B7C
       <div id="app"></div>
     </div>
     <p class="subtle" id="device-caption" style="margin-top:10px;text-align:center">Phone (&lt;600dp) · 26dp OkanzoMark on Home · Unified 56dp/24dp AppBars · Fictional in-memory state</p>
+    <nav class="prototype-switcher" id="prototype-switcher" aria-label="Holding editor variant switcher" hidden>
+      <button data-action="previous-variant" aria-label="Previous holding design"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <div class="switcher-label"><span id="variant-label">A / The canvas</span><small>Editor variant &middot; &larr; / &rarr;</small></div>
+      <button data-action="next-variant" aria-label="Next holding design"><svg aria-hidden="true"><use href="#i-next"/></svg></button>
+    </nav>
   </section>
 
   <aside aria-label="Theme, layout, and simulation controls">
@@ -1037,11 +1176,6 @@ body[data-resolved-theme="dark"] [data-metal="jewellery"] { --metal-tone: #E4B7C
   </aside>
 </main>
 
-<nav class="prototype-switcher" aria-label="Holding editor variant switcher">
-  <button data-action="previous-variant" aria-label="Previous holding design"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
-  <div class="switcher-label"><span id="variant-label">A / The canvas</span><small>Editor variant &middot; &larr; / &rarr;</small></div>
-  <button data-action="next-variant" aria-label="Next holding design"><svg aria-hidden="true"><use href="#i-next"/></svg></button>
-</nav>
 <dialog id="modal" class="app-dialog" aria-labelledby="dialog-title"></dialog>
 <div id="announcer" class="live-region" role="status" aria-live="polite"></div>
 
@@ -1152,7 +1286,8 @@ const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g,ch=>({'&':'&a
 const icon = (name,cls='') => `<svg${cls?` class="${cls}"`:''} aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const okanzoMark = (size=26) => `<span class="okanzo-mark" style="width:${size}px;height:${size}px" aria-hidden="true"><svg viewBox="0 0 108 108"><use href="#okanzo-emblem"/></svg></span>`;
 const okanzoVaultMark = () => `<div class="okanzo-vault-mark" aria-hidden="true">${okanzoMark(72)}<span class="okanzo-vault-badge">${icon('lock')}</span></div>`;
-const settingsColophon = () => `<footer class="settings-colophon">${okanzoMark(28)}<strong>Okanzo &middot; v${APP_VERSION}</strong><small>Private by design. Stored on your device.</small></footer>`;
+const settingsColophon = () => `<footer class="settings-colophon">${okanzoMark(28)}<div class="settings-colophon-copy"><strong>Okanzo <span class="ver">&middot; v${APP_VERSION}</span></strong><small>Private by design. Stored on your device.</small></div></footer>`;
+const maskedHeadline = currency => `<span class="tabular num-ltr">${currencyGlyph(currency)}••••••</span>`;
 const metalIcon = metal => `<span class="metal-icon" data-metal="${metal}">${icon(PRECIOUS_ITEMS[metal]?.icon||(metal||'metals'))}</span>`;
 
 function money(value,currency='INR',precision=0) {
@@ -1259,7 +1394,12 @@ const state = {
   reducedMotion:window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   fxUpdatedLabel:'Updated 6m ago',
   homeTab:'asset',
+  filterOpen:false,
   quickFind:'',
+  filterCollapsed:{},
+  portfolioMenuOpen:false,
+  portfolioCardMenu:null,
+  refreshingBanner:false,
   connection:'online',
   hidden:false,
   errors:{},
@@ -1366,24 +1506,48 @@ function exposeState() {
     version:APP_VERSION,style:state.style,mode:state.mode,resolvedTheme:resolvedTheme(),orient:state.orient,
     variant:state.variant,screen:state.screen,settingsSection:state.settingsSection,
     portfolio:state.portfolio,defaultPortfolio:state.defaultPortfolio,baseCurrency:state.baseCurrency,
-    simpleNetWorth:state.simpleNetWorth,connection:state.connection,addLayout:state.addLayout,
+    showUsdOnHome:state.showUsdOnHome,simpleNetWorth:state.simpleNetWorth,homeTab:state.homeTab,
+    filterOpen:state.filterOpen,quickFind:state.quickFind,portfolioMenuOpen:state.portfolioMenuOpen,
+    refreshingBanner:state.refreshingBanner,connection:state.connection,addLayout:state.addLayout,
     valuationControl:state.valuationControl,kind:state.kind,draft:draft(),errors:state.errors,
     totals:totals(),preferredExchanges:state.preferred,quoteFetches:state.quoteFetches
   },null,2);
 }
 
 /* Standardized AppBars across Shell, Editors, & Settings */
+function portfolioPillMenu(showFolderIcon=false,includeManage=true) {
+  return `<div class="portfolio-pill-wrap">
+    <button class="portfolio-pill-btn" data-action="portfolio-switcher" aria-expanded="${state.portfolioMenuOpen}" aria-label="Switch portfolio">
+      ${showFolderIcon?icon('folder'):''}
+      <span>${escapeHTML(state.portfolio)}</span>${icon('down-chev')}
+    </button>
+    ${state.portfolioMenuOpen?`<div class="popup-menu" role="menu">
+      ${state.portfolios.map(p=>`<button class="popup-item" role="menuitem" data-action="choose-portfolio" data-value="${escapeHTML(p)}">
+        <span style="flex:1;font-weight:${state.portfolio===p?'600':'400'}">${escapeHTML(p)}${state.defaultPortfolio===p?'  •  Default':''}</span>
+        ${state.portfolio===p?icon('check'):''}
+      </button>`).join('')}
+      ${includeManage?`<div class="popup-divider"></div>
+      <button class="popup-item" role="menuitem" data-action="manage-portfolios">${icon('tune')}<span>Manage portfolios</span></button>`:''}
+    </div>`:''}
+  </div>`;
+}
 function homeAppBar() {
   const useRail=state.orient==='landscape';
   return `<header class="app-header">
     <div class="header-title-row">
       ${useRail?'':okanzoMark(26)}
-      <button class="portfolio-pill-btn" data-action="portfolio-switcher" aria-label="Switch portfolio">
-        <span>${escapeHTML(state.portfolio)}</span>${icon('down-chev')}
-      </button>
+      ${portfolioPillMenu(useRail,true)}
     </div>
     <div class="header-actions">
-      <button class="icon-button" data-action="refresh-holdings" aria-label="Refresh quotes"${state.busy?' disabled':''}>${icon('refresh')}</button>
+      <button class="icon-button" data-action="hide" aria-label="${state.hidden?'Show':'Hide'} balances" aria-pressed="${state.hidden}">${icon(state.hidden?'eye-off':'eye')}</button>
+      <button class="icon-button" data-action="open-settings" aria-label="Settings">${icon('settings')}</button>
+    </div>
+  </header>`;
+}
+function statisticsAppBar() {
+  return `<header class="app-header">
+    <div class="header-title-row">${portfolioPillMenu(true,false)}</div>
+    <div class="header-actions">
       <button class="icon-button" data-action="hide" aria-label="${state.hidden?'Show':'Hide'} balances" aria-pressed="${state.hidden}">${icon(state.hidden?'eye-off':'eye')}</button>
       <button class="icon-button" data-action="open-settings" aria-label="Settings">${icon('settings')}</button>
     </div>
@@ -1415,7 +1579,7 @@ function settingsAppBar() {
 }
 
 function shellNavigation() {
-  const items=[['home','Home','home'],['statistics','Statistics','chart'],['portfolios','Portfolios','wallet']];
+  const items=[['home','Home','home'],['statistics','Statistics','chart'],['portfolios','Portfolios','folder']];
   if(state.orient==='landscape'){
     return `<nav class="nav-rail" aria-label="Main navigation">
       <div class="rail-brand">${okanzoMark(32)}<span class="rail-divider"></span></div>
@@ -1428,12 +1592,26 @@ function shellNavigation() {
 }
 
 const groupKey = (kind,type) => `${state.portfolio}:${kind}:${type}`;
-const groupLabels = {stock:'Stocks',mutualFund:'Mutual funds / ETFs',crypto:'Cryptocurrency',metals:'Valuables',bankDeposit:'Bank / deposits',bond:'Bonds',loan:'Loans',mortgage:'Mortgages',creditCard:'Credit cards',pendingPayment:'Pending payments'};
-const GROUP_SORTS = [['custom','Custom'],['name-asc','Name (A–Z)'],['name-desc','Name (Z–A)'],['value-desc','Value (high–low)'],['value-asc','Value (low–high)']];
+const groupLabels = {stock:'Stocks',mutualFund:'Mutual funds / ETFs',crypto:'Cryptocurrency',metals:'Valuables',bankDeposit:'Bank / deposits',bond:'Bonds',loan:'Loan',mortgage:'Mortgage',creditCard:'Credit card',pendingPayment:'Pending payment',tax:'Tax due'};
+const GROUP_SORTS = [['custom','My arrangement'],['name-asc','Name / A to Z'],['name-desc','Name / Z to A'],['value-desc','Value / high to low'],['value-asc','Value / low to high']];
+
+function holdingItemSubtitle(h,dispCurr) {
+  const currSuffix=h.currency!==dispCurr?`  ·  ${h.currency}`:'';
+  if(h.kind==='liability')return currSuffix.trim();
+  if(h.metal){
+    const core=h.useTotalValue?`${PRECIOUS_ITEMS[h.metal].label}`:`${PRECIOUS_ITEMS[h.metal].label}${h.purity?` · ${h.purity}`:''}`;
+    return (core+currSuffix).trim();
+  }
+  if(h.symbol){
+    const core=state.hidden?h.symbol:`${h.quantity||'—'} × ${h.symbol}`;
+    return (core+currSuffix).trim();
+  }
+  return currSuffix.trim();
+}
 
 function filteredGroupHoldings(kind,type,sort='custom') {
   const q=state.quickFind.trim().toLowerCase();
-  const list=state.holdings.filter(h=>h.portfolio===state.portfolio&&h.kind===kind&&h.type===type&&(!q||`${h.name} ${h.symbol||''} ${h.currency} ${h.quoteName||''}`.toLowerCase().includes(q)));
+  const list=state.holdings.filter(h=>h.portfolio===state.portfolio&&h.kind===kind&&h.type===type&&(!q||`${h.name} ${h.symbol||''} ${h.currency} ${h.quoteName||''} ${h.metal||''}`.toLowerCase().includes(q)));
   return list.sort((a,b)=>{
     if(sort==='name-asc'||sort==='name-desc')return (sort==='name-desc'?-1:1)*a.name.localeCompare(b.name);
     if(sort==='value-desc'||sort==='value-asc'){
@@ -1444,44 +1622,56 @@ function filteredGroupHoldings(kind,type,sort='custom') {
   });
 }
 
+function isGroupExpanded(key) {
+  return state.quickFind.trim()?!state.filterCollapsed[key]:!!state.expanded[key];
+}
+
 function homeGroups(dispCurr,sectionTotal) {
-  const categories=state.homeTab==='asset'?ASSETS:LIABILITIES;
+  const isLiab=state.homeTab==='liability';
+  const categories=isLiab?LIABILITIES:ASSETS;
   const rendered=categories.map(type=>{
     const key=groupKey(state.homeTab,type.id),sort=state.sorts[key]||'custom';
     const holdings=filteredGroupHoldings(state.homeTab,type.id,sort);
     if(!holdings.length)return '';
-    const expanded=Boolean(state.quickFind.trim())||!!state.expanded[key];
+    const expanded=isGroupExpanded(key);
     const total=holdings.filter(h=>h.priced).reduce((s,h)=>s+convertTo(h.amount,h.currency,dispCurr),0);
     const pending=holdings.filter(h=>!h.priced).length;
-    const share=sectionTotal>0&&pending<holdings.length?pct1(total/sectionTotal):null;
+    const share=sectionTotal>0&&pending<holdings.length?pct1(total/sectionTotal):'';
+    const countLabel=holdings.length===1?'1 item':`${holdings.length} items`;
+    const subParts=[countLabel];
+    if(share&&!state.hidden)subParts.push(share);
+    if(pending)subParts.push(`${pending} pending`);
     const id=`group-${state.homeTab}-${type.id}`,label=groupLabels[type.id]||type.label;
-    const onlyMetal=holdings[0].metal&&holdings.every(h=>h.metal===holdings[0].metal)?holdings[0].metal:'';
+    const onlyMetal=!isLiab&&holdings[0].metal&&holdings.every(h=>h.metal===holdings[0].metal)?holdings[0].metal:'';
     return `<section class="holding-group">
       <button class="group-toggle" data-action="toggle-group" data-value="${type.id}" aria-expanded="${expanded}" aria-controls="${id}">
-        <span class="tile-icon">${onlyMetal?metalIcon(onlyMetal):icon(type.icon)}</span>
-        <span class="grow"><strong>${label}</strong><small>${holdings.length} holding${holdings.length===1?'':'s'}${pending?` · ${pending} pending`:''}</small></span>
-        <span class="group-total">${state.hidden?'••••':pending===holdings.length?'Price pending':money(total,dispCurr)}${share&&!state.hidden?`<small>${share}</small>`:''}</span>
-        ${icon('next','dir-flip')}
+        <span class="tile-icon${isLiab?' is-liab':''}">${onlyMetal?metalIcon(onlyMetal):icon(type.icon)}</span>
+        <span class="grow"><strong>${escapeHTML(label)}</strong><small class="tabular">${escapeHTML(subParts.join(' · '))}</small></span>
+        <span class="group-total">${state.hidden?'••••':pending===holdings.length?'Price pending':money(total,dispCurr)}</span>
+        ${icon(expanded?'up-chev':'down-chev')}
       </button>
       ${expanded?`<div class="group-holdings" id="${id}">
         <div class="group-list-heading">
-          <span>${sort==='custom'?'Your order':GROUP_SORTS.find(([k])=>k===sort)?.[1]||'Holdings'}</span>
-          <button class="icon-button" data-action="group-options" data-value="${type.id}" aria-label="Sort or arrange ${label.toLowerCase()}">${icon('more')}</button>
+          <span>Your holdings</span>
+          <button class="icon-button compact" data-action="group-options" data-value="${type.id}" aria-label="Sort or arrange ${escapeHTML(label.toLowerCase())}">${icon('more')}</button>
         </div>
-        ${holdings.map(h=>`<div class="holding-row" data-holding="${h.id}">
-          <button class="holding-open" data-action="holding-details" data-id="${h.id}">
-            ${h.metal?metalIcon(h.metal):''}
-            <span class="grow">
-              <strong>${escapeHTML(h.name)}${h.isNew?'<span class="new-label">New</span>':''}</strong>
-              <small>${escapeHTML(h.metal?metalDescription(h):h.symbol?`${h.symbol} · ${state.hidden?'••••':h.quantity} units`:h.currency)}</small>
-            </span>
-            <span class="value">${!h.priced?'Price pending':state.hidden?'••••':money(convertTo(h.amount,h.currency,dispCurr),dispCurr)}</span>
-          </button>
-        </div>`).join('')}
+        ${holdings.map(h=>{
+          const sub=holdingItemSubtitle(h,dispCurr);
+          return `<div class="holding-row" data-holding="${h.id}">
+            <button class="holding-open" data-action="holding-details" data-id="${h.id}">
+              ${h.metal?metalIcon(h.metal):''}
+              <span class="grow">
+                <strong>${escapeHTML(h.name)}${h.isNew?'<span class="new-label">New</span>':''}</strong>
+                ${sub?`<small>${escapeHTML(sub)}</small>`:''}
+              </span>
+              <span class="value">${!h.priced?'Price pending':state.hidden?'••••':money(convertTo(h.amount,h.currency,dispCurr),dispCurr)}</span>
+            </button>
+          </div>`;
+        }).join('')}
       </div>`:`<div id="${id}" hidden></div>`}
     </section>`;
   }).join('');
-  return rendered||`<p class="app-copy" style="padding:18px 4px;margin:0">${state.quickFind.trim()?'No holdings match your search.':'Nothing here yet. Tap Add holding to begin.'}</p>`;
+  return rendered;
 }
 
 function addHoldingControl() {
@@ -1500,51 +1690,101 @@ function addHoldingControl() {
 function homeView() {
   const dispCurr=state.baseCurrency!=='USD'&&state.showUsdOnHome?'USD':state.baseCurrency;
   const t=totals(state.portfolio,dispCurr);
-  const showVal=(v,simple=false)=>state.hidden?'••••':simple&&state.simpleNetWorth?simpleMoney(v,dispCurr):money(v,dispCurr);
+  const isNeg=!state.hidden&&t.net<-0.005;
+  const showHeadline=()=>state.hidden?maskedHeadline(dispCurr):state.simpleNetWorth?simpleMoney(t.net,dispCurr):money(t.net,dispCurr);
+  const showTile=v=>state.hidden?'••••':money(v,dispCurr);
   const gross=t.assets+t.liabilities;
-  const posPct=gross>0?Math.max(6,Math.round(t.assets/gross*100)):100;
-  const negPct=gross>0?100-posPct:0;
-  const activeTypes=(state.homeTab==='asset'?ASSETS:LIABILITIES).filter(tp=>state.holdings.some(h=>h.portfolio===state.portfolio&&h.kind===state.homeTab&&h.type===tp.id));
-  const allExpanded=activeTypes.length>0&&activeTypes.every(tp=>state.expanded[groupKey(state.homeTab,tp.id)]);
-  const sectionTotal=state.homeTab==='asset'?t.assets:t.liabilities;
+  const showCoverage=!state.hidden&&gross>0;
+  const assetsFrac=gross>0?t.assets/gross:0;
+  const assetsPctStr=gross>0?pct1(assetsFrac):'0.0%';
+  const liabPctStr=gross>0?pct1(1-assetsFrac):'0.0%';
 
-  return `${homeAppBar()}<div class="app-scroll home-scroll"><div class="page">
+  const isAssets=state.homeTab==='asset';
+  const sectionHasAny=state.holdings.some(h=>h.portfolio===state.portfolio&&h.kind===state.homeTab);
+  const cats=isAssets?ASSETS:LIABILITIES;
+  const visibleCats=cats.filter(tp=>filteredGroupHoldings(state.homeTab,tp.id).length>0);
+  const itemCount=visibleCats.reduce((sum,tp)=>sum+filteredGroupHoldings(state.homeTab,tp.id).length,0);
+  const allExpanded=visibleCats.length>0&&visibleCats.every(tp=>isGroupExpanded(groupKey(state.homeTab,tp.id)));
+  const sectionTotal=isAssets?t.assets:t.liabilities;
+  const groupsHtml=homeGroups(dispCurr,sectionTotal);
+
+  return `${homeAppBar()}
+  <div class="refresh-banner-slot${state.refreshingBanner?' is-visible':''}" aria-hidden="${!state.refreshingBanner}">
+    <div class="refresh-banner-inner"><div class="refresh-pill"><span class="refresh-spinner"></span><span>Refreshing Quotes</span></div></div>
+  </div>
+  <div class="app-scroll home-scroll"><div class="page">
     <section class="app-card networth-card" aria-label="Net worth overview">
       <div class="nw-top">
         <span class="nw-label">Net worth</span>
         ${state.baseCurrency==='USD'
-          ?`<div class="curr-pill"><span class="is-static">USD</span></div>`
-          :`<div class="curr-pill" role="group" aria-label="Display currency">
-            <button data-action="home-curr" data-value="base" aria-pressed="${!state.showUsdOnHome}">${state.baseCurrency}</button>
-            <button data-action="home-curr" data-value="usd" aria-pressed="${state.showUsdOnHome}">USD</button>
-          </div>`}
+          ?`<span class="curr-pill-static">USD</span>`
+          :`<button class="curr-pill-toggle" type="button" data-action="toggle-home-curr" data-usd="${state.showUsdOnHome}" aria-label="${state.baseCurrency} / USD" aria-pressed="${state.showUsdOnHome}">
+            <span class="curr-pill-thumb" aria-hidden="true"></span>
+            <span class="curr-pill-seg${!state.showUsdOnHome?' is-active':''}">${state.baseCurrency}</span>
+            <span class="curr-pill-seg${state.showUsdOnHome?' is-active':''}">USD</span>
+          </button>`}
       </div>
-      <div class="networth-val">${showVal(t.net,true)}</div>
+      <div class="networth-val${isNeg?' is-negative':''}">${showHeadline()}</div>
       ${t.unpriced?`<p class="subtle">Excludes ${t.unpriced} unpriced holding${t.unpriced===1?'':'s'}</p>`:''}
       <div class="totals-grid">
-        <div class="tone-tile is-pos"><small>${icon('trend')}Assets</small><strong>${showVal(t.assets)}</strong></div>
-        <div class="tone-tile is-neg"><small>${icon('down')}Liabilities</small><strong>${showVal(t.liabilities)}</strong></div>
+        <div class="tone-tile is-pos">
+          <div class="tone-tile-head"><span class="tone-badge">${icon('trend')}</span><span>Assets</span></div>
+          <strong>${showTile(t.assets)}</strong>
+        </div>
+        <div class="tone-tile is-neg">
+          <div class="tone-tile-head"><span class="tone-badge">${icon('down')}</span><span>Liabilities</span></div>
+          <strong>${showTile(t.liabilities)}</strong>
+        </div>
       </div>
-      ${gross>0?`<div class="coverage-bar" aria-hidden="true"><span class="coverage-pos" style="width:${posPct}%"></span>${negPct>0?`<span class="coverage-neg" style="width:${negPct}%"></span>`:''}</div>`:''}
+      ${showCoverage?`<div class="coverage-wrap">
+        <div class="coverage-bar" aria-hidden="true">
+          ${t.assets>0?`<span class="coverage-pos" style="width:${t.liabilities>0?Math.max(4,assetsFrac*100):100}%"></span>`:''}
+          ${t.liabilities>0?`<span class="coverage-neg" style="width:${t.assets>0?Math.max(4,(1-assetsFrac)*100):100}%"></span>`:''}
+        </div>
+        <div class="coverage-legend tabular">
+          <span class="cov-item"><span class="cov-dot" style="background:var(--pos)"></span>Assets ${assetsPctStr}</span>
+          <span class="cov-item"><span class="cov-dot" style="background:var(--neg)"></span>Liabilities ${liabPctStr}</span>
+        </div>
+        ${isNeg?`<span class="cov-neg-note">Liabilities exceed assets</span>`:''}
+      </div>`:''}
     </section>
 
     ${state.message?`<div class="banner" role="status">${icon('info')}<span>${escapeHTML(state.message)}</span></div>`:''}
 
-    <div class="segmented" id="home-tabs" aria-label="Holding sections">
-      <button data-action="home-tab" data-value="asset" aria-pressed="${state.homeTab==='asset'}">Assets</button>
-      <button data-action="home-tab" data-value="liability" aria-pressed="${state.homeTab==='liability'}">Liabilities</button>
+    <div class="section-tabs" id="home-tabs" data-tab="${state.homeTab}" role="tablist" aria-label="Holding sections">
+      <span class="section-tabs-thumb" aria-hidden="true"></span>
+      <button data-action="home-tab" data-value="asset" aria-pressed="${isAssets}">Assets</button>
+      <button data-action="home-tab" data-value="liability" aria-pressed="${!isAssets}">Liabilities</button>
     </div>
 
-    <div class="home-toolbar">
-      <label class="quick-find" aria-label="Search holdings">
-        ${icon('search')}
-        <input id="quick-find-input" value="${escapeHTML(state.quickFind)}" placeholder="Filter by name, ticker, or currency…" autocomplete="off">
-        ${state.quickFind?`<button class="icon-button" style="width:26px;min-width:26px;height:26px" data-action="clear-find" aria-label="Clear search">${icon('close')}</button>`:''}
-      </label>
-      ${activeTypes.length?`<button class="mini-pill-btn" data-action="toggle-all-groups">${allExpanded?'Collapse all':'Expand all'}</button>`:''}
+    <div class="section-bar">
+      <span class="sec-eyebrow">${isAssets?'What you own':'What you owe'}</span>
+      <span class="sec-count tabular">${itemCount===1?'1 item':`${itemCount} items`}</span>
+      ${sectionHasAny?`
+        <button class="icon-button compact${state.filterOpen?' is-active':''}" id="home-filter-toggle" data-action="toggle-filter" aria-label="Filter holdings" aria-expanded="${state.filterOpen}">${icon('search')}</button>
+        <button class="icon-button compact" id="home-expand-all-toggle" data-action="toggle-all-groups" aria-label="${allExpanded?'Collapse all':'Expand all'}"${!visibleCats.length?' disabled':''}>${icon(allExpanded?'unfold-less':'unfold-more')}</button>
+      `:''}
     </div>
 
-    <div class="app-card holdings">${homeGroups(dispCurr,sectionTotal)}</div>
+    ${state.filterOpen&&sectionHasAny?`<div class="filter-box">
+      ${icon('search')}
+      <input id="quick-find-input" value="${escapeHTML(state.quickFind)}" placeholder="Filter by name, ticker, or currency…" aria-label="Filter holdings" autocomplete="off">
+      ${state.quickFind?`<button class="icon-button compact" style="width:28px;min-width:28px;height:28px" data-action="clear-find" aria-label="Clear filter">${icon('close')}</button>`:''}
+    </div>`:''}
+
+    ${!sectionHasAny
+      ?`<div class="empty-state">
+          <div class="empty-state-icon">${icon(isAssets?'wallet':'inbox')}</div>
+          <strong>${isAssets?'No assets yet':'No liabilities'}</strong>
+          <p>${isAssets?'Add stocks, cash, property and more to track their value.':'Track loans, credit cards and pending payments here.'}</p>
+        </div>`
+      :state.quickFind.trim()&&!visibleCats.length
+      ?`<div class="empty-state">
+          <div class="empty-state-icon">${icon('search-off')}</div>
+          <strong>No matching holdings</strong>
+          <p>Try another name, ticker, or currency code.</p>
+        </div>`
+      :`<div class="app-card holdings">${groupsHtml}</div>`}
   </div></div>
   <div class="home-backdrop" id="home-backdrop" data-action="close-add" aria-hidden="true"></div>
   <footer class="home-bottom">${addHoldingControl()}</footer>`;
@@ -1554,25 +1794,23 @@ function homeView() {
 const ASSET_PALETTE = ['#355D46','#588267','#7EA58B','#4B7B78','#8A9B6E','#6A7F96'];
 const LIAB_PALETTE = ['#8A4A32','#B0684B','#C98A6D','#9E5B53','#7D5C4D'];
 
-function donutCard(chartKey,title,eyebrow,slices,totalVal) {
-  if(!slices.length||totalVal<=0){
-    return `<section class="app-card" style="padding:18px;margin-bottom:14px"><p class="app-eyebrow">${eyebrow}</p><h2 style="margin:0 0 6px;font-size:1.05em">${title}</h2><p class="app-copy" style="margin:0">No priced entries in ${escapeHTML(state.portfolio)}.</p></section>`;
-  }
+function donutCard(chartKey,title,subtitle,slices,totalVal,{defaultCenterLabel='Total',defaultCenterVal=totalVal,isLiab=false}={}) {
+  if(!slices.length||totalVal<=0)return '';
   const selectedId=state.statSelections[chartKey];
   const active=slices.find(s=>s.id===selectedId)||null;
   const r=68,circ=2*Math.PI*r;
   let offset=0;
-  const arcs=slices.map((s,i)=>{
+  const arcs=slices.map(s=>{
     const len=(s.value/totalVal)*circ;
     const isSel=active?.id===s.id;
     const arc=`<circle class="donut-slice" data-action="select-slice" data-chart="${chartKey}" data-value="${s.id}" cx="92" cy="92" r="${r}" stroke="${s.color}" stroke-width="${isSel?24:18}" stroke-dasharray="${Math.max(0,len-2)} ${circ}" stroke-dashoffset="${-offset}" style="opacity:${active&&!isSel?0.42:1}"/>`;
     offset+=len;
     return arc;
   }).join('');
-  const centerLabel=active?active.label:'Total';
-  const centerAmt=state.hidden?'••••':money(active?active.value:totalVal,state.baseCurrency);
-  return `<section class="app-card" style="margin-bottom:14px;overflow:hidden">
-    <div style="padding:16px 18px 0"><p class="app-eyebrow">${eyebrow}</p><h2 style="margin:0;font-size:1.06em">${title}</h2></div>
+  const centerLabel=active?active.label:defaultCenterLabel;
+  const centerAmt=state.hidden?maskedHeadline(state.baseCurrency):money(active?active.value:defaultCenterVal,state.baseCurrency);
+  return `<section class="app-card" style="margin-bottom:16px;overflow:hidden${isLiab?';border-color:color-mix(in srgb,var(--line),var(--neg) 30%)':''}">
+    <div style="padding:18px 20px 0"><h2 style="margin:0;font-size:1.06em;font-weight:600">${escapeHTML(title)}</h2><small class="muted" style="font-size:0.74em">${escapeHTML(subtitle)}</small></div>
     <div class="donut-wrap">
       <div class="donut-stage">
         <svg viewBox="0 0 184 184" role="img" aria-label="${escapeHTML(title)} chart">${arcs}</svg>
@@ -1604,55 +1842,63 @@ function statisticsView() {
     id:tp.id,label:groupLabels[tp.id]||tp.label,color:LIAB_PALETTE[i%LIAB_PALETTE.length],
     value:state.holdings.filter(h=>h.portfolio===state.portfolio&&h.kind==='liability'&&h.priced&&h.type===tp.id).reduce((s,h)=>s+convertTo(h.amount,h.currency),0)
   })).filter(s=>s.value>0);
+  const hasAnything=overviewSlices.length>0;
 
-  return `${tabAppBar('Statistics')}<div class="app-scroll"><div class="page">
-    <p class="app-eyebrow">${escapeHTML(state.portfolio)} &middot; ${state.baseCurrency}</p>
-    ${donutCard('overview','Balance Split','Overview',overviewSlices,t.assets+t.liabilities)}
-    ${donutCard('assets','Assets by Type','Allocation',assetSlices,t.assets)}
-    ${donutCard('liabilities','Liabilities by Type','Obligations',liabSlices,t.liabilities)}
-    ${t.unpriced?`<p class="subtle">Excludes ${t.unpriced} unpriced holding${t.unpriced===1?'':'s'}.</p>`:''}
+  return `${statisticsAppBar()}<div class="app-scroll"><div class="page">
+    ${!hasAnything
+      ?`<div class="empty-state" style="padding-top:72px"><div class="empty-state-icon">${icon('chart')}</div><strong>Nothing to chart yet</strong><p>Add assets or liabilities to this portfolio to see its breakdown.</p></div>`
+      :`${donutCard('overview','Overview','Assets vs. liabilities',overviewSlices,t.assets+t.liabilities,{defaultCenterLabel:'Net worth',defaultCenterVal:t.net})}
+        ${donutCard('assets','Assets','By type',assetSlices,t.assets,{defaultCenterLabel:'Assets',defaultCenterVal:t.assets})}
+        ${donutCard('liabilities','Liabilities','By type',liabSlices,t.liabilities,{defaultCenterLabel:'Liabilities',defaultCenterVal:t.liabilities,isLiab:true})}
+        ${t.unpriced?`<p class="subtle">Excludes ${t.unpriced} unpriced holding${t.unpriced===1?'':'s'}.</p>`:''}`}
   </div></div>`;
 }
 
 function portfoliosView() {
-  return `${tabAppBar('Portfolios',`<button class="icon-button" data-action="new-portfolio" aria-label="New portfolio">${icon('plus')}</button>`)}
-  <div class="app-scroll"><div class="page">
-    <p class="app-copy">Tap a portfolio to view its holdings. Default opens on launch.</p>
+  return `${tabAppBar('Portfolios')}
+  <div class="app-scroll" style="padding-bottom:84px"><div class="page">
     ${state.portfolios.map(name=>{
-      const t=totals(name,state.baseCurrency),count=state.holdings.filter(h=>h.portfolio===name).length;
+      const t=totals(name,state.baseCurrency);
+      const pHoldings=state.holdings.filter(h=>h.portfolio===name);
+      const aCount=pHoldings.filter(h=>h.kind==='asset').length,lCount=pHoldings.filter(h=>h.kind==='liability').length;
       const isViewing=state.portfolio===name,isDef=state.defaultPortfolio===name;
-      return `<section class="app-card portfolio-card">
-        <div class="portfolio-card-top">
-          <button style="display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left" data-action="choose-portfolio" data-value="${escapeHTML(name)}">
-            <span class="tile-icon">${icon('wallet')}</span>
-            <span style="flex:1;min-width:0">
-              <strong style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:0.92em">
-                ${escapeHTML(name)}
-                ${isViewing?`<span class="badge-pill">✓ Viewing</span>`:''}
-                ${isDef?`<span class="badge-pill subtle-pill">★ Default</span>`:''}
-              </strong>
-              <small class="muted" style="display:block;margin-top:3px">${count} holding${count===1?'':'s'} &middot; ${state.hidden?'••••':money(t.net,state.baseCurrency)}</small>
-            </span>
+      const isNeg=!state.hidden&&t.net<-0.005;
+      const menuOpen=state.portfolioCardMenu===name;
+      return `<section class="app-card portfolio-card" style="padding:18px 20px;margin-bottom:12px${isViewing?';border:1.5px solid color-mix(in srgb,var(--accent) 65%,transparent)':''}">
+        <div class="row between" style="position:relative">
+          <button style="display:flex;align-items:center;gap:9px;flex:1;min-width:0;text-align:left" data-action="choose-portfolio" data-value="${escapeHTML(name)}">
+            <span style="color:${isViewing?'var(--accent)':'var(--muted)'};display:grid;place-items:center">${icon('folder')}</span>
+            <strong style="font-size:0.98em;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(name)}</strong>
           </button>
+          <button class="icon-button compact" data-action="toggle-portfolio-card-menu" data-value="${escapeHTML(name)}" aria-label="More options for ${escapeHTML(name)}">${icon('more-vert')}</button>
+          ${menuOpen?`<div class="popup-menu align-end" role="menu">
+            ${!isDef?`<button class="popup-item" data-action="make-default-portfolio" data-value="${escapeHTML(name)}">Set as default</button>`:''}
+            <button class="popup-item" data-action="rename-portfolio" data-value="${escapeHTML(name)}">Rename</button>
+            ${state.portfolios.length>1?`<button class="popup-item is-danger" data-action="delete-portfolio" data-value="${escapeHTML(name)}">Delete</button>`:''}
+          </div>`:''}
         </div>
-        <div class="portfolio-card-actions">
-          ${!isDef?`<button class="mini-pill-btn" data-action="make-default-portfolio" data-value="${escapeHTML(name)}">Set as default</button>`:''}
-          <button class="mini-pill-btn" data-action="rename-portfolio" data-value="${escapeHTML(name)}">Rename</button>
-          ${state.portfolios.length>1?`<button class="mini-pill-btn" style="color:var(--danger)" data-action="delete-portfolio" data-value="${escapeHTML(name)}">Delete</button>`:''}
+        <div data-action="choose-portfolio" data-value="${escapeHTML(name)}" style="cursor:pointer">
+          ${isViewing||isDef?`<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
+            ${isViewing?`<span class="badge-pill">${icon('check').replace('<svg','<svg style="width:12px;height:12px"')}Viewing</span>`:''}
+            ${isDef?`<span class="badge-pill subtle-pill" style="color:var(--accent)">${icon('star').replace('<svg','<svg style="width:12px;height:12px"')}Default</span>`:''}
+          </div>`:''}
+          <div style="font-size:1.72em;font-weight:500;color:${isNeg?'var(--neg)':'var(--accent)'};margin-top:12px">${state.hidden?maskedHeadline(state.baseCurrency):money(t.net,state.baseCurrency)}</div>
+          <div class="muted" style="font-size:0.8em;margin-top:2px">${aCount} assets &middot; ${lCount} liabilities</div>
+          ${aCount+lCount>0?`<div class="muted tabular" style="font-size:0.72em;margin-top:5px">Assets ${state.hidden?'••••':money(t.assets,state.baseCurrency)} &nbsp;&middot;&nbsp; Liabilities ${state.hidden?'••••':money(t.liabilities,state.baseCurrency)}</div>`:''}
         </div>
       </section>`;
     }).join('')}
-  </div></div>`;
+  </div></div>
+  <button class="portfolio-fab" data-action="new-portfolio">${icon('plus')}<span>New</span></button>`;
 }
 
 function settingsView() {
   const sec=state.settingsSection;
   if(!sec){
-    const langLabel=LANGUAGES.find(([k])=>k===state.language)?.[1]||'System default';
     const rows=[
       ['appearance','Appearance','Language, theme & colour','palette',MODE_LABELS[state.mode]],
       ['currency','Currency','Base currency & number display','coin',state.baseCurrency],
-      ['security','Security','App lock & screenshot protection','lock',state.appLockEnabled?'Locked':'Off'],
+      ['security','Security','App lock & screenshot protection','lock',''],
       ['data','Data','Exchange rates, export & import','cloud',''],
       ['about','About','Release notes & privacy','info','v'+APP_VERSION]
     ];
@@ -1661,7 +1907,7 @@ function settingsView() {
       <div class="app-card settings-list">
         ${rows.map(([id,title,desc,ic,sum])=>`<button class="settings-row" data-action="open-settings-sec" data-value="${id}">
           <span class="tile-icon" style="width:34px;height:34px">${icon(ic)}</span>
-          <span class="grow"><strong>${title}</strong><small>${desc}${id==='appearance'?` · ${langLabel}`:''}</small></span>
+          <span class="grow"><strong>${title}</strong><small>${desc}</small></span>
           ${sum?`<span class="settings-summary">${escapeHTML(sum)}</span>`:''}
           ${icon('next','dir-flip')}
         </button>`).join('')}
@@ -1674,19 +1920,19 @@ function settingsView() {
     title='Appearance';
     const langLabel=LANGUAGES.find(([k])=>k===state.language)?.[1]||'System default';
     body=`<div class="app-card settings-list">
-      <div style="padding:14px 16px;border-bottom:1px solid var(--line)">
-        <strong style="display:block;font-size:0.84em;margin-bottom:8px">Theme</strong>
+      <div style="padding:16px;border-bottom:1px solid var(--line)">
+        <strong style="display:block;font-size:0.84em;margin-bottom:10px">Theme</strong>
         <div class="segmented" style="margin:0" role="group" aria-label="Appearance mode">
-          ${[['light','Light','sun'],['dark','Dark','moon'],['system','System','palette']].map(([m,lbl,ic])=>`<button data-action="set-mode" data-value="${m}" aria-pressed="${state.mode===m}">${lbl}</button>`).join('')}
+          ${[['light','Light','sun'],['dark','Dark','moon'],['system','System','sparkles']].map(([m,lbl,ic])=>`<button data-action="set-mode" data-value="${m}" aria-pressed="${state.mode===m}">${icon(ic)}<span>${lbl}</span></button>`).join('')}
         </div>
       </div>
       <button class="settings-row" data-action="theme-style-picker">
-        <span class="grow"><strong>Theme style</strong><small>Surface &amp; material finish</small></span>
-        <span class="settings-summary">${THEME_STYLE_LABELS[state.style]}</span>${icon('next','dir-flip')}
+        <span class="grow"><strong>Theme style</strong></span>
+        <span class="tactile-pill"><span class="tactile-pill-badge">${icon('palette')}</span><span>${THEME_STYLE_LABELS[state.style]}</span>${icon('unfold-more')}</span>
       </button>
       <button class="settings-row" data-action="language-picker">
-        <span class="grow"><strong>App language</strong><small>Includes live RTL layout preview</small></span>
-        <span class="settings-summary">${escapeHTML(langLabel)}</span>${icon('next','dir-flip')}
+        <span class="grow"><strong>App language</strong></span>
+        <span class="tactile-pill"><span class="tactile-pill-badge">${icon('globe')}</span><span>${escapeHTML(langLabel)}</span>${icon('unfold-more')}</span>
       </button>
     </div>`;
   }else if(sec==='currency'){
@@ -1694,7 +1940,7 @@ function settingsView() {
     body=`<div class="app-card settings-list">
       <button class="settings-row" data-action="base-currency-picker">
         <span class="grow"><strong>Base currency</strong><small>${escapeHTML(CURRENCIES[state.baseCurrency])}</small></span>
-        <span class="settings-summary">${state.baseCurrency}</span>${icon('next','dir-flip')}
+        <span class="tactile-pill"><span class="tactile-pill-badge"><span style="font-size:0.92em;font-weight:700">${currencyGlyph(state.baseCurrency)}</span></span><span>${state.baseCurrency}</span>${icon('unfold-more')}</span>
       </button>
       <button class="settings-row" data-action="toggle-simple-nw" role="switch" aria-checked="${state.simpleNetWorth}">
         <span class="grow"><strong>Simple net worth</strong><small>Shorten the home net worth using currency-specific units</small></span>
@@ -1787,7 +2033,7 @@ function kindTabs() {
   if(draft().id!==null)return `<p class="app-eyebrow">Editing ${state.kind} &middot; ${currentType().label}</p>`;
   return `<div class="asset-kind" aria-label="Holding kind">
     <button data-action="kind" data-value="asset" aria-pressed="${state.kind==='asset'}">Asset / I own</button>
-    <button data-action="kind" data-value="liability" aria-pressed="${state.kind==='liability'}">Liability / I owe</button>
+    <button class="is-liab" data-action="kind" data-value="liability" aria-pressed="${state.kind==='liability'}">Liability / I owe</button>
   </div>`;
 }
 const activeExchange = () => {
@@ -1820,30 +2066,30 @@ function typeSelect() {
   const hint=state.kind==='asset'?'e.g. Stock, Valuables, Cash':'e.g. Loan, Mortgage, Credit card';
   return `<div class="field"><span id="type-label">Type</span>
     <button class="picker" id="holding-type" type="button" data-action="type-picker" data-entry-step aria-haspopup="dialog" aria-labelledby="type-label type-value">
-      ${icon(currentType().icon)}<span class="picker-value" id="type-value">${currentType().label}</span>${icon('next')}
+      ${icon(currentType().icon)}<span class="picker-value" id="type-value">${currentType().label}</span>${icon('down-chev')}
     </button><small class="hint">${hint}</small></div>`;
 }
 function currencySelect() {
   return `<div class="field"><span id="currency-label">Currency</span>
     <button class="picker" id="currency" type="button" data-action="currency-picker" data-entry-step aria-haspopup="dialog" aria-labelledby="currency-label currency-value">
-      <span class="currency-glyph" aria-hidden="true">${currencyGlyph(draft().currency)}</span><span class="picker-value" id="currency-value">${draft().currency}</span>${icon('next')}
+      <span class="currency-glyph" aria-hidden="true">${currencyGlyph(draft().currency)}</span><span class="picker-value" id="currency-value">${draft().currency}</span>${icon('down-chev')}
     </button><small class="hint">e.g. INR, USD, EUR, GBP</small></div>`;
 }
 function exchangeSelect() {
   const current=activeExchange(),label=current?(current.id==='us'?'US exchange':current.label):'Select exchange';
   return `<div class="field"><span id="exchange-label">Exchange</span>
     <button class="picker" id="exchange" type="button" data-action="exchange-picker" data-entry-step aria-haspopup="dialog" aria-labelledby="exchange-label exchange-value">
-      ${icon(current?exchangeIcon(current.id):'candle')}<span class="picker-value" id="exchange-value">${escapeHTML(label)}</span>${icon('next')}
+      ${icon(current?exchangeIcon(current.id):'candle')}<span class="picker-value" id="exchange-value">${escapeHTML(label)}</span>${icon('down-chev')}
     </button><small class="hint">${escapeHTML(exchangeExampleHint())}</small></div>`;
 }
 function field(key,label,placeholder='',options={}) {
   const error=state.errors[key],hint=options.hint||'',limited=key==='name'||key==='customName';
   const count=limited?nameCharacters(draft()[key]).length:0;
+  const isLiab=state.kind==='liability';
   const input=`<input id="field-${key}" data-field="${key}" enterkeyhint="next" value="${escapeHTML(draft()[key])}" placeholder="${escapeHTML(placeholder)}" ${options.number?'inputmode="decimal"':''} ${options.disabled?'disabled':''} ${options.prominent?'class="prominent"':''} autocomplete="off" ${error?'aria-invalid="true"':''}>`;
   return `<label class="field"><span>${label}</span>
-    ${options.prominent?`<span class="prominent-wrap"${error?' data-invalid="true"':''}><span class="prominent-prefix" aria-hidden="true">${currencyGlyph(draft().currency)}</span>${input}</span>`:input}
-    <small class="hint" id="hint-${key}">${hint}</small>
-    ${limited?`<span class="field-meta"><span>Up to ${NAME_LIMIT} characters</span><span id="count-${key}"${count===NAME_LIMIT?' class="at-limit"':''}>${count}/${NAME_LIMIT}</span></span>`:''}
+    ${options.prominent?`<span class="prominent-wrap${isLiab?' is-liab':''}"${error?' data-invalid="true"':''}><span class="prominent-prefix" aria-hidden="true">${currencyGlyph(draft().currency)}</span>${input}</span>`:input}
+    ${hint||limited?`<span class="field-meta"><span>${escapeHTML(hint)}</span>${limited?`<span id="count-${key}" class="tabular${count===NAME_LIMIT?' at-limit':''}">${count}/${NAME_LIMIT}</span>`:''}</span>`:''}
     <small class="error" id="error-${key}">${error||''}</small></label>`;
 }
 
@@ -1855,9 +2101,10 @@ function calculation() {
   return state.kind==='liability'?`Remaining balance in ${escapeHTML(d.currency)}`:`Current value in ${escapeHTML(d.currency)}`;
 }
 function footerEstimate() {
+  const isLiab=state.kind==='liability';
   return `<div class="footer-estimate">
-    <div class="footer-estimate-copy"><span class="label">${state.kind==='liability'?'Outstanding amount':'Estimated value'}</span><span class="calculation" data-live="calculation">${calculation()}</span></div>
-    <output class="estimated tabular num-ltr" data-live="amount" aria-live="off">${escapeHTML(estimateValue())}</output>
+    <div class="footer-estimate-copy"><span class="label">${isLiab?'Outstanding amount':'Estimated value'}</span><span class="calculation" data-live="calculation">${calculation()}</span></div>
+    <output class="estimated${isLiab?' is-liab':''} tabular num-ltr" data-live="amount" aria-live="off">${escapeHTML(estimateValue())}</output>
   </div>`;
 }
 function quoteMatches(query) {
@@ -1901,7 +2148,7 @@ function metalSelect(key,label,value,leading,hint='',disabled=false) {
   const error=state.errors[key];
   return `<div class="field"><span id="${key}-label">${label}</span>
     <button class="picker" id="field-${key}" type="button" data-action="${key}-picker" data-entry-step aria-haspopup="dialog"${error?' aria-invalid="true"':''}${disabled?' disabled':''}>
-      ${leading}<span class="picker-value" id="${key}-value">${value}</span>${icon('next')}
+      ${leading}<span class="picker-value" id="${key}-value">${value}</span>${icon('down-chev')}
     </button><small class="hint">${hint}</small><small class="error" id="error-${key}">${error||''}</small></div>`;
 }
 function valuationModeControl() {
@@ -2035,16 +2282,18 @@ function showOkanzoAboutDialog() {
 function showWhatsNewDialog() {
   showDialog(`<div class="row" style="gap:9px;margin-bottom:6px">${okanzoMark(24)}<span class="app-eyebrow" style="margin:0">Okanzo &middot; v${APP_VERSION}</span></div>
     <h2 id="dialog-title">What's new in ${APP_VERSION}</h2>
-    ${RELEASE_NOTES.map((rel,idx)=>`<div style="margin:${idx?'14px':'8px'} 0 0">
-      ${idx?`<p class="app-eyebrow" style="margin-bottom:6px">Earlier in ${rel.version}</p>`:''}
-      <div class="review-panel" style="margin:0;padding:6px 14px">
-        ${rel.highlights.map(([ic,t,d])=>`<div style="display:flex;gap:11px;padding:10px 0;border-bottom:1px solid var(--line)">
-          <span class="tile-icon" style="width:32px;height:32px">${icon(ic)}</span>
-          <div style="flex:1"><strong style="display:block;font-size:0.8em">${escapeHTML(t)}</strong><small class="muted" style="font-size:0.7em;line-height:1.45;display:block;margin-top:2px">${escapeHTML(d)}</small></div>
+    ${RELEASE_NOTES.map((rel,idx)=>`<div style="margin:${idx?'16px':'10px'} 0 0;${idx?'padding-top:14px;border-top:1px solid var(--line)':''}">
+      ${idx?`<p class="app-eyebrow" style="margin-bottom:8px">Earlier in ${rel.version}</p>`:''}
+      <div>
+        ${rel.highlights.map(([ic,t,d])=>`<div style="display:flex;gap:12px;padding:8px 0">
+          <span class="tile-icon" style="width:36px;height:36px">${icon(ic)}</span>
+          <div style="flex:1"><strong style="display:block;font-size:0.84em">${escapeHTML(t)}</strong><small class="muted" style="font-size:0.74em;line-height:1.48;display:block;margin-top:2px">${escapeHTML(d)}</small></div>
         </div>`).join('')}
       </div>
     </div>`).join('')}
-    <button class="primary" style="margin-top:14px" data-action="close-modal">Got it</button>`);
+    <div style="display:flex;justify-content:flex-end;margin-top:16px">
+      <button class="primary" style="width:auto;min-height:42px;padding:10px 22px;border-radius:999px" data-action="close-modal">Got it</button>
+    </div>`);
 }
 
 function showExportDialog() {
@@ -2085,6 +2334,7 @@ const homeActionObserver=new ResizeObserver(syncHomeClearance);
 
 function setAddOpen(open,restoreFocus=false) {
   state.addOpen=open;
+  if(open){state.portfolioMenuOpen=false;state.portfolioCardMenu=null;}
   const launcher=document.getElementById('add-launcher'),trigger=document.getElementById('add-trigger'),options=document.getElementById('add-options');
   if(launcher&&trigger&&options){
     const focusWasInOptions=options.contains(document.activeElement);
@@ -2093,8 +2343,8 @@ function setAddOpen(open,restoreFocus=false) {
     trigger.setAttribute('aria-label',open?'Close add holding options':'Add holding');
     options.inert=!open;
     document.getElementById('home-backdrop')?.classList.toggle('is-active',open);
-    const hdr=document.querySelector('#app .app-header');if(hdr)hdr.inert=open;
-    const hs=document.querySelector('.home-scroll');if(hs)hs.inert=open;
+    const hdr=document.querySelector('#app .app-header');if(hdr){hdr.classList.toggle('is-blurred',open);hdr.inert=open;}
+    const hs=document.querySelector('.home-scroll');if(hs){hs.classList.toggle('is-blurred',open);hs.inert=open;}
     const nav=document.querySelector('.main-navigation,.nav-rail');
     if(nav){nav.classList.toggle('is-blurred',open);nav.inert=open;}
     if(restoreFocus||(!open&&focusWasInOptions)||(open&&!launcher.contains(document.activeElement)))trigger.focus({preventScroll:true});
@@ -2135,6 +2385,7 @@ function render(keepScroll=false) {
   document.querySelectorAll('#screen-jumps .jump-chip').forEach(btn=>btn.classList.toggle('is-current',btn.dataset.value===state.screen&&!state.settingsSection));
   document.querySelectorAll('[data-action="jump-settings"]').forEach(btn=>btn.classList.toggle('is-current',state.screen==='settings'&&state.settingsSection===btn.dataset.value));
   document.getElementById('variant-label').textContent=`${state.variant} / ${CONCEPTS[state.variant].name}`;
+  document.getElementById('prototype-switcher').hidden=state.screen!=='editor'&&state.screen!=='review';
   document.getElementById('hypothesis').textContent=CONCEPTS[state.variant].question;
   document.getElementById('tradeoff').textContent=CONCEPTS[state.variant].tradeoff;
   document.getElementById('connectivity').value=state.connection;
@@ -2192,8 +2443,11 @@ function renderPickerItems(query='') {
   return matches.map(item=>`<button class="picker-option" type="button" data-action="${item.action}" data-value="${escapeHTML(item.value)}" aria-pressed="${item.selected}">${item.leading}<span class="grow"><strong>${escapeHTML(item.title)}</strong>${item.subtitle?`<small>${escapeHTML(item.subtitle)}</small>`:''}</span>${item.selected?icon('check'):''}</button>`).join('');
 }
 function selectionPicker({eyebrow,title,items=[],closeFocus,placeholder='Search',initialQuery='',sanitize=null,render:customRender,searchable=true}) {
-  showDialog(`<p class="app-eyebrow">${escapeHTML(eyebrow)}</p><h2 id="dialog-title">${escapeHTML(title)}</h2>
-    ${searchable?`<label class="field" style="margin:6px 0 10px"><span>Search</span><input id="picker-query" data-picker-search value="${escapeHTML(initialQuery)}" placeholder="${escapeHTML(placeholder)}" autocomplete="off"></label>`:''}
+  showDialog(`<div class="row between" style="align-items:flex-start;gap:10px">
+      <div><p class="app-eyebrow">${escapeHTML(eyebrow)}</p><h2 id="dialog-title" style="margin-bottom:0">${escapeHTML(title)}</h2></div>
+      ${searchable?`<button class="icon-button compact" type="button" style="background:var(--panel);border-radius:50%" data-action="focus-picker-search" aria-label="Search">${icon('search')}</button>`:''}
+    </div>
+    ${searchable?`<div class="filter-box" style="margin:12px 0 10px">${icon('search')}<input id="picker-query" data-picker-search value="${escapeHTML(initialQuery)}" placeholder="${escapeHTML(placeholder)}" aria-label="${escapeHTML(placeholder)}" autocomplete="off"></div>`:'<div style="height:8px"></div>'}
     <div class="picker-list" id="picker-list"></div>
     <button class="quiet" type="button" data-action="close-modal">Close</button>`);
   pickerConfig={items,closeFocus,sanitize,render:customRender};
@@ -2277,19 +2531,6 @@ function languagePicker() {
     eyebrow:'Appearance',title:'App language',placeholder:'Search languages',
     items:LANGUAGES.map(([code,lbl])=>({action:'pick-language',value:code,selected:state.language===code,leading:icon('globe'),title:lbl,subtitle:code==='ar'?'Right-to-left (RTL) layout':'Left-to-right layout',search:`${code} ${lbl}`}))
   });
-}
-function portfolioSwitcherDialog() {
-  showDialog(`<p class="app-eyebrow">Your portfolios</p><h2 id="dialog-title">Switch portfolio</h2>
-    ${state.portfolios.map(p=>{
-      const t=totals(p,state.baseCurrency);
-      return `<button class="dialog-choice" data-action="choose-portfolio" data-value="${escapeHTML(p)}">
-        <span class="tile-icon">${icon('wallet')}</span>
-        <span style="flex:1"><strong style="display:flex;align-items:center;gap:6px">${escapeHTML(p)}${state.portfolio===p?`<span class="badge-pill">✓ Viewing</span>`:''}${state.defaultPortfolio===p?`<span class="badge-pill subtle-pill">★ Default</span>`:''}</strong>
-        <small>${state.hidden?'••••':rawMoney(t.net,state.baseCurrency,0)}</small></span>
-      </button>`;
-    }).join('')}
-    <button class="secondary" style="margin-top:8px" data-action="manage-portfolios">Manage portfolios</button>
-    <button class="quiet" data-action="close-modal">Close</button>`);
 }
 
 function portfolioNameDialog(mode,target='') {
@@ -2524,9 +2765,10 @@ function preferencesDialog() {
 }
 
 async function refreshHoldings() {
-  if(state.busy)return;
-  const req=++state.request;state.busy=true;state.message='Refreshing quotes…';render(true);
-  await new Promise(r=>setTimeout(r,420));
+  if(state.busy||state.refreshingBanner)return;
+  if(state.screen!=='home')state.screen='home';
+  const req=++state.request;state.busy=true;state.refreshingBanner=true;state.message='';render(true);
+  await new Promise(r=>setTimeout(r,680));
   if(req!==state.request)return;
   let updated=0;
   if(state.connection==='online'){
@@ -2535,9 +2777,10 @@ async function refreshHoldings() {
       const p=h.type==='metals'?exampleMetalPrice(h):q?convertTo(q.price,q.currency,h.currency):null;
       if(p!==null){h.price=Math.round(p*100)/100;h.amount=Number(h.quantity)*h.price;h.priced=true;updated++;}
     }
-    state.message=updated?`Updated ${updated} pending holding${updated===1?'':'s'}.`:'All listed quotes are up to date.';
+    if(updated)state.message=`Updated ${updated} pending holding${updated===1?'':'s'}.`;
+    announce(updated?`Updated ${updated} pending holding(s).`:'Quotes refreshed.');
   }else state.message=state.connection==='offline'?'Offline — pending quotes unchanged.':'Quote service unavailable.';
-  state.busy=false;render(true);
+  state.busy=false;state.refreshingBanner=false;render(true);
 }
 
 function fillSample() {
@@ -2562,6 +2805,8 @@ document.addEventListener('click',event=>{
     const r=event.target.getBoundingClientRect();
     if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom){dismissDialog();return;}
   }
+  if(state.portfolioMenuOpen&&!event.target.closest('.portfolio-pill-wrap')){state.portfolioMenuOpen=false;render(true);}
+  if(state.portfolioCardMenu&&!event.target.closest('.portfolio-card .row.between')){state.portfolioCardMenu=null;render(true);}
   if(state.addOpen&&!event.target.closest('.add-launcher'))setAddOpen(false,document.getElementById('add-options')?.contains(document.activeElement));
   const btn=event.target.closest('[data-action]');if(!btn||btn.disabled)return;
   const action=btn.dataset.action,value=btn.dataset.value;
@@ -2573,12 +2818,13 @@ document.addEventListener('click',event=>{
   else if(action==='cycle-mode'){const m=['light','dark','system'];state.mode=m[(m.indexOf(state.mode)+1)%m.length];syncUrl();render(true);}
   else if(action==='toggle-rtl'){state.language=state.language==='ar'?'system':'ar';render(true);}
   else if(action==='toggle-motion'){state.reducedMotion=!state.reducedMotion;render(true);}
-  else if(action==='jump'){closeDialog();state.addOpen=false;state.settingsSection=null;state.screen=value;render();}
-  else if(action==='jump-settings'){closeDialog();state.addOpen=false;state.screen='settings';state.settingsSection=value;render();}
-  else if(action==='navigate'){state.request++;state.busy=false;state.addOpen=false;state.settingsSection=null;state.screen=value;render();}
-  else if(action==='open-settings'){state.addOpen=false;state.settingsSection=null;state.screen='settings';render();}
+  else if(action==='jump'){closeDialog();state.addOpen=false;state.portfolioMenuOpen=false;state.portfolioCardMenu=null;state.settingsSection=null;state.screen=value;render();}
+  else if(action==='jump-settings'){closeDialog();state.addOpen=false;state.portfolioMenuOpen=false;state.screen='settings';state.settingsSection=value;render();}
+  else if(action==='navigate'){state.request++;state.busy=false;state.addOpen=false;state.portfolioMenuOpen=false;state.portfolioCardMenu=null;state.settingsSection=null;state.screen=value;render();}
+  else if(action==='open-settings'){state.addOpen=false;state.portfolioMenuOpen=false;state.portfolioCardMenu=null;state.settingsSection=null;state.screen='settings';render();}
   else if(action==='open-settings-sec'){state.settingsSection=value;render();}
   else if(action==='settings-back'){if(state.settingsSection){state.settingsSection=null;render();}else goHome();}
+  else if(action==='focus-picker-search'){document.getElementById('picker-query')?.focus();}
   else if(action==='set-mode'){state.mode=value;syncUrl();render(true);}
   else if(action==='theme-style-picker')themeStylePicker();
   else if(action==='pick-theme-style'){state.style=value;closeDialog();syncUrl();render(true);}
@@ -2614,12 +2860,20 @@ document.addEventListener('click',event=>{
     if(!p){err.textContent='Enter the backup password.';return;}
     closeDialog();state.message='Imported 2 portfolio(s), 9 assets, 3 liabilities.';render(true);announce(state.message);
   }
-  else if(action==='portfolio-switcher')portfolioSwitcherDialog();
-  else if(action==='manage-portfolios'){closeDialog();state.screen='portfolios';render();}
-  else if(action==='choose-portfolio'){closeDialog();state.portfolio=value;state.screen='home';render();}
-  else if(action==='make-default-portfolio'){state.defaultPortfolio=value;state.portfolio=value;render(true);}
-  else if(action==='new-portfolio')portfolioNameDialog('new');
-  else if(action==='rename-portfolio')portfolioNameDialog('rename',value);
+  else if(action==='portfolio-switcher'){state.portfolioMenuOpen=!state.portfolioMenuOpen;render(true);}
+  else if(action==='toggle-portfolio-card-menu'){state.portfolioCardMenu=state.portfolioCardMenu===value?null:value;render(true);}
+  else if(action==='manage-portfolios'){closeDialog();state.portfolioMenuOpen=false;state.screen='portfolios';render();}
+  else if(action==='choose-portfolio'){
+    closeDialog();
+    const keepStats=state.screen==='statistics';
+    state.portfolioMenuOpen=false;state.portfolioCardMenu=null;
+    state.portfolio=value;state.filterCollapsed={};
+    if(!keepStats)state.screen='home';
+    render();
+  }
+  else if(action==='make-default-portfolio'){state.portfolioCardMenu=null;state.defaultPortfolio=value;state.portfolio=value;render(true);}
+  else if(action==='new-portfolio'){state.portfolioCardMenu=null;portfolioNameDialog('new');}
+  else if(action==='rename-portfolio'){state.portfolioCardMenu=null;portfolioNameDialog('rename',value);}
   else if(action==='save-portfolio-name'){
     const raw=(document.getElementById('portfolio-name-input')?.value||'').trim().replace(/\s+/g,' ');
     const err=document.getElementById('portfolio-name-err'),mode=btn.dataset.mode,target=btn.dataset.target;
@@ -2635,6 +2889,7 @@ document.addEventListener('click',event=>{
     closeDialog();render(true);
   }
   else if(action==='delete-portfolio'){
+    state.portfolioCardMenu=null;
     if(state.portfolios.length<=1)return;
     state.portfolios=state.portfolios.filter(p=>p!==value);
     state.holdings=state.holdings.filter(h=>h.portfolio!==value);
@@ -2642,13 +2897,22 @@ document.addEventListener('click',event=>{
     if(state.portfolio===value)state.portfolio=state.defaultPortfolio;
     render(true);
   }
+  else if(action==='toggle-home-curr'){state.showUsdOnHome=!state.showUsdOnHome;render(true);}
   else if(action==='home-curr'){state.showUsdOnHome=value==='usd';render(true);}
   else if(action==='home-tab'){state.homeTab=value;render(true);}
-  else if(action==='clear-find'){state.quickFind='';render(true);document.getElementById('quick-find-input')?.focus();}
+  else if(action==='toggle-filter'){
+    if(state.filterOpen){state.filterOpen=false;state.quickFind='';state.filterCollapsed={};render(true);}
+    else{state.filterOpen=true;render(true);document.getElementById('quick-find-input')?.focus();}
+  }
+  else if(action==='clear-find'){state.quickFind='';state.filterCollapsed={};render(true);document.getElementById('quick-find-input')?.focus();}
   else if(action==='toggle-all-groups'){
-    const cats=(state.homeTab==='asset'?ASSETS:LIABILITIES).filter(tp=>state.holdings.some(h=>h.portfolio===state.portfolio&&h.kind===state.homeTab&&h.type===tp.id));
-    const allOpen=cats.every(tp=>state.expanded[groupKey(state.homeTab,tp.id)]);
-    cats.forEach(tp=>{state.expanded[groupKey(state.homeTab,tp.id)]=!allOpen;});
+    const cats=(state.homeTab==='asset'?ASSETS:LIABILITIES).filter(tp=>filteredGroupHoldings(state.homeTab,tp.id).length>0);
+    const allOpen=cats.length>0&&cats.every(tp=>isGroupExpanded(groupKey(state.homeTab,tp.id)));
+    if(state.quickFind.trim()){
+      cats.forEach(tp=>{if(allOpen)state.filterCollapsed[groupKey(state.homeTab,tp.id)]=true;else delete state.filterCollapsed[groupKey(state.homeTab,tp.id)];});
+    }else{
+      cats.forEach(tp=>{state.expanded[groupKey(state.homeTab,tp.id)]=!allOpen;});
+    }
     render(true);
   }
   else if(action==='select-slice'){
@@ -2660,7 +2924,12 @@ document.addEventListener('click',event=>{
   else if(action==='add-another')addHolding(true);
   else if(action==='close-add')setAddOpen(false,true);
   else if(action==='start'){closeDialog();begin(value);}
-  else if(action==='toggle-group'){const key=groupKey(state.homeTab,value);state.expanded[key]=!state.expanded[key];render(true);}
+  else if(action==='toggle-group'){
+    const key=groupKey(state.homeTab,value);
+    if(state.quickFind.trim()){if(state.filterCollapsed[key])delete state.filterCollapsed[key];else state.filterCollapsed[key]=true;}
+    else state.expanded[key]=!state.expanded[key];
+    render(true);
+  }
   else if(action==='group-options')groupOptions(value);
   else if(action==='group-sort'){state.sorts[groupKey(state.homeTab,btn.dataset.type)]=value;closeDialog();render(true);}
   else if(action==='arrange-group'){arrangeHoldings(value);}
@@ -2756,9 +3025,9 @@ document.addEventListener('click',event=>{
   }
   else if(action==='sample')fillSample();
   else if(action==='reset'){
-    state.request++;state.busy=false;state.portfolios=seedPortfolios();state.holdings=seedHoldings();
+    state.request++;state.busy=false;state.refreshingBanner=false;state.portfolios=seedPortfolios();state.holdings=seedHoldings();
     state.drafts={asset:initialDraft('asset','INR'),liability:initialDraft('liability','INR')};
-    Object.assign(state,{screen:'home',settingsSection:null,portfolio:'Personal',defaultPortfolio:'Personal',baseCurrency:'INR',showUsdOnHome:false,simpleNetWorth:true,kind:'asset',homeTab:'asset',quickFind:'',phase:'type',errors:{},saved:null,message:'',addOpen:false,hidden:false,connection:'online',preferred:['nse','bse','us'],expanded:{'Personal:asset:stock':true,'Personal:asset:metals':true},sorts:{},undoOriginal:null,nextId:100,quoteFetches:0});
+    Object.assign(state,{screen:'home',settingsSection:null,portfolio:'Personal',defaultPortfolio:'Personal',baseCurrency:'INR',showUsdOnHome:false,simpleNetWorth:true,kind:'asset',homeTab:'asset',filterOpen:false,quickFind:'',filterCollapsed:{},portfolioMenuOpen:false,portfolioCardMenu:null,phase:'type',errors:{},saved:null,message:'',addOpen:false,hidden:false,connection:'online',preferred:['nse','bse','us'],expanded:{'Personal:asset:stock':true,'Personal:asset:metals':true},sorts:{},undoOriginal:null,nextId:100,quoteFetches:0});
     closeDialog();render();announce('All fictional data reset.');
   }
 });
@@ -2766,7 +3035,7 @@ document.addEventListener('click',event=>{
 document.addEventListener('input',event=>{
   const input=event.target;
   if(input.id==='quick-find-input'){
-    const pos=input.selectionStart;state.quickFind=input.value;render(true);
+    const pos=input.selectionStart;state.quickFind=input.value;state.filterCollapsed={};render(true);
     const next=document.getElementById('quick-find-input');if(next){next.focus({preventScroll:true});next.setSelectionRange(pos,pos);}
     return;
   }
@@ -2848,17 +3117,27 @@ document.addEventListener('keydown',event=>{
 });
 
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(state.mode==='system')render(true);});
-let swipeStart=null;
-document.addEventListener('pointerdown',e=>{if(state.screen==='home'&&e.target.closest('.home-scroll')&&!e.target.closest('input,button'))swipeStart={x:e.clientX,y:e.clientY};});
+let swipeStart=null,wheelPullAcc=0;
+document.addEventListener('pointerdown',e=>{
+  const hs=e.target.closest('.home-scroll');
+  if(state.screen==='home'&&hs&&!e.target.closest('input,button'))swipeStart={x:e.clientX,y:e.clientY,atTop:hs.scrollTop<=2};
+});
 document.addEventListener('pointerup',e=>{
   if(!swipeStart)return;
-  const dx=e.clientX-swipeStart.x,dy=e.clientY-swipeStart.y;swipeStart=null;
+  const dx=e.clientX-swipeStart.x,dy=e.clientY-swipeStart.y,atTop=swipeStart.atTop;swipeStart=null;
+  if(atTop&&dy>68&&Math.abs(dy)>Math.abs(dx)*1.4){void refreshHoldings();return;}
   if(Math.abs(dx)>54&&Math.abs(dx)>Math.abs(dy)*1.5){
     const rtl=state.language==='ar';
     state.homeTab=(dx<0)!==rtl?'liability':'asset';
     render(true);
   }
 });
+document.addEventListener('wheel',e=>{
+  const hs=e.target.closest('.home-scroll');
+  if(!hs||state.screen!=='home'||hs.scrollTop>1||e.deltaY>=0){wheelPullAcc=0;return;}
+  wheelPullAcc+=Math.abs(e.deltaY);
+  if(wheelPullAcc>180){wheelPullAcc=0;void refreshHoldings();}
+},{passive:true});
 render();
 </script>
 </body>

@@ -177,6 +177,7 @@ class _AppShellState extends State<AppShell> {
                 selectedIndex: _index,
                 onDestinationSelected: _select,
                 labelType: NavigationRailLabelType.all,
+                scrollable: true,
                 leading: Padding(
                   padding: const EdgeInsets.only(top: 4, bottom: 8),
                   child: Column(

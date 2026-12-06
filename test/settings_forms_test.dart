@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6219,12 +6220,17 @@ void main() {
       await tester.pumpAndSettle();
 
       // 4. Wide window (>= 600dp): NavigationRail.leading carries the single
-      // 32dp OkanzoMark without remounting HomeScreen.
+      // 32dp OkanzoMark without remounting HomeScreen, and short-wide windows
+      // keep every rail destination scrollable and reachable without overflow.
       final Element homeElement = tester.element(find.byType(HomeScreen));
       tester.view.physicalSize = const Size(840, 680);
       await tester.pumpAndSettle();
       expect(tester.element(find.byType(HomeScreen)), same(homeElement));
       expect(find.byType(NavigationRail), findsOneWidget);
+      expect(
+        tester.widget<NavigationRail>(find.byType(NavigationRail)).scrollable,
+        isTrue,
+      );
       expect(
         find.byKey(const ValueKey<String>('rail-brand-mark')),
         findsOneWidget,
@@ -6234,7 +6240,76 @@ void main() {
         findsNothing,
       );
 
-      // 5. LockScreen uses OkanzoVaultMark instead of a generic padlock box.
+      tester.view.physicalSize = const Size(700, 220);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final Finder railScrollable = find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.byType(Scrollable),
+      );
+      expect(railScrollable, findsOneWidget);
+      expect(
+        tester.state<ScrollableState>(railScrollable).position.maxScrollExtent,
+        greaterThan(0),
+      );
+      await tester.scrollUntilVisible(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text('Portfolios'),
+        ),
+        48,
+        scrollable: railScrollable,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text('Portfolios'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(PortfolioScreen), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text('Statistics'),
+        ),
+        -48,
+        scrollable: railScrollable,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text('Statistics'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(StatisticsScreen), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text('Home'),
+        ),
+        -48,
+        scrollable: railScrollable,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text('Home'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.element(find.byType(HomeScreen)), same(homeElement));
+      expect(tester.takeException(), isNull);
+
+      // 5. LockScreen uses OkanzoVaultMark instead of a generic padlock box,
+      // and Android 12+ (API 31+) light/night LaunchThemes wire launch_mark.
+      tester.view.physicalSize = const Size(412, 915);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
       await open(tester, LockScreen(onUnlock: () async {}));
@@ -6243,6 +6318,28 @@ void main() {
         find.byKey(const ValueKey<String>('lock-brand-mark')),
         findsOneWidget,
       );
+      final String splashDrawable = File(
+        'android/app/src/main/res/drawable/launch_splash.xml',
+      ).readAsStringSync();
+      expect(splashDrawable, contains('@drawable/launch_mark'));
+      for (final String stylePath in <String>[
+        'android/app/src/main/res/values-v31/styles.xml',
+        'android/app/src/main/res/values-night-v31/styles.xml',
+      ]) {
+        final String xml = File(stylePath).readAsStringSync();
+        expect(
+          xml,
+          contains(
+            '<item name="android:windowSplashScreenBackground">@color/window_background</item>',
+          ),
+        );
+        expect(
+          xml,
+          contains(
+            '<item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_splash</item>',
+          ),
+        );
+      }
       expect(tester.takeException(), isNull);
     },
   );
