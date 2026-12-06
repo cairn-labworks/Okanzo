@@ -7,11 +7,15 @@ import '../../data/local/entity/asset_entity.dart';
 import '../../data/local/entity/liability_entity.dart';
 import '../../data/local/entity/portfolio_entity.dart';
 import '../../di/app_container.dart';
+import '../../domain/model/net_worth_summary.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/currency_util.dart';
 import '../components/drag_reorder_column.dart';
 import '../components/form_components.dart';
 import '../components/okanzo_brand.dart';
+import '../components/guided_tour_overlay.dart' show HomeTourKeys;
+import '../components/guided_tour_previews.dart'
+    show GuidedTourAddHoldingPreview, HomeTourConfig;
 import '../components/type_icons.dart';
 import '../components/ui_components.dart';
 import '../statistics/chart_format.dart';
@@ -36,6 +40,7 @@ class HomeScreen extends StatefulWidget {
     required this.onOpenSettings,
     this.onOpenStatistics,
     this.showBrandMark = true,
+    this.tourConfig,
     super.key,
   });
 
@@ -45,6 +50,7 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback onOpenSettings;
   final VoidCallback? onOpenStatistics;
   final bool showBrandMark;
+  final HomeTourConfig? tourConfig;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -62,6 +68,10 @@ class _HomeScreenState extends State<HomeScreen> {
     <String>{},
   );
   final ValueNotifier<Set<String>> _filterCollapsed =
+      ValueNotifier<Set<String>>(<String>{});
+  static final ValueNotifier<Set<String>> _previewExpandedStock =
+      ValueNotifier<Set<String>>(<String>{'asset-STOCK'});
+  static final ValueNotifier<Set<String>> _previewCollapsed =
       ValueNotifier<Set<String>>(<String>{});
 
   @override
@@ -166,7 +176,10 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListenableBuilder(
       listenable: viewModel,
       builder: (BuildContext context, _) {
-        final HomeState state = viewModel.state;
+        final HomeTourConfig? tour = widget.tourConfig;
+        final HomeState state = tour?.previewState ?? viewModel.state;
+        final HomeTourKeys? tourKeys = tour?.keys;
+        final bool isPreview = tour?.previewState != null;
         return Scaffold(
           appBar: AppBar(
             toolbarHeight: 56,
@@ -197,20 +210,29 @@ class _HomeScreenState extends State<HomeScreen> {
                     onManagePortfolios: widget.onManagePortfolios,
                   ),
             actions: <Widget>[
-              HideBalancesButton(
-                hideBalances: state.hideBalances,
-                onPressed: viewModel.toggleHideBalances,
-              ),
-              IconButton(
-                onPressed: widget.onOpenSettings,
-                tooltip: 'Settings'.tr(context),
-                icon: const Icon(Icons.settings_outlined),
+              Row(
+                key: tourKeys?.appBarActions,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  HideBalancesButton(
+                    hideBalances: state.hideBalances,
+                    onPressed: viewModel.toggleHideBalances,
+                  ),
+                  IconButton(
+                    onPressed: widget.onOpenSettings,
+                    tooltip: 'Settings'.tr(context),
+                    icon: const Icon(Icons.settings_outlined),
+                  ),
+                ],
               ),
             ],
           ),
           floatingActionButton: state.activePortfolio == null
               ? null
+              : (tour?.expandAddHoldingPreview ?? false)
+              ? GuidedTourAddHoldingPreview(key: tourKeys?.addHolding)
               : AddHoldingButton(
+                  key: tourKeys?.addHolding,
                   onAsset: () {
                     setState(() => _showAssets = true);
                     widget.onOpenAssetEditor(state.activePortfolio!.id, 0);
@@ -224,12 +246,18 @@ class _HomeScreenState extends State<HomeScreen> {
               ? const Center(child: CircularProgressIndicator())
               : _HomeContent(
                   state: state,
-                  expanded: _expanded,
-                  filterCollapsed: _filterCollapsed,
+                  expanded: isPreview
+                      ? ((tour?.expandSampleCategory ?? false)
+                            ? _previewExpandedStock
+                            : _previewCollapsed)
+                      : _expanded,
+                  filterCollapsed: isPreview
+                      ? _previewCollapsed
+                      : _filterCollapsed,
                   onToggleExpanded: _toggleExpanded,
                   onToggleExpandAll: _toggleExpandAll,
-                  filterOpen: _filterOpen,
-                  filterQuery: _filterQuery,
+                  filterOpen: !isPreview && _filterOpen,
+                  filterQuery: isPreview ? '' : _filterQuery,
                   filterController: _filterController,
                   filterFocus: _filterFocus,
                   onToggleFilter: _toggleFilter,
@@ -245,9 +273,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   onSort: (String key, HoldingSort sort) =>
                       setState(() => _sorts[key] = sort),
                   viewModel: viewModel,
-                  showAssets: _showAssets,
+                  showAssets: isPreview ? true : _showAssets,
                   onSectionSelected: (bool value) =>
                       setState(() => _showAssets = value),
+                  netWorthTourKey: tourKeys?.netWorth,
+                  categoriesTourKey: tourKeys?.categories,
+                  animateTotals: tour?.animatePreviewTotals ?? false,
                 ),
         );
       },
@@ -434,6 +465,9 @@ class _HomeContent extends StatelessWidget {
     required this.onSectionSelected,
     required this.sorts,
     required this.onSort,
+    this.netWorthTourKey,
+    this.categoriesTourKey,
+    this.animateTotals = false,
   });
 
   final HomeState state;
@@ -456,6 +490,9 @@ class _HomeContent extends StatelessWidget {
   final ValueChanged<bool> onSectionSelected;
   final Map<String, HoldingSort> sorts;
   final void Function(String, HoldingSort) onSort;
+  final Key? netWorthTourKey;
+  final Key? categoriesTourKey;
+  final bool animateTotals;
 
   static bool _matchesAsset(AssetLine line, String needle) {
     final AssetEntity asset = line.asset;
@@ -692,254 +729,315 @@ class _HomeContent extends StatelessWidget {
             MediaQuery.textScalerOf(context).scale(16) + 80,
           ),
           children: <Widget>[
-            NetWorthCard(
-              summary: state.summary,
-              hideBalances: state.hideBalances,
-              simpleNetWorth: state.simpleNetWorth,
-              configuredBaseCurrency: state.baseCurrency,
-              showingUsd: state.displayInUsd,
-              onToggleCurrency: viewModel.toggleDisplayCurrency,
-              trendSeries: state.trendSeries,
-              snapshotCadence: state.snapshotCadence,
-              onOpenTrend: onOpenStatistics,
+            SizedBox(
+              key: netWorthTourKey,
+              child: animateTotals
+                  ? TweenAnimationBuilder<double>(
+                      key: const ValueKey<String>('tour-net-worth-countup'),
+                      tween: Tween<double>(
+                        begin: MediaQuery.disableAnimationsOf(context) ? 1 : 0,
+                        end: 1,
+                      ),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 520),
+                      curve: Curves.easeOutCubic,
+                      builder: (BuildContext context, double progress, _) =>
+                          NetWorthCard(
+                            summary: NetWorthSummary(
+                              baseCurrency: state.summary.baseCurrency,
+                              totalAssets: state.summary.totalAssets * progress,
+                              totalLiabilities:
+                                  state.summary.totalLiabilities * progress,
+                              assetBreakdown: state.summary.assetBreakdown,
+                              liabilityBreakdown:
+                                  state.summary.liabilityBreakdown,
+                              hasApproximateConversions:
+                                  state.summary.hasApproximateConversions,
+                            ),
+                            hideBalances: state.hideBalances,
+                            simpleNetWorth: state.simpleNetWorth,
+                            configuredBaseCurrency: state.baseCurrency,
+                            showingUsd: state.displayInUsd,
+                            onToggleCurrency: viewModel.toggleDisplayCurrency,
+                            trendSeries: state.trendSeries,
+                            snapshotCadence: state.snapshotCadence,
+                            onOpenTrend: onOpenStatistics,
+                          ),
+                    )
+                  : NetWorthCard(
+                      summary: state.summary,
+                      hideBalances: state.hideBalances,
+                      simpleNetWorth: state.simpleNetWorth,
+                      configuredBaseCurrency: state.baseCurrency,
+                      showingUsd: state.displayInUsd,
+                      onToggleCurrency: viewModel.toggleDisplayCurrency,
+                      trendSeries: state.trendSeries,
+                      snapshotCadence: state.snapshotCadence,
+                      onOpenTrend: onOpenStatistics,
+                    ),
             ),
             const SizedBox(height: 24),
-            _HoldingSectionTabs(
-              showAssets: showAssets,
-              onSelected: onSectionSelected,
-            ),
-            const SizedBox(height: 18),
-            Row(
+            Column(
+              key: categoriesTourKey,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Expanded(
-                  child: Text(
-                    (showAssets ? 'What you own' : 'What you owe')
-                        .tr(context)
-                        .toUpperCase(),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      fontSize: 10,
-                      letterSpacing: 1.2,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
+                _HoldingSectionTabs(
+                  showAssets: showAssets,
+                  onSelected: onSectionSelected,
                 ),
-                Text(
-                  holdingCount == 1
-                      ? '1 item'.tr(context)
-                      : '{count} items'
+                const SizedBox(height: 18),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        (showAssets ? 'What you own' : 'What you owe')
                             .tr(context)
-                            .replaceAll('{count}', '$holdingCount'),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-                if (sectionHasHoldings) ...<Widget>[
-                  const SizedBox(width: 4),
-                  IconButton(
-                    key: const ValueKey<String>('home-filter-toggle'),
-                    tooltip: 'Filter holdings'.tr(context),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: onToggleFilter,
-                    icon: Icon(
-                      Icons.search,
-                      size: 19,
-                      color: filterOpen
-                          ? colors.primary
-                          : colors.onSurfaceVariant,
-                    ),
-                  ),
-                  ListenableBuilder(
-                    listenable: Listenable.merge(<Listenable>[
-                      expanded,
-                      filterCollapsed,
-                    ]),
-                    builder: (BuildContext context, _) {
-                      final bool allExpanded =
-                          visibleKeys.isNotEmpty &&
-                          (needle.isNotEmpty
-                              ? visibleKeys.every(
-                                  (String k) =>
-                                      !filterCollapsed.value.contains(k),
-                                )
-                              : visibleKeys.every(expanded.value.contains));
-                      return IconButton(
-                        key: const ValueKey<String>('home-expand-all-toggle'),
-                        tooltip: (allExpanded ? 'Collapse all' : 'Expand all')
-                            .tr(context),
-                        visualDensity: VisualDensity.compact,
-                        onPressed: visibleKeys.isEmpty
-                            ? null
-                            : () => onToggleExpandAll(visibleKeys),
-                        icon: Icon(
-                          allExpanded ? Icons.unfold_less : Icons.unfold_more,
-                          size: 19,
+                            .toUpperCase(),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 10,
+                          letterSpacing: 1.2,
                           color: colors.onSurfaceVariant,
                         ),
-                      );
-                    },
-                  ),
-                ],
-              ],
-            ),
-            DisclosureSize(
-              child: filterOpen && sectionHasHoldings
-                  ? Padding(
-                      padding: const EdgeInsets.only(top: 6, bottom: 10),
-                      child: TextField(
-                        key: const ValueKey<String>('home-filter-input'),
-                        controller: filterController,
-                        focusNode: filterFocus,
-                        onChanged: onFilterChanged,
-                        decoration: InputDecoration(
-                          isDense: true,
-                          filled: true,
-                          fillColor: colors.surfaceContainerLow,
-                          hintText: 'Filter by name, ticker, or currency…'.tr(
-                            context,
-                          ),
-                          hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                          prefixIcon: Icon(
-                            Icons.search,
-                            size: 18,
-                            color: colors.onSurfaceVariant,
-                          ),
-                          suffixIcon: filterQuery.isEmpty
-                              ? null
-                              : IconButton(
-                                  tooltip: 'Clear filter'.tr(context),
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: onClearFilter,
-                                  icon: const Icon(Icons.close, size: 18),
-                                ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(13),
-                            borderSide: BorderSide(
-                              color: canvasBoxBorderColor(colors),
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(13),
-                            borderSide: BorderSide(
-                              color: canvasBoxBorderColor(colors),
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(13),
-                            borderSide: BorderSide(
-                              color: colors.primary,
-                              width: 1.5,
-                            ),
-                          ),
+                      ),
+                    ),
+                    Text(
+                      holdingCount == 1
+                          ? '1 item'.tr(context)
+                          : '{count} items'
+                                .tr(context)
+                                .replaceAll('{count}', '$holdingCount'),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    if (sectionHasHoldings) ...<Widget>[
+                      const SizedBox(width: 4),
+                      IconButton(
+                        key: const ValueKey<String>('home-filter-toggle'),
+                        tooltip: 'Filter holdings'.tr(context),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: onToggleFilter,
+                        icon: Icon(
+                          Icons.search,
+                          size: 19,
+                          color: filterOpen
+                              ? colors.primary
+                              : colors.onSurfaceVariant,
                         ),
                       ),
-                    )
-                  : const SizedBox(height: 12),
-            ),
-            MotionEntrance(
-              trigger: showAssets,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  if (showAssets && !state.hasAnyAssets)
-                    EmptyState(
-                      icon: Icons.account_balance_wallet,
-                      title: 'No assets yet'.tr(context),
-                      subtitle: 'Add stocks, cash, property and more to track their value.'
-                          .tr(context),
-                    ),
-                  if (showAssets &&
-                      state.hasAnyAssets &&
-                      needle.isNotEmpty &&
-                      visibleAssetGroups.isEmpty)
-                    EmptyState(
-                      icon: Icons.search_off,
-                      title: 'No matching holdings'.tr(context),
-                      subtitle: 'Try another name, ticker, or currency code.'
-                          .tr(context),
-                    ),
-                  if (showAssets && visibleAssetGroups.isNotEmpty)
-                    _CategoryPanel(
-                      child: needle.isNotEmpty
-                          ? Column(
-                              children: <Widget>[
-                                for (final AssetCategoryGroup group
-                                    in visibleAssetGroups)
-                                  buildAssetGroupWidget(group, false),
-                              ],
-                            )
-                          : DragReorderColumn<AssetCategoryGroup>(
-                              items: visibleAssetGroups,
-                              keyOf: (AssetCategoryGroup group) => group.type,
-                              onReordered: (List<AssetCategoryGroup> groups) =>
-                                  viewModel.onAssetCategoriesReordered(
-                                    groups
-                                        .map((AssetCategoryGroup g) => g.type)
-                                        .toList(),
-                                  ),
-                              itemBuilder: (
-                                BuildContext context,
-                                AssetCategoryGroup group,
-                                bool dragging,
-                              ) => buildAssetGroupWidget(group, dragging),
+                      ListenableBuilder(
+                        listenable: Listenable.merge(<Listenable>[
+                          expanded,
+                          filterCollapsed,
+                        ]),
+                        builder: (BuildContext context, _) {
+                          final bool allExpanded =
+                              visibleKeys.isNotEmpty &&
+                              (needle.isNotEmpty
+                                  ? visibleKeys.every(
+                                      (String k) =>
+                                          !filterCollapsed.value.contains(k),
+                                    )
+                                  : visibleKeys.every(expanded.value.contains));
+                          return IconButton(
+                            key: const ValueKey<String>(
+                              'home-expand-all-toggle',
                             ),
-                    ),
-                  if (!showAssets && !state.hasAnyLiabilities)
-                    EmptyState(
-                      icon: Icons.inbox,
-                      title: 'No liabilities'.tr(context),
-                      subtitle:
-                          'Track loans, credit cards and pending payments here.'
+                            tooltip:
+                                (allExpanded ? 'Collapse all' : 'Expand all')
+                                    .tr(context),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: visibleKeys.isEmpty
+                                ? null
+                                : () => onToggleExpandAll(visibleKeys),
+                            icon: Icon(
+                              allExpanded
+                                  ? Icons.unfold_less
+                                  : Icons.unfold_more,
+                              size: 19,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+                DisclosureSize(
+                  child: filterOpen && sectionHasHoldings
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: 6, bottom: 10),
+                          child: TextField(
+                            key: const ValueKey<String>('home-filter-input'),
+                            controller: filterController,
+                            focusNode: filterFocus,
+                            onChanged: onFilterChanged,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              filled: true,
+                              fillColor: colors.surfaceContainerLow,
+                              hintText: 'Filter by name, ticker, or currency…'
+                                  .tr(context),
+                              hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                              prefixIcon: Icon(
+                                Icons.search,
+                                size: 18,
+                                color: colors.onSurfaceVariant,
+                              ),
+                              suffixIcon: filterQuery.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: 'Clear filter'.tr(context),
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: onClearFilter,
+                                      icon: const Icon(Icons.close, size: 18),
+                                    ),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 12,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(13),
+                                borderSide: BorderSide(
+                                  color: canvasBoxBorderColor(colors),
+                                ),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(13),
+                                borderSide: BorderSide(
+                                  color: canvasBoxBorderColor(colors),
+                                ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(13),
+                                borderSide: BorderSide(
+                                  color: colors.primary,
+                                  width: 1.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      : const SizedBox(height: 12),
+                ),
+                MotionEntrance(
+                  trigger: showAssets,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      if (showAssets && !state.hasAnyAssets)
+                        EmptyState(
+                          icon: Icons.account_balance_wallet,
+                          title: 'No assets yet'.tr(context),
+                          subtitle: 'Add stocks, cash, property and more to track their value.'
                               .tr(context),
-                    ),
-                  if (!showAssets &&
-                      state.hasAnyLiabilities &&
-                      needle.isNotEmpty &&
-                      visibleLiabilityGroups.isEmpty)
-                    EmptyState(
-                      icon: Icons.search_off,
-                      title: 'No matching holdings'.tr(context),
-                      subtitle: 'Try another name, ticker, or currency code.'
-                          .tr(context),
-                    ),
-                  if (!showAssets && visibleLiabilityGroups.isNotEmpty)
-                    _CategoryPanel(
-                      child: needle.isNotEmpty
-                          ? Column(
-                              children: <Widget>[
-                                for (final LiabilityCategoryGroup group
-                                    in visibleLiabilityGroups)
-                                  buildLiabilityGroupWidget(group, false),
-                              ],
-                            )
-                          : DragReorderColumn<LiabilityCategoryGroup>(
-                              items: visibleLiabilityGroups,
-                              keyOf: (LiabilityCategoryGroup group) =>
-                                  group.type,
-                              onReordered:
-                                  (List<LiabilityCategoryGroup> groups) =>
-                                      viewModel.onLiabilityCategoriesReordered(
-                                        groups
-                                            .map(
-                                              (LiabilityCategoryGroup g) =>
-                                                  g.type,
-                                            )
-                                            .toList(),
+                        ),
+                      if (showAssets &&
+                          state.hasAnyAssets &&
+                          needle.isNotEmpty &&
+                          visibleAssetGroups.isEmpty)
+                        EmptyState(
+                          icon: Icons.search_off,
+                          title: 'No matching holdings'.tr(context),
+                          subtitle:
+                              'Try another name, ticker, or currency code.'.tr(
+                                context,
+                              ),
+                        ),
+                      if (showAssets && visibleAssetGroups.isNotEmpty)
+                        _CategoryPanel(
+                          child: needle.isNotEmpty
+                              ? Column(
+                                  children: <Widget>[
+                                    for (final AssetCategoryGroup group
+                                        in visibleAssetGroups)
+                                      buildAssetGroupWidget(group, false),
+                                  ],
+                                )
+                              : DragReorderColumn<AssetCategoryGroup>(
+                                  items: visibleAssetGroups,
+                                  keyOf: (AssetCategoryGroup group) =>
+                                      group.type,
+                                  onReordered:
+                                      (List<AssetCategoryGroup> groups) =>
+                                          viewModel.onAssetCategoriesReordered(
+                                            groups
+                                                .map(
+                                                  (AssetCategoryGroup g) =>
+                                                      g.type,
+                                                )
+                                                .toList(),
+                                          ),
+                                  itemBuilder: (
+                                    BuildContext context,
+                                    AssetCategoryGroup group,
+                                    bool dragging,
+                                  ) => buildAssetGroupWidget(group, dragging),
+                                ),
+                        ),
+                      if (!showAssets && !state.hasAnyLiabilities)
+                        EmptyState(
+                          icon: Icons.inbox,
+                          title: 'No liabilities'.tr(context),
+                          subtitle: 'Track loans, credit cards and pending payments here.'
+                              .tr(context),
+                        ),
+                      if (!showAssets &&
+                          state.hasAnyLiabilities &&
+                          needle.isNotEmpty &&
+                          visibleLiabilityGroups.isEmpty)
+                        EmptyState(
+                          icon: Icons.search_off,
+                          title: 'No matching holdings'.tr(context),
+                          subtitle:
+                              'Try another name, ticker, or currency code.'.tr(
+                                context,
+                              ),
+                        ),
+                      if (!showAssets && visibleLiabilityGroups.isNotEmpty)
+                        _CategoryPanel(
+                          child: needle.isNotEmpty
+                              ? Column(
+                                  children: <Widget>[
+                                    for (final LiabilityCategoryGroup group
+                                        in visibleLiabilityGroups)
+                                      buildLiabilityGroupWidget(group, false),
+                                  ],
+                                )
+                              : DragReorderColumn<LiabilityCategoryGroup>(
+                                  items: visibleLiabilityGroups,
+                                  keyOf: (LiabilityCategoryGroup group) =>
+                                      group.type,
+                                  onReordered:
+                                      (
+                                        List<LiabilityCategoryGroup> groups,
+                                      ) => viewModel
+                                          .onLiabilityCategoriesReordered(
+                                            groups
+                                                .map(
+                                                  (LiabilityCategoryGroup g) =>
+                                                      g.type,
+                                                )
+                                                .toList(),
+                                          ),
+                                  itemBuilder:
+                                      (
+                                        BuildContext context,
+                                        LiabilityCategoryGroup group,
+                                        bool dragging,
+                                      ) => buildLiabilityGroupWidget(
+                                        group,
+                                        dragging,
                                       ),
-                              itemBuilder: (
-                                BuildContext context,
-                                LiabilityCategoryGroup group,
-                                bool dragging,
-                              ) => buildLiabilityGroupWidget(group, dragging),
-                            ),
-                    ),
-                ],
-              ),
+                                ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
           ],

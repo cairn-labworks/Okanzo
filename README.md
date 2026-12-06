@@ -118,7 +118,8 @@ Your financial data is stored **encrypted on your device** and never leaves it, 
 - **Focused entry forms**: a large page heading leads into the value or live estimate, compact type/currency/exchange chips (long-press the exchange chip for suffix guidance), paired underlined valuation fields with distinct labels and muted placeholders, expandable optional notes and an inline save button
 - **Guided field entry**: selecting an editor option or pressing **Next/Enter** in a single-line input moves to the next empty required field, skipping completed and optional fields. Finishing closes the keyboard; tap **Save** to save.
 - **Statistics**: interactive donut charts breaking down overview (assets vs. liabilities), assets by category and warm-terracotta liabilities by category in your base currency, with 1-decimal percentage shares alongside amounts in every legend row
-- **What's new** highlights after installing or updating (`Settings → About → What's new`), separate from **Settings → About → Okanzo** app & licence details
+- **Guided tour**: optional one-time welcome invitation on first launch and an 8-step animated spotlight walkthrough with illustrative sample data across **Home**, the **Add asset** & **Add liability** windows, **Statistics** and **Portfolios** — exitable anytime and replayable from **Settings** (`Settings → Guided tour` or `Settings → About → Guided tour`) with zero database writes and zero idle runtime overhead
+- **What's new** highlights after updating (`Settings → About → What's new`), separate from **Settings → About → Okanzo** app & licence details
 
 </td>
 <td width="50%" valign="top">
@@ -387,6 +388,14 @@ These are design references, not app code: all data is fictional, quotes and FX
 are simulated, and changes stay in memory. They are not bundled into the Flutter
 application.
 
+Open [the guided tour prototype](docs/prototypes/guided-tour.prototype.html)
+directly in a browser to compare the three explored walkthrough shapes
+(`?variant=A` **Spotlight coach**, `?variant=B` **Docked sheet**, and
+`?variant=C` **Story chapters**) alongside interactive state-machine scenarios
+for first-launch welcome, relaunch after skip, **Settings** retake, upgrade
+**What's new** refresher, cold start behind **App lock**, Arabic RTL, and 150%
+text scaling.
+
 ## Quality checks
 
 The **Pull request checks** workflow runs when pull requests targeting `main` are
@@ -438,6 +447,13 @@ checking that existing asset rows are unchanged.
 Fault probes use a separate encrypted database and a temporary trigger scoped
 to a test holding. They cover interrupted migration recovery, quote updates
 while the rate field is focused, and translated Undo-failure feedback.
+
+The Guided Tour journey uses the same `test_driver/canvas_holding.dart` driver
+and `CANVAS_EVIDENCE`, with `--target integration_test/guided_tour_test.dart`
+on a **dedicated emulator**. It verifies the first-launch welcome invitation,
+all 8 spotlight steps (including **Add asset**, **Add liability**, and the live
+**Hide balances** preview), **Settings** retake in light mode, and early exit,
+restoring preferences and screenshot protection in `finally`.
 
 Use an equal-or-higher build number than any installed debug build, preflight
 with `adb install -r`, and restore a normal `lib/main.dart` build after testing,

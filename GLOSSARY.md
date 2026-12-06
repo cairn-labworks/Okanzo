@@ -41,3 +41,13 @@ _Avoid_: Home currency, primary currency
 **Hide Balances**:
 A persisted shoulder-surfing privacy mode across read-only browsing surfaces that masks every monetary figure and holding quantity, while keeping portfolio structure, names, tickers, holding counts, and relative percentage allocations visible.
 _Avoid_: Incognito mode, stealth mode
+
+### Onboarding & Guidance
+
+**Guided Tour**:
+An optional, non-destructive walkthrough over Okanzo's live browsing surfaces and read-only holding-editor previews, backed by in-memory sample data to introduce core capabilities and privacy controls; offered once on first launch and replayable anytime as a refresher from Settings.
+_Avoid_: Tutorial, onboarding wizard, coach-mark flow
+
+**Release Highlights**:
+A versioned summary of newly shipped capabilities shown after updating Okanzo to a newer release and accessible anytime from Settings under *What's new*.
+_Avoid_: Changelog, tour

@@ -1,0 +1,1231 @@
+<!doctype html>
+<!-- Throwaway exploration: Three radically different Guided Tour UI variants (?variant=A|B|C) plus pure launch/tour state machine scenarios. Open directly; no server or dependencies. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Okanzo Guided Tour design & state exploration: Spotlight coach (A), Docked sheet (B), and Story chapters (C) across first-launch, upgrade refresher, Settings retake, and early exit.">
+<title>Okanzo / The guided tour</title>
+<style>
+:root{color-scheme:light;--lab-bg:#f5f4ef;--lab-ink:#26392f;--lab-muted:#617268;--lab-line:#d8ded4;--lab-sage:#dfe8d8;--quick:140ms;--move:240ms;--ease-out:cubic-bezier(.2,.7,.25,1)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--lab-bg);color:var(--lab-ink);font:14px/1.5 "Segoe UI",Arial,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button,select,summary{cursor:pointer}
+button{border:0}
+button:disabled{cursor:not-allowed;opacity:.45}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #63917b;outline-offset:3px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+.lab-header{max-width:1392px;margin:auto;padding:22px 48px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--lab-line);gap:16px}
+.brand{display:flex;align-items:center;gap:12px;font-size:19px;font-weight:650;letter-spacing:-.7px}
+.brand-mark{width:32px;height:32px;border:1px solid #6c8370;border-radius:50%;display:grid;place-items:center}
+.brand-mark svg{width:17px;height:17px}
+.brand span:last-child{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:var(--lab-muted);font-weight:500;border-left:1px solid var(--lab-line);padding-left:15px;margin-left:4px}
+.lab-status{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--lab-muted)}
+.dot{width:6px;height:6px;display:inline-block;background:#527751;border-radius:50%;flex-shrink:0}
+.studio{max-width:1340px;margin:0 auto;padding:34px 38px 118px;display:grid;grid-template-columns:minmax(225px,1fr) 412px minmax(245px,1fr);gap:44px;align-items:start}
+.intro{padding-top:18px}
+.eyebrow{font-size:10px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase;color:var(--lab-muted);margin:0 0 14px}
+.intro h1{font-family:Georgia,"Times New Roman",serif;font-size:40px;line-height:1.12;font-weight:400;letter-spacing:-1.4px;margin:0 0 18px}
+.intro>p:not(.eyebrow){color:var(--lab-muted);font-size:13.5px;max-width:270px;line-height:1.72}
+.concepts{display:grid;gap:7px;margin:26px 0}
+.concept{display:grid;grid-template-columns:30px 1fr;gap:12px;width:100%;text-align:left;padding:13px 12px;border:1px solid transparent;border-radius:12px;background:transparent}
+.concept[aria-pressed=true]{background:#e8eddf;border-color:#cdd8c5}
+.concept-key{width:27px;height:27px;display:grid;place-items:center;border:1px solid #c5d0c0;border-radius:8px;font-size:11px;font-weight:600}
+.concept strong{display:block;font-size:13px;font-weight:650;margin-bottom:2px}
+.concept small{color:var(--lab-muted);font-size:11px;display:block;line-height:1.4}
+.winner-pill{display:inline-block;font-size:9px;letter-spacing:.7px;text-transform:uppercase;background:#3d6249;color:#fff;border-radius:99px;padding:1px 6px;margin-left:5px;vertical-align:middle}
+.intro-foot{border-top:1px solid var(--lab-line);padding-top:16px;font-size:11px;color:var(--lab-muted);max-width:270px;line-height:1.65}
+.intro-foot strong{display:block;color:var(--lab-ink);margin-bottom:5px;font-weight:600}
+.rail{padding-top:18px}
+.rail-section{padding:0 0 20px;margin-bottom:18px;border-bottom:1px solid var(--lab-line)}
+.rail-section h2{font-size:12px;font-weight:650;letter-spacing:.1px;margin:0 0 11px}
+.rail-section p{color:var(--lab-muted);font-size:11.5px;line-height:1.68;margin:7px 0}
+.hypothesis{font-family:Georgia,"Times New Roman",serif;font-size:18.5px!important;color:var(--lab-ink)!important;line-height:1.42!important}
+.tradeoff{font-size:11px!important}
+.control{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0;color:var(--lab-muted);font-size:12px}
+.lab-select{border:1px solid var(--lab-line);border-radius:7px;background:#fff;padding:6px 9px;color:var(--lab-ink);max-width:150px;min-height:34px;font-size:11px}
+.scenario-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.scenario{border:1px solid #d5ddcf;background:#fbfbf8;border-radius:8px;padding:9px 8px;display:flex;align-items:center;gap:7px;text-align:left;font-size:11px;min-height:42px;line-height:1.3}
+.scenario:hover{background:#e7eddf}
+.scenario.is-selected{background:#e3ecdc;border-color:#8ca894;font-weight:600}
+.scenario svg{width:15px;height:15px;color:#3d6249}
+.freeplay-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip-btn{border:1px solid #cad4c4;background:#fff;border-radius:99px;padding:5px 10px;font-size:11px;color:var(--lab-ink)}
+.chip-btn:hover{background:#e7eddf}
+.state-panel{background:#e9ede3;border:1px solid #d4ddd0;border-radius:10px;padding:11px 12px;font-size:11px}
+.state-kv{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed #d3dccd}
+.state-kv:last-child{border-bottom:0}
+.state-kv span:first-child{color:var(--lab-muted)}
+.state-kv strong{font-weight:600;text-align:right}
+.badge-zero{color:#2c5e3b;background:#d6ead4;padding:1px 6px;border-radius:6px;font-size:10px}
+.badge-active{color:#6e4b16;background:#f5e4c3;padding:1px 6px;border-radius:6px;font-size:10px}
+.caption{text-align:center;color:var(--lab-muted);font-size:10px;margin-top:12px;letter-spacing:.2px}
+
+.device{--bg:#f6f8f3;--surface:#fff;--soft:#edf2ea;--panel:#e2ebe1;--ink:#25332b;--muted:#5f7063;--line:#d1dcce;--box-line:#bccbbb;--accent:#3d6249;--on-accent:#fff;--tint:#dce9d8;--positive:#3d6249;--negative:#ba1a1a;--scrim:rgba(16,28,22,.66);color:var(--ink);font-size:16px}
+body[data-theme=dark] .device{--bg:#172220;--surface:#20302a;--soft:#24352e;--panel:#2b3d34;--ink:#e8f0e9;--muted:#88a196;--line:#2a3934;--box-line:#3b5446;--accent:#c1e1bd;--on-accent:#1e3025;--tint:#2d4635;--positive:#c1e1bd;--negative:#ffb4ab;--scrim:rgba(7,13,11,.74)}
+.device-wrap{width:390px;justify-self:center}
+.device{width:390px;height:820px;border:7px solid #243b2e;border-radius:39px;background:var(--bg);box-shadow:0 18px 55px #253c2b1c,0 2px 6px #253c2b10;display:flex;flex-direction:column;position:relative;overflow:hidden;isolation:isolate}
+.device[data-large=true]{font-size:20px}
+.status-bar{height:30px;flex-shrink:0;display:flex;justify-content:space-between;align-items:center;padding:5px 22px 0;font-size:10px;font-weight:650;letter-spacing:.3px;direction:ltr}
+.status-bar>span:last-child{display:flex;align-items:center;gap:5px}
+.status-bar svg{width:13px;height:13px}
+.camera{position:absolute;width:9px;height:9px;background:#17231b;border-radius:50%;left:calc(50% - 4.5px);top:12px;box-shadow:inset 0 0 0 2px #3d4d40}
+#app{position:relative;display:flex;flex-direction:column;flex:1;min-height:0}
+.app-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 14px 8px 22px;min-height:54px;flex-shrink:0}
+.device[dir=rtl] .app-bar{padding:8px 22px 8px 14px}
+.portfolio-Btn{display:inline-flex;align-items:center;gap:4px;background:transparent;font-size:.95em;font-weight:600;padding:6px 4px;border-radius:8px}
+.bar-actions{display:inline-flex;align-items:center;gap:2px;border-radius:14px;padding:2px}
+.icon-btn{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:transparent;color:var(--ink)}
+.icon-btn:hover{background:var(--panel)}
+.app-scroll{overflow:auto;flex:1;min-height:0;padding:10px 22px 92px}
+.eyebrow-app{font-size:.62em;letter-spacing:1.3px;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.nw-card{border-radius:16px;padding:4px 2px 8px}
+.nw-label{font-size:.74em;color:var(--muted)}
+.nw-headline{font-size:2.35em;font-weight:550;letter-spacing:-1.5px;color:var(--accent);line-height:1.12;margin:6px 0 4px;font-variant-numeric:tabular-nums}
+.nw-sub{font-size:.72em;color:var(--muted);margin-bottom:13px}
+.nw-metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.metric-label{display:flex;align-items:center;gap:5px;font-size:.72em;color:var(--muted)}
+.metric-label svg{width:14px;height:14px}
+.metric-val{font-size:.96em;font-weight:550;margin-top:4px;font-variant-numeric:tabular-nums}
+.seg-tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:3px;margin:18px 0 16px}
+.seg-tabs button{padding:8px 10px;border-radius:9px;background:transparent;color:var(--muted);font-size:.78em;font-weight:550}
+.seg-tabs button[aria-selected=true]{background:var(--tint);color:var(--ink);font-weight:600}
+.sec-row{display:flex;justify-content:space-between;align-items:center;font-size:.64em;letter-spacing:1.1px;text-transform:uppercase;color:var(--muted);margin-bottom:12px}
+.cat-panel{background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.cat-row{display:flex;align-items:center;gap:11px;padding:13px 14px;border-bottom:1px solid var(--line)}
+.cat-row:last-child{border-bottom:0}
+.cat-badge{width:36px;height:36px;border-radius:11px;background:var(--panel);color:var(--accent);display:grid;place-items:center;flex-shrink:0}
+.cat-info{flex:1;min-width:0}
+.cat-info strong{display:block;font-size:.84em;font-weight:550}
+.cat-info small{color:var(--muted);font-size:.7em}
+.cat-amt{font-size:.86em;font-weight:550;font-variant-numeric:tabular-nums}
+.empty-box{text-align:center;padding:28px 18px;color:var(--muted)}
+.empty-box svg{width:38px;height:38px;color:var(--accent);margin-bottom:8px}
+.empty-box strong{display:block;color:var(--ink);font-size:.9em;margin-bottom:4px}
+.empty-box span{font-size:.76em;line-height:1.5;display:block}
+.fab-btn{position:absolute;right:20px;bottom:76px;background:var(--accent);color:var(--on-accent);border-radius:16px;padding:13px 15px;display:inline-flex;align-items:center;gap:8px;font-size:.84em;font-weight:600;box-shadow:0 6px 18px rgba(0,0,0,.2);z-index:2}
+.device[dir=rtl] .fab-btn{right:auto;left:20px}
+.nav-bar{display:flex;gap:4px;padding:7px 8px 10px;background:var(--bg);border-top:1px solid var(--line);flex-shrink:0}
+.nav-bar button{flex:1;min-height:52px;background:transparent;color:var(--muted);font-size:.68em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.nav-pill{width:56px;height:28px;border-radius:16px;display:grid;place-items:center}
+.nav-bar [aria-current=page]{color:var(--ink);font-weight:600}
+.nav-bar [aria-current=page] .nav-pill{background:var(--tint);color:var(--accent)}
+
+.chart-card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:18px}
+.chart-card h3{margin:0;font-size:.95em;font-weight:600}
+.chart-card small{color:var(--muted);font-size:.72em}
+.donut-wrap{position:relative;width:166px;height:166px;margin:16px auto;display:grid;place-items:center}
+.donut-ring{width:166px;height:166px;border-radius:50%;background:conic-gradient(var(--positive) 0deg 285deg, var(--negative) 285deg 360deg);display:grid;place-items:center}
+.donut-hole{width:112px;height:112px;border-radius:50%;background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6px}
+.donut-hole small{font-size:.66em;color:var(--muted)}
+.donut-hole strong{font-size:.95em;font-variant-numeric:tabular-nums;margin-top:2px}
+.legend-row{display:flex;justify-content:space-between;align-items:center;font-size:.8em;padding:6px 2px}
+.legend-dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-inline-end:8px}
+
+.port-card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:16px 18px;margin-bottom:12px}
+.port-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.port-name{font-size:.92em;font-weight:600;display:flex;align-items:center;gap:7px}
+.default-chip{font-size:.65em;background:var(--tint);color:var(--accent);padding:2px 8px;border-radius:99px;font-weight:600}
+.port-nw{font-size:1.45em;font-weight:600;color:var(--accent);margin:8px 0 4px;font-variant-numeric:tabular-nums}
+.port-meta{font-size:.72em;color:var(--muted)}
+
+.settings-heading{font-size:1.65em;font-weight:600;letter-spacing:-.6px;margin:6px 0 18px}
+.settings-card{background:var(--surface);border:1px solid var(--line);border-radius:20px;overflow:hidden;margin-bottom:12px}
+.settings-tile{width:100%;display:flex;align-items:center;gap:12px;padding:13px 15px;background:transparent;text-align:start;border-bottom:1px solid var(--line)}
+.settings-tile:last-child{border-bottom:0}
+.settings-tile:hover{background:var(--soft)}
+.settings-ico{width:34px;height:34px;border-radius:11px;background:var(--panel);color:var(--accent);display:grid;place-items:center;flex-shrink:0}
+.settings-copy{flex:1;min-width:0}
+.settings-copy strong{display:block;font-size:.84em;font-weight:550}
+.settings-copy small{display:block;font-size:.7em;color:var(--muted);margin-top:1px}
+
+/* Modal dialog inside phone */
+.phone-modal-backdrop{position:absolute;inset:0;background:var(--scrim);backdrop-filter:blur(2px);z-index:12;display:grid;place-items:center;padding:20px}
+.phone-dialog{width:100%;background:var(--bg);border:1px solid var(--box-line);border-radius:24px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+.phone-dialog h2{margin:8px 0 8px;font-size:1.22em;font-weight:600;letter-spacing:-.4px}
+.phone-dialog p{margin:0 0 14px;font-size:.8em;color:var(--muted);line-height:1.55}
+.welcome-badge{width:42px;height:42px;border-radius:14px;background:var(--tint);color:var(--accent);display:grid;place-items:center}
+.welcome-points{display:grid;gap:8px;margin:12px 0 18px}
+.welcome-point{display:flex;align-items:center;gap:10px;font-size:.76em;background:var(--surface);border:1px solid var(--line);padding:9px 11px;border-radius:12px}
+.welcome-point svg{width:16px;height:16px;color:var(--accent)}
+.dialog-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.btn-text{background:transparent;color:var(--accent);padding:9px 13px;border-radius:10px;font-size:.8em;font-weight:600}
+.btn-filled{background:var(--accent);color:var(--on-accent);padding:9px 16px;border-radius:12px;font-size:.8em;font-weight:600}
+
+/* Variant A: Spotlight Coach Overlay */
+.tour-layer-a{position:absolute;inset:0;z-index:10;pointer-events:auto}
+@keyframes spotlight-pulse{0%,100%{box-shadow:0 0 0 9999px var(--scrim),0 0 0 2px var(--accent),0 0 0 6px color-mix(in srgb,var(--accent) 24%,transparent)}50%{box-shadow:0 0 0 9999px var(--scrim),0 0 0 2px var(--accent),0 0 0 11px color-mix(in srgb,var(--accent) 10%,transparent)}}
+@keyframes coach-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.spotlight-hole{position:absolute;border-radius:18px;box-shadow:0 0 0 9999px var(--scrim),0 0 0 2px var(--accent);animation:spotlight-pulse 2.2s ease-in-out infinite;pointer-events:none;transition:top 320ms var(--ease-out),left 320ms var(--ease-out),width 320ms var(--ease-out),height 320ms var(--ease-out)}
+.spotlight-stem{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:11}
+.coach-card{position:absolute;left:16px;right:16px;background:var(--bg);border:1px solid var(--box-line);border-radius:22px;padding:0;box-shadow:0 18px 44px rgba(0,0,0,.38);max-height:48%;overflow:hidden;display:flex;flex-direction:column;z-index:12;transition:top 280ms var(--ease-out),bottom 280ms var(--ease-out)}
+.coach-progress-track{height:3px;width:100%;background:var(--panel);flex-shrink:0}
+.coach-progress-bar{height:100%;background:var(--accent);transition:width 240ms var(--ease-out)}
+.coach-body-wrap{padding:12px 17px 14px;overflow:auto}
+.coach-copy-anim{animation:coach-enter 220ms var(--ease-out)}
+.sample-tag{font-size:.63em;color:var(--muted);margin-inline-start:6px;border:1px solid var(--line);border-radius:99px;padding:2px 8px}
+.editor-tabs{display:flex;gap:14px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.editor-tab{padding:8px 4px;font-size:.74em;color:var(--muted);border-bottom:2px solid transparent}
+.editor-tab.is-on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+.editor-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.editor-box{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.editor-box small{display:block;font-size:.64em;color:var(--muted);margin-bottom:3px}
+.editor-box strong{display:block;font-size:.8em;font-weight:550}
+.quote-box{background:var(--soft);border:1px solid var(--line);border-radius:13px;padding:11px 12px;display:flex;align-items:center;gap:10px;margin:10px 0}
+.quote-badge{width:34px;height:34px;border-radius:9px;background:var(--tint);color:var(--accent);display:grid;place-items:center;font-size:.68em;font-weight:700}
+.editor-foot{border-top:1px solid var(--line);padding:12px 20px 14px;background:var(--bg)}
+.editor-est{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--line)}
+.editor-est strong{font-size:1.35em;color:var(--accent);font-variant-numeric:tabular-nums}
+.coach-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.step-pill{display:inline-flex;align-items:center;gap:6px;font-size:.66em;font-weight:650;letter-spacing:.6px;text-transform:uppercase;background:var(--tint);color:var(--accent);padding:4px 9px;border-radius:99px}
+.exit-btn{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:transparent;color:var(--muted)}
+.exit-btn:hover{background:var(--panel);color:var(--ink)}
+.coach-card h3{margin:0 0 6px;font-size:.98em;font-weight:600;letter-spacing:-.2px}
+.coach-card p{margin:0 0 14px;font-size:.78em;color:var(--muted);line-height:1.55}
+.coach-foot{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.dots{display:flex;gap:5px;align-items:center}
+.dot-step{width:7px;height:7px;border-radius:99px;background:var(--line);padding:0}
+.dot-step[aria-current=step]{width:18px;background:var(--accent)}
+.coach-btns{display:flex;gap:6px;align-items:center}
+
+/* Variant B: Docked Guide Sheet (no dark scrim, pulse ring + bottom drawer) */
+.target-pulse{outline:2.5px solid var(--accent);outline-offset:5px;border-radius:16px;box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 22%,transparent)}
+.tour-sheet-b{position:absolute;left:0;right:0;bottom:0;z-index:10;background:var(--surface);border-top:2px solid var(--accent);border-radius:24px 24px 0 0;padding:14px 18px 18px;box-shadow:0 -12px 32px rgba(0,0,0,.28)}
+.sheet-chap-strip{display:flex;gap:5px;overflow:auto;padding-bottom:8px;margin-bottom:8px;scrollbar-width:none}
+.chap-chip{white-space:nowrap;font-size:.66em;padding:4px 9px;border-radius:99px;background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.chap-chip[aria-current=step]{background:var(--tint);color:var(--accent);border-color:var(--accent);font-weight:600}
+
+/* Variant C: Full-screen Story Chapters */
+.tour-story-c{position:absolute;inset:30px 0 0 0;z-index:11;background:var(--bg);display:flex;flex-direction:column;padding:18px 22px 20px}
+.story-progress{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin-bottom:18px}
+.story-progress span{height:4px;border-radius:4px;background:var(--line)}
+.story-progress span.done{background:var(--accent)}
+.story-art{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:22px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;margin:10px 0 18px}
+.story-art-ico{width:64px;height:64px;border-radius:20px;background:var(--tint);color:var(--accent);display:grid;place-items:center;margin-bottom:16px}
+.story-art-ico svg{width:30px;height:30px}
+.story-art h3{margin:0 0 10px;font-size:1.2em;letter-spacing:-.4px}
+.story-art p{margin:0;color:var(--muted);font-size:.83em;line-height:1.62}
+.story-surface-tag{margin-top:16px;font-size:.68em;color:var(--accent);background:var(--tint);padding:4px 10px;border-radius:99px}
+
+.prototype-switcher{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:8px;background:#253c2e;color:#f5f8ee;border:1px solid #4b6251;border-radius:40px;padding:6px;box-shadow:0 7px 24px #172b2533;white-space:nowrap}
+.prototype-switcher button{height:38px;width:38px;border-radius:50%;background:#ffffff12;display:grid;place-items:center;color:#e8f1e4}
+.prototype-switcher button:hover{background:#ffffff24}
+.switcher-label{min-width:176px;text-align:center;padding:0 12px;font-size:12px;font-weight:550}
+.switcher-label small{display:block;color:#b9cbb5;font-size:9px;letter-spacing:.8px;font-weight:400;text-transform:uppercase;margin-top:1px}
+@media(max-width:1120px){.studio{grid-template-columns:1fr;justify-items:center}.intro,.rail{max-width:412px;width:100%}}
+</style>
+</head>
+<body data-theme="dark">
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="i-trend" viewBox="0 0 24 24"><path d="m3 17 6-6 4 4 8-10M15 5h6v6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m3 7 6 6 4-4 8 10M15 19h6v-6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 9v12h14V9M10 21v-7h4v7"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M12 3v9h9A9 9 0 1 1 12 3ZM16 3.9A9 9 0 0 1 20.1 8H16V3.9Z"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M20 8H5a2 2 0 0 1 0-4h13v4M3 6v13a2 2 0 0 0 2 2h15V8M20 12h-6v5h6"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A10.5 10.5 0 0 1 12 5c6 0 10 7 10 7a16 16 0 0 1-3.2 4.3M6.2 6.2C3.6 8.1 2 12 2 12s4 7 10 7a10.4 10.4 0 0 0 5.8-1.8"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M19 12a7 7 0 0 0-12-5l-3 3M5 12a7 7 0 0 0 12 5l3-3"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
+  <symbol id="i-metals" viewBox="0 0 24 24"><path d="M2 9l5-5h10l5 5-10 11L2 9Zm0 0h20"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></symbol>
+  <symbol id="i-signal" viewBox="0 0 24 24"><path d="M4 19v-3M9 19v-7M14 19V8M19 19V4"/></symbol>
+  <symbol id="i-battery" viewBox="0 0 24 24"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M23 10v4M5 10h11v4H5z"/></symbol>
+</defs></svg>
+
+<header class="lab-header">
+  <div class="brand"><div class="brand-mark"><svg aria-hidden="true"><use href="#i-compass"/></svg></div>okanzo<span>Design exploration / 02 — Guided tour</span></div>
+  <div class="lab-status"><span class="dot"></span> Throwaway UI + State prototype (`?variant=A|B|C`). Nothing persists.</div>
+</header>
+
+<main class="studio">
+  <section class="intro" aria-label="Three UI variants">
+    <p class="eyebrow">One walkthrough. Three shapes.</p>
+    <h1>Show the room,<br>not a manual.</h1>
+    <p>How should Okanzo introduce first-time users — and give returning users a calm refresher — without mutating data or slowing down regular app runs?</p>
+    <nav class="concepts" aria-label="Choose a Guided Tour variant">
+      <button class="concept" data-variant="A" aria-pressed="true">
+        <span class="concept-key">A</span>
+        <span><strong>Spotlight coach <span class="winner-pill">Selected</span></strong><small>Live cutout over real controls across Home, Statistics &amp; Portfolios</small></span>
+      </button>
+      <button class="concept" data-variant="B" aria-pressed="false">
+        <span class="concept-key">B</span>
+        <span><strong>Docked sheet</strong><small>Unscrimmed screen with target pulse &amp; bottom chapter drawer</small></span>
+      </button>
+      <button class="concept" data-variant="C" aria-pressed="false">
+        <span class="concept-key">C</span>
+        <span><strong>Story chapters</strong><small>Full-screen editorial cards decoupled from live screen geometry</small></span>
+      </button>
+    </nav>
+    <div class="intro-foot">
+      <strong>Why Variant A won</strong>
+      Variant A builds real spatial memory by spotlighting live controls in place (even on an empty first-time portfolio or with Hide Balances enabled), while avoiding Variant B's bottom-bar occlusion and Variant C's detachment from where buttons actually live.
+    </div>
+  </section>
+
+  <section class="device-wrap" aria-label="Interactive phone preview">
+    <div class="device" id="device" data-large="false" dir="ltr">
+      <div class="status-bar" aria-hidden="true"><span>9:41</span><span class="camera"></span><span><svg><use href="#i-signal"/></svg><svg><use href="#i-battery"/></svg></span></div>
+      <div id="app"></div>
+    </div>
+    <p class="caption">390×820 portrait preview · Press ← / → to switch UI variants · Esc exits active tour</p>
+  </section>
+
+  <aside class="rail" aria-label="Walkthrough scenarios and live state">
+    <section class="rail-section">
+      <p class="eyebrow">The question</p>
+      <p class="hypothesis" id="hypothesis"></p>
+      <p class="tradeoff" id="tradeoff"></p>
+    </section>
+
+    <section class="rail-section">
+      <h2>Guided state scenarios</h2>
+      <div class="scenario-grid">
+        <button class="scenario is-selected" data-scenario="first-launch"><svg><use href="#i-compass"/></svg>1. First launch (empty)</button>
+        <button class="scenario" data-scenario="relaunch-after-skip"><svg><use href="#i-home"/></svg>2. Relaunch after skip</button>
+        <button class="scenario" data-scenario="settings-retake"><svg><use href="#i-settings"/></svg>3. Retake from Settings</button>
+        <button class="scenario" data-scenario="upgrade-refresher"><svg><use href="#i-info"/></svg>4. Upgrade What's new</button>
+        <button class="scenario" data-scenario="mid-tour-stats"><svg><use href="#i-chart"/></svg>5. Mid-tour &amp; early exit</button>
+        <button class="scenario" data-scenario="app-locked"><svg><use href="#i-lock"/></svg>6. Cold start behind Lock</button>
+      </div>
+      <div class="freeplay-row" aria-label="Free-play state actions">
+        <button class="chip-btn" data-freeplay="start-tour">Start tour now</button>
+        <button class="chip-btn" data-freeplay="exit-tour">Exit tour</button>
+        <button class="chip-btn" data-freeplay="sim-relaunch">Simulate relaunch</button>
+        <button class="chip-btn" data-freeplay="toggle-data">Toggle empty/rich data</button>
+      </div>
+    </section>
+
+    <section class="rail-section">
+      <h2>Conditions</h2>
+      <label class="control">Appearance<select id="ctl-theme" class="lab-select"><option value="dark">Midnight (Dark)</option><option value="light">Classic (Light)</option></select></label>
+      <label class="control">Text scale<select id="ctl-scale" class="lab-select"><option value="normal">100% (Default)</option><option value="large">150% (Large text)</option></select></label>
+      <label class="control">Direction / Locale<select id="ctl-dir" class="lab-select"><option value="ltr">English (LTR)</option><option value="rtl">العربية (RTL)</option></select></label>
+      <label class="control">Hide balances<select id="ctl-hide" class="lab-select"><option value="false">Visible</option><option value="true">Masked (••••)</option></select></label>
+    </section>
+
+    <section class="rail-section" style="border-bottom:0;margin-bottom:0;padding-bottom:0">
+      <h2>Live state &amp; zero-overhead check</h2>
+      <div class="state-panel" id="state-panel"></div>
+    </section>
+  </aside>
+</main>
+
+<nav class="prototype-switcher" aria-label="Prototype variant switcher">
+  <button id="prev-variant" aria-label="Previous variant"><svg><use href="#i-back"/></svg></button>
+  <div class="switcher-label"><span id="switcher-title">A / Spotlight coach</span><small>Switch UI variant (← / →)</small></div>
+  <button id="next-variant" aria-label="Next variant"><svg><use href="#i-next"/></svg></button>
+</nav>
+
+<script>
+'use strict';
+
+// ============================================================================
+// PURE PORTABLE MODULE — Liftable startup + guided tour state machine
+// ============================================================================
+const GuidedTourModel = (() => {
+  const INSTALLED_VERSION = '1.6.1';
+
+  const STEPS = [
+    {
+      id: 'netWorth',
+      destination: 'home',
+      targetId: 'tour-target-net-worth',
+      icon: 'trend',
+      surface: 'Home · Net worth',
+      title: 'Your private net-worth picture',
+      body: 'Okanzo totals everything you own minus everything you owe in your chosen base currency — encrypted on your device with no accounts or cloud.',
+      arTitle: 'صورتك الخاصة لصافي الثروة',
+      arBody: 'يحسب أوكانزو إجمالي ما تملكه ناقص ما تدين به بعملتك الأساسية — مشفراً بالكامل على جهازك دون حسابات أو سحابة.'
+    },
+    {
+      id: 'addHolding',
+      destination: 'home',
+      targetId: 'tour-target-add-holding',
+      icon: 'plus',
+      surface: 'Home · Add holding',
+      title: 'Add assets & liabilities fast',
+      body: 'Tap Add holding anytime to record an asset you own or a liability you owe without losing your place.',
+      arTitle: 'أضف الأصول والالتزامات بسرعة',
+      arBody: 'اضغط على إضافة حيازة في أي وقت لتسجيل أصل تملكه أو التزام تدين به دون مغادرة مكانك.'
+    },
+    {
+      id: 'assetEditor',
+      destination: 'assetEditor',
+      targetId: 'tour-target-asset-editor',
+      icon: 'metals',
+      surface: 'Add asset · Quotes & Valuables',
+      title: 'Live quotes, Valuables & appraisals',
+      body: 'Choose a type and currency, search global stocks, ETFs or crypto for live quotes, or value precious metals by weight and purity — offline manual entry always works.',
+      arTitle: 'أسعار فورية ومقتنيات ثمينة وتقييمات',
+      arBody: 'اختر النوع والعملة، وابحث عن الأسهم أو العملات الرقمية لأسعار فورية، أو قيّم المعادن الثمينة بالوزن والنقاء — ويعمل الإدخال اليدوي دائماً.'
+    },
+    {
+      id: 'liabilityEditor',
+      destination: 'liabilityEditor',
+      targetId: 'tour-target-liability-editor',
+      icon: 'down',
+      surface: 'Add liability · Loans & cards',
+      title: 'Track loans, cards & obligations',
+      body: 'Switch to Liability in one tap without losing an asset draft. Enter loans, mortgages or cards and see the outstanding amount above Save.',
+      arTitle: 'تتبّع القروض والبطاقات والالتزامات',
+      arBody: 'انتقل إلى الالتزام بلمسة واحدة دون فقدان مسودة الأصل. أدخل القروض أو البطاقات وشاهد المبلغ المتبقي فوق زر الحفظ.'
+    },
+    {
+      id: 'categories',
+      destination: 'home',
+      targetId: 'tour-target-categories',
+      icon: 'wallet',
+      surface: 'Home · Categories',
+      title: 'Organize what you own and owe',
+      body: 'Switch between Assets and Liabilities, expand categories to inspect or edit holdings, and drag or sort categories your way.',
+      arTitle: 'نظّم ما تملكه وما تدين به',
+      arBody: 'بدّل بين الأصول والالتزامات، ووسّع الفئات لعرض الحيازات أو تعديلها، ورتّب الفئات بالطريقة التي تناسبك.'
+    },
+    {
+      id: 'statistics',
+      destination: 'statistics',
+      targetId: 'tour-target-statistics',
+      icon: 'chart',
+      surface: 'Statistics · Breakdown',
+      title: 'See your breakdown at a glance',
+      body: 'Interactive donut charts compare assets and liabilities and break down every category. Tap any slice or row to see its exact share.',
+      arTitle: 'اطّلع على توزيع ثروتك بنظرة واحدة',
+      arBody: 'توضح المخططات الدائرية التفاعلية مقارنة الأصول والالتزامات وتوزيع كل فئة. اضغط على أي شريحة لعرض نسبتها الدقيقة.'
+    },
+    {
+      id: 'portfolios',
+      destination: 'portfolios',
+      targetId: 'tour-target-portfolios',
+      icon: 'wallet',
+      surface: 'Portfolios · Multiple goals',
+      title: 'Separate portfolios for every goal',
+      body: 'Create separate portfolios — such as Personal, Family or Business — choose your Default portfolio, or switch anytime from the top bar.',
+      arTitle: 'محافظ منفصلة لكل هدف',
+      arBody: 'أنشئ محافظ منفصلة مثل الشخصية أو العائلية، واختر المحفظة الافتراضية عند الفتح، أو بدّل بينها من الشريط العلوي.'
+    },
+    {
+      id: 'privacyAndSettings',
+      destination: 'home',
+      targetId: 'tour-target-home-actions',
+      icon: 'eye',
+      surface: 'Home · Privacy & Settings',
+      title: 'One-tap privacy, backups & refresher',
+      body: 'Tap the eye icon to Hide balances in public. Open Settings for currency, 21 languages, App lock, encrypted backups, or to replay this tour.',
+      arTitle: 'خصوصية بلمسة واحدة ونسخ احتياطي وإعادة الجولة',
+      arBody: 'اضغط على أيقونة العين لإخفاء الأرصدة فوراً. افتح الإعدادات للعملة واللغات والقفل والنسخ الاحتياطي أو لإعادة هذه الجولة.'
+    }
+  ];
+
+  function resolveStartupPrompt({ appLocked, lastSeenVersion, guidedTourSeen, installedVersion = INSTALLED_VERSION }) {
+    if (appLocked) return 'deferred_behind_lock';
+    const hasSeenVersion = typeof lastSeenVersion === 'string' && lastSeenVersion.trim().length > 0;
+    if (!hasSeenVersion && !guidedTourSeen) return 'guided_tour_welcome';
+    if (hasSeenVersion && lastSeenVersion.trim() !== installedVersion) return 'whats_new';
+    return 'none';
+  }
+
+  function reduce(state, action) {
+    switch (action.type) {
+      case 'LAUNCH_RESOLVED': {
+        const prompt = resolveStartupPrompt(state);
+        return { ...state, activeModal: prompt === 'guided_tour_welcome' || prompt === 'whats_new' ? prompt : null, lastTransition: `Startup resolved -> ${prompt}` };
+      }
+      case 'UNLOCK_APP': {
+        const unlocked = { ...state, appLocked: false };
+        const prompt = resolveStartupPrompt(unlocked);
+        return { ...unlocked, activeModal: prompt === 'guided_tour_welcome' || prompt === 'whats_new' ? prompt : null, lastTransition: 'Unlocked AppLockGate -> evaluated startup prompt' };
+      }
+      case 'DECLINE_WELCOME':
+        return {
+          ...state,
+          activeModal: null,
+          guidedTourSeen: true,
+          lastSeenVersion: INSTALLED_VERSION,
+          lastTransition: 'Declined first-launch tour (persisted guidedTourSeen=true & lastSeenVersion)'
+        };
+      case 'ACCEPT_WELCOME':
+        return {
+          ...state,
+          activeModal: null,
+          guidedTourSeen: true,
+          lastSeenVersion: INSTALLED_VERSION,
+          screen: 'shell',
+          settingsAboutOpen: false,
+          tab: STEPS[0].destination,
+          tourActive: true,
+          stepIndex: 0,
+          lastTransition: 'Accepted first-launch tour -> Step 1 on Home'
+        };
+      case 'DISMISS_WHATS_NEW':
+        return {
+          ...state,
+          activeModal: null,
+          guidedTourSeen: true,
+          lastSeenVersion: INSTALLED_VERSION,
+          lastTransition: "Dismissed What's new -> marked version seen"
+        };
+      case 'START_TOUR': {
+        const idx = typeof action.stepIndex === 'number' ? action.stepIndex : 0;
+        return {
+          ...state,
+          activeModal: null,
+          guidedTourSeen: true,
+          lastSeenVersion: state.lastSeenVersion || INSTALLED_VERSION,
+          screen: 'shell',
+          settingsAboutOpen: false,
+          tab: STEPS[idx].destination,
+          tourActive: true,
+          stepIndex: idx,
+          lastTransition: `Started Guided Tour (${STEPS[idx].surface})`
+        };
+      }
+      case 'NEXT_STEP': {
+        if (!state.tourActive) return state;
+        if (state.stepIndex + 1 >= STEPS.length) {
+          return { ...state, tourActive: false, stepIndex: 0, tab: 'home', lastTransition: 'Completed Guided Tour -> unmounted overlay (zero idle cost)' };
+        }
+        const next = state.stepIndex + 1;
+        return { ...state, stepIndex: next, tab: STEPS[next].destination, lastTransition: `Advanced to Step ${next + 1}: ${STEPS[next].id}` };
+      }
+      case 'PREV_STEP': {
+        if (!state.tourActive || state.stepIndex <= 0) return state;
+        const prev = state.stepIndex - 1;
+        return { ...state, stepIndex: prev, tab: STEPS[prev].destination, lastTransition: `Returned to Step ${prev + 1}: ${STEPS[prev].id}` };
+      }
+      case 'JUMP_STEP': {
+        const target = Math.max(0, Math.min(STEPS.length - 1, action.index));
+        return { ...state, tourActive: true, screen: 'shell', activeModal: null, stepIndex: target, tab: STEPS[target].destination, lastTransition: `Jumped to Step ${target + 1}: ${STEPS[target].id}` };
+      }
+      case 'EXIT_TOUR':
+        if (!state.tourActive) return state;
+        return { ...state, tourActive: false, lastTransition: 'Exited tour early -> overlay unmounted immediately' };
+      default:
+        return state;
+    }
+  }
+
+  return { INSTALLED_VERSION, STEPS, resolveStartupPrompt, reduce };
+})();
+
+// ============================================================================
+// PROTOTYPE UI SHELL + THREE STRUCTURAL VARIANTS
+// ============================================================================
+const VARIANTS = {
+  A: {
+    label: 'A / Spotlight coach',
+    hypothesis: 'Spotlighting live controls across Home, Statistics, and Portfolios teaches where features actually live — without seeding fake data.',
+    tradeoff: 'Requires accurate RenderBox cutout positioning and scroll-into-view, while completely unmounting when inactive so normal app runs pay zero cost.'
+  },
+  B: {
+    label: 'B / Docked sheet',
+    hypothesis: 'A persistent bottom sheet keeps the full screen bright and lets users jump between chapters in any order.',
+    tradeoff: 'Covers the bottom NavigationBar and collides with bottom-anchored controls like Add holding unless extra layout padding shifts the page.'
+  },
+  C: {
+    label: 'C / Story chapters',
+    hypothesis: 'Full-screen editorial cards read like a calm magazine introduction with zero layout measurement needed.',
+    tradeoff: 'Disconnects explanations from where controls actually sit in Okanzo, making it weaker as a spatial refresher.'
+  }
+};
+
+const params = new URLSearchParams(location.search);
+let currentVariant = ['A', 'B', 'C'].includes((params.get('variant') || '').toUpperCase())
+  ? params.get('variant').toUpperCase()
+  : 'A';
+
+let state = {
+  appLocked: false,
+  lastSeenVersion: GuidedTourModel.INSTALLED_VERSION,
+  guidedTourSeen: true,
+  activeModal: null,
+  screen: 'shell', // 'shell' | 'settings'
+  settingsAboutOpen: false,
+  tab: 'home', // 'home' | 'assetEditor' | 'liabilityEditor' | 'statistics' | 'portfolios'
+  assetTab: true,
+  populated: true,
+  hideBalances: false,
+  tourActive: true,
+  stepIndex: 0,
+  dir: 'ltr',
+  lastTransition: 'Spotlight coach · Step 1 with animated sample preview'
+};
+
+function money(val) {
+  return state.hideBalances ? '$ ••••' : val;
+}
+function moneyShort(val) {
+  return state.hideBalances ? '••••' : val;
+}
+
+function setVariant(v) {
+  currentVariant = v;
+  const nextUrl = new URL(location.href);
+  nextUrl.searchParams.set('variant', v);
+  history.replaceState(null, '', nextUrl);
+  render();
+}
+
+function applyScenario(name) {
+  document.querySelectorAll('.scenario').forEach(btn => btn.classList.toggle('is-selected', btn.dataset.scenario === name));
+  if (name === 'first-launch') {
+    state = GuidedTourModel.reduce({
+      ...state,
+      appLocked: false,
+      lastSeenVersion: null,
+      guidedTourSeen: false,
+      populated: false,
+      screen: 'shell',
+      settingsAboutOpen: false,
+      tab: 'home',
+      tourActive: false,
+      stepIndex: 0
+    }, { type: 'LAUNCH_RESOLVED' });
+  } else if (name === 'relaunch-after-skip') {
+    state = GuidedTourModel.reduce({
+      ...state,
+      appLocked: false,
+      lastSeenVersion: GuidedTourModel.INSTALLED_VERSION,
+      guidedTourSeen: true,
+      populated: false,
+      screen: 'shell',
+      settingsAboutOpen: false,
+      tab: 'home',
+      tourActive: false
+    }, { type: 'LAUNCH_RESOLVED' });
+  } else if (name === 'settings-retake') {
+    state = {
+      ...state,
+      appLocked: false,
+      lastSeenVersion: GuidedTourModel.INSTALLED_VERSION,
+      guidedTourSeen: true,
+      activeModal: null,
+      populated: true,
+      screen: 'settings',
+      settingsAboutOpen: false,
+      tab: 'home',
+      tourActive: false,
+      lastTransition: 'Opened Settings -> ready to retake Guided Tour in 1 tap'
+    };
+  } else if (name === 'upgrade-refresher') {
+    state = GuidedTourModel.reduce({
+      ...state,
+      appLocked: false,
+      lastSeenVersion: '1.6.0',
+      guidedTourSeen: true,
+      populated: true,
+      screen: 'shell',
+      settingsAboutOpen: false,
+      tab: 'home',
+      tourActive: false
+    }, { type: 'LAUNCH_RESOLVED' });
+  } else if (name === 'mid-tour-stats') {
+    state = GuidedTourModel.reduce({
+      ...state,
+      appLocked: false,
+      lastSeenVersion: GuidedTourModel.INSTALLED_VERSION,
+      guidedTourSeen: true,
+      populated: true
+    }, { type: 'START_TOUR', stepIndex: 5 });
+  } else if (name === 'app-locked') {
+    state = GuidedTourModel.reduce({
+      ...state,
+      appLocked: true,
+      lastSeenVersion: null,
+      guidedTourSeen: false,
+      populated: false,
+      tourActive: false,
+      activeModal: null
+    }, { type: 'LAUNCH_RESOLVED' });
+  }
+  render();
+}
+
+function renderShell() {
+  const ar = state.dir === 'rtl';
+  if (state.appLocked) {
+    return `
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center">
+        <div class="welcome-badge" style="width:56px;height:56px;margin-bottom:16px"><svg style="width:26px;height:26px"><use href="#i-lock"/></svg></div>
+        <h2 style="margin:0 0 8px;font-size:1.25em">${ar ? 'فتح قفل أوكانزو' : 'Unlock Okanzo'}</h2>
+        <p style="margin:0 0 20px;color:var(--muted);font-size:.82em">${ar ? 'أكد هويتك لعرض صافي ثروتك. تظل رسائل الترحيب مؤجلة حتى الفتح.' : "Confirm it's you to view your net worth. Startup dialogs stay deferred behind AppLockGate."}</p>
+        <button class="btn-filled" data-act="unlock">${ar ? 'فتح القفل' : 'Unlock'}</button>
+      </div>`;
+  }
+
+  if (state.screen === 'settings') {
+    if (state.settingsAboutOpen) {
+      return `
+        <div class="app-bar">
+          <button class="icon-btn" data-act="settings-back" aria-label="Back"><svg><use href="#i-arrow-left"/></svg></button>
+          <span style="font-size:.68em;letter-spacing:1.2px;color:var(--muted)">OKANZO</span>
+        </div>
+        <div class="app-scroll">
+          <div class="settings-heading">${ar ? 'حول' : 'About'}</div>
+          <div class="settings-card">
+            <button class="settings-tile" data-act="noop">
+              <div class="settings-copy"><strong>Okanzo</strong><small>Version 1.6.1 · Open source (MIT)</small></div>
+              <svg><use href="#i-next"/></svg>
+            </button>
+            <button class="settings-tile" data-act="start-tour">
+              <div class="settings-copy"><strong>${ar ? 'جولة إرشادية' : 'Guided tour'}</strong><small>${ar ? 'تعرّف على الميزات الأساسية وأدوات الخصوصية' : 'Walk through key features and privacy controls'}</small></div>
+              <svg><use href="#i-next"/></svg>
+            </button>
+            <button class="settings-tile" data-act="open-whats-new">
+              <div class="settings-copy"><strong>${ar ? 'الجديد' : "What's new"}</strong><small>${ar ? 'اطّلع على أبرز ميزات الإصدار الأخير' : 'See the latest release highlights'}</small></div>
+              <svg><use href="#i-next"/></svg>
+            </button>
+          </div>
+        </div>`;
+    }
+    return `
+      <div class="app-bar">
+        <button class="icon-btn" data-act="close-settings" aria-label="Back"><svg><use href="#i-arrow-left"/></svg></button>
+        <span style="font-size:.68em;letter-spacing:1.2px;color:var(--muted)">OKANZO</span>
+      </div>
+      <div class="app-scroll">
+        <div class="settings-heading">${ar ? 'الإعدادات' : 'Settings'}</div>
+        <div class="settings-card">
+          <button class="settings-tile" data-act="noop"><span class="settings-ico"><svg><use href="#i-eye"/></svg></span><span class="settings-copy"><strong>${ar ? 'المظهر' : 'Appearance'}</strong><small>Language, theme &amp; colour</small></span><svg><use href="#i-next"/></svg></button>
+          <button class="settings-tile" data-act="noop"><span class="settings-ico"><svg><use href="#i-trend"/></svg></span><span class="settings-copy"><strong>${ar ? 'العملة' : 'Currency'}</strong><small>Base currency &amp; number display</small></span><svg><use href="#i-next"/></svg></button>
+          <button class="settings-tile" data-act="noop"><span class="settings-ico"><svg><use href="#i-lock"/></svg></span><span class="settings-copy"><strong>${ar ? 'الأمان' : 'Security'}</strong><small>App lock &amp; screenshot protection</small></span><svg><use href="#i-next"/></svg></button>
+          <button class="settings-tile" data-act="noop"><span class="settings-ico"><svg><use href="#i-wallet"/></svg></span><span class="settings-copy"><strong>${ar ? 'البيانات' : 'Data'}</strong><small>Exchange rates, export &amp; import</small></span><svg><use href="#i-next"/></svg></button>
+          <button class="settings-tile" data-act="open-about"><span class="settings-ico"><svg><use href="#i-info"/></svg></span><span class="settings-copy"><strong>${ar ? 'حول' : 'About'}</strong><small>Guided tour, release notes &amp; privacy</small></span><svg><use href="#i-next"/></svg></button>
+        </div>
+        <div class="settings-card">
+          <button class="settings-tile" data-act="start-tour">
+            <span class="settings-ico"><svg><use href="#i-compass"/></svg></span>
+            <span class="settings-copy"><strong>${ar ? 'جولة إرشادية' : 'Guided tour'}</strong><small>${ar ? 'استعرض الميزات الأساسية في دقيقة واحدة' : 'Walk through key features and privacy controls'}</small></span>
+            <svg><use href="#i-next"/></svg>
+          </button>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;font-size:.72em;color:var(--muted);padding:6px 4px">
+          <svg style="width:14px;height:14px"><use href="#i-lock"/></svg>
+          <span>Private by design. Stored on your device.</span>
+        </div>
+      </div>`;
+  }
+
+  const showSample = state.tourActive || state.populated;
+  const activeStepId = state.tourActive ? GuidedTourModel.STEPS[state.stepIndex]?.id : null;
+  let bodyHtml = '';
+  if (state.tab === 'assetEditor' || state.tab === 'liabilityEditor') {
+    const isAsset = state.tab === 'assetEditor';
+    return `
+      <div class="app-bar">
+        <span class="icon-btn"><svg><use href="#i-arrow-left"/></svg></span>
+        <span style="font-size:.66em;letter-spacing:2px;color:var(--muted)">OKANZO</span>
+        <span style="font-size:.66em;color:var(--muted)">Personal</span>
+      </div>
+      <div class="app-scroll" style="padding-bottom:18px">
+        <div id="${isAsset ? 'tour-target-asset-editor' : 'tour-target-liability-editor'}">
+          <div class="editor-tabs">
+            <span class="editor-tab ${isAsset ? 'is-on' : ''}">${ar ? 'أصل / ما أملك' : 'Asset / I own'}</span>
+            <span class="editor-tab ${!isAsset ? 'is-on' : ''}">${ar ? 'التزام / ما أدين به' : 'Liability / I owe'}</span>
+          </div>
+          <div class="settings-heading" style="margin:4px 0 10px">${isAsset ? (ar ? 'إضافة أصل' : 'Add asset') : (ar ? 'إضافة التزام' : 'Add liability')}</div>
+          ${isAsset ? `
+            <div class="editor-grid">
+              <div class="editor-box"><small>${ar ? 'النوع' : 'Type'}</small><strong>Stock</strong></div>
+              <div class="editor-box"><small>${ar ? 'العملة' : 'Currency'}</small><strong>USD ($)</strong></div>
+            </div>
+            <div class="quote-box">
+              <span class="quote-badge">AAPL</span>
+              <div style="flex:1"><strong style="display:block;font-size:.82em">Apple Inc.</strong><small style="color:var(--muted);font-size:.68em">AAPL · $225 · Live quote</small></div>
+              <span class="default-chip">× 12</span>
+            </div>
+          ` : `
+            <div style="border-bottom:1.5px solid var(--accent);padding:4px 0 10px;margin-bottom:10px;font-size:1.65em;font-weight:600;color:var(--accent)" data-countup="14500" data-prefix="$ ">$ 14,500</div>
+            <div class="editor-grid">
+              <div class="editor-box"><small>${ar ? 'النوع' : 'Type'}</small><strong>Loan</strong></div>
+              <div class="editor-box"><small>${ar ? 'العملة' : 'Currency'}</small><strong>USD ($)</strong></div>
+            </div>
+            <div class="editor-box"><small>${ar ? 'الاسم' : 'Name'}</small><strong>Home Loan</strong></div>
+          `}
+          <div class="quote-box" style="margin-top:10px;display:block">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+              <div>
+                <strong style="display:block;font-size:.76em">${isAsset ? (ar ? 'القيمة التقديرية' : 'Estimated value') : (ar ? 'المبلغ المتبقي' : 'Outstanding amount')}</strong>
+                ${isAsset ? `<small style="color:var(--muted);font-size:.66em">12 × $225</small>` : ''}
+              </div>
+              <strong style="font-size:1.25em;color:var(--accent);font-variant-numeric:tabular-nums" data-countup="${isAsset ? 2700 : 14500}" data-prefix="$">${isAsset ? '$2,700' : '$14,500'}</strong>
+            </div>
+            <div class="btn-filled" style="width:100%;text-align:center;padding:9px 14px">${isAsset ? (ar ? 'حفظ الأصل' : 'Save asset') : (ar ? 'حفظ الالتزام' : 'Save liability')}</div>
+          </div>
+        </div>
+      </div>`;
+  }
+  if (state.tab === 'home') {
+    const nw = showSample ? '$148,400' : '$0.00';
+    const assetsTotal = showSample ? '$162,900' : '$0.00';
+    const liabTotal = showSample ? '$14,500' : '$0.00';
+    const expandStock = showSample && activeStepId === 'categories';
+    const expandFab = state.tourActive && activeStepId === 'addHolding';
+    bodyHtml = `
+      <div class="app-bar">
+        <button class="portfolio-Btn" data-act="switch-tab" data-tab="portfolios"><span>${showSample ? 'Personal' : 'My Portfolio'}</span> ▾</button>
+        <div class="bar-actions" id="tour-target-home-actions">
+          <button class="icon-btn" title="Refresh prices" data-act="noop"><svg><use href="#i-refresh"/></svg></button>
+          <button class="icon-btn" title="Hide balances" data-act="toggle-hide"><svg><use href="${state.hideBalances ? '#i-eye-off' : '#i-eye'}"/></svg></button>
+          <button class="icon-btn" title="Settings" data-act="open-settings"><svg><use href="#i-settings"/></svg></button>
+        </div>
+      </div>
+      <div class="app-scroll">
+        <div class="nw-card" id="tour-target-net-worth">
+          <p class="eyebrow-app">${ar ? 'صورتك المالية' : 'YOUR FINANCIAL PICTURE'}</p>
+          <div class="nw-label">${ar ? 'صافي الثروة' : 'Net worth'}</div>
+          <div class="nw-headline" ${showSample && !state.hideBalances && activeStepId === 'netWorth' ? 'data-countup="148400" data-prefix="$"' : ''}>${money(nw)}</div>
+          <div class="nw-sub">${ar ? 'العملة الأساسية' : 'Base currency'} · USD</div>
+          <div class="nw-metrics">
+            <div>
+              <div class="metric-label"><svg style="color:var(--positive)"><use href="#i-trend"/></svg><span>${ar ? 'الأصول' : 'Assets'}</span></div>
+              <div class="metric-val" ${showSample && !state.hideBalances && activeStepId === 'netWorth' ? 'data-countup="162900" data-prefix="$"' : ''}>${moneyShort(assetsTotal)}</div>
+            </div>
+            <div>
+              <div class="metric-label"><svg style="color:var(--negative)"><use href="#i-down"/></svg><span>${ar ? 'الالتزامات' : 'Liabilities'}</span></div>
+              <div class="metric-val" ${showSample && !state.hideBalances && activeStepId === 'netWorth' ? 'data-countup="14500" data-prefix="$"' : ''}>${moneyShort(liabTotal)}</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="tour-target-categories">
+          <div class="seg-tabs" role="tablist">
+            <button role="tab" aria-selected="${state.assetTab}" data-act="asset-seg" data-val="true">${ar ? 'الأصول' : 'Assets'}</button>
+            <button role="tab" aria-selected="${!state.assetTab}" data-act="asset-seg" data-val="false">${ar ? 'الالتزامات' : 'Liabilities'}</button>
+          </div>
+          <div class="sec-row">
+            <span>${state.assetTab ? (ar ? 'ما تملكه' : 'WHAT YOU OWN') : (ar ? 'ما تدين به' : 'WHAT YOU OWE')}</span>
+            <span>${showSample ? (state.assetTab ? '4 items' : '1 item') : '0 items'}</span>
+          </div>
+          ${showSample ? `
+            <div class="cat-panel">
+              <div class="cat-row"><div class="cat-badge"><svg><use href="#i-trend"/></svg></div><div class="cat-info"><strong>Stocks</strong><small>2 items · AAPL, VWCE</small></div><div class="cat-amt">${moneyShort('$94,200')}</div></div>
+              ${expandStock ? `
+                <div style="background:var(--soft);padding:8px 14px;border-bottom:1px solid var(--line);font-size:.75em;display:grid;gap:6px;animation:coach-enter 220ms var(--ease-out)">
+                  <div style="display:flex;justify-content:space-between"><span>Apple Inc. <small style="color:var(--muted)">· 240 × AAPL</small></span><strong>${moneyShort('$54,200')}</strong></div>
+                  <div style="display:flex;justify-content:space-between"><span>Global Index ETF <small style="color:var(--muted)">· 320 × VWCE</small></span><strong>${moneyShort('$40,000')}</strong></div>
+                </div>` : ''}
+              <div class="cat-row"><div class="cat-badge"><svg><use href="#i-metals"/></svg></div><div class="cat-info"><strong>Valuables</strong><small>1 item · 24K Gold</small></div><div class="cat-amt">${moneyShort('$28,700')}</div></div>
+              <div class="cat-row"><div class="cat-badge"><svg><use href="#i-wallet"/></svg></div><div class="cat-info"><strong>Cash &amp; deposits</strong><small>1 item</small></div><div class="cat-amt">${moneyShort('$40,000')}</div></div>
+            </div>` : `
+            <div class="empty-box">
+              <svg><use href="#i-wallet"/></svg>
+              <strong>${ar ? 'لا توجد أصول بعد' : 'No assets yet'}</strong>
+              <span>${ar ? 'أضف الأسهم والنقد والعقارات والمزيد لتتبع قيمتها.' : 'Add stocks, cash, property and more to track their value.'}</span>
+            </div>`}
+        </div>
+      </div>
+      ${expandFab ? `
+        <div id="tour-target-add-holding" style="position:absolute;right:18px;bottom:74px;width:218px;background:var(--accent);color:var(--on-accent);border-radius:20px;padding:10px;box-shadow:0 10px 26px rgba(0,0,0,.32);z-index:2;animation:coach-enter 220ms var(--ease-out)">
+          <div style="background:rgba(255,255,255,.11);border-radius:12px;padding:8px 10px;margin-bottom:7px"><strong style="display:block;font-size:.8em">${ar ? 'أصل' : 'An asset'}</strong><small style="font-size:.66em;opacity:.88">${ar ? 'شيء تملكه' : 'Something you own'}</small></div>
+          <div style="background:rgba(255,255,255,.11);border-radius:12px;padding:8px 10px;margin-bottom:7px"><strong style="display:block;font-size:.8em">${ar ? 'التزام' : 'A liability'}</strong><small style="font-size:.66em;opacity:.88">${ar ? 'شيء تدين به' : 'Something you owe'}</small></div>
+          <div style="display:flex;align-items:center;gap:7px;padding:6px 6px 2px;border-top:1px solid rgba(255,255,255,.16);font-size:.78em;opacity:.88"><svg style="width:16px;height:16px;transform:rotate(45deg)"><use href="#i-plus"/></svg><span>${ar ? 'إغلاق' : 'Close'}</span></div>
+        </div>` : `
+        <button class="fab-btn" id="tour-target-add-holding" data-act="noop"><svg><use href="#i-plus"/></svg><span>${ar ? 'إضافة حيازة' : 'Add holding'}</span></button>`}`;
+  } else if (state.tab === 'statistics') {
+    bodyHtml = `
+      <div class="app-bar">
+        <span class="portfolio-Btn">${showSample ? 'Personal' : 'My Portfolio'} ▾</span>
+        <button class="icon-btn" data-act="toggle-hide"><svg><use href="${state.hideBalances ? '#i-eye-off' : '#i-eye'}"/></svg></button>
+      </div>
+      <div class="app-scroll">
+        <div class="chart-card" id="tour-target-statistics">
+          ${showSample ? `
+            <h3>${ar ? 'نظرة عامة' : 'Overview'}</h3>
+            <small>${ar ? 'الأصول مقابل الالتزامات' : 'Assets vs. liabilities'}</small>
+            <div class="donut-wrap"><div class="donut-ring" id="donut-ring"><div class="donut-hole"><small>${ar ? 'الأصول' : 'Assets'}</small><strong>${money('$162.9K')}</strong><small style="color:var(--accent);font-weight:600">92%</small></div></div></div>
+            <div class="legend-row"><span><i class="legend-dot" style="background:var(--positive)"></i>${ar ? 'الأصول' : 'Assets'} (92%)</span><strong>${money('$162,900')}</strong></div>
+            <div class="legend-row"><span><i class="legend-dot" style="background:var(--negative)"></i>${ar ? 'الالتزامات' : 'Liabilities'} (8%)</span><strong>${money('$14,500')}</strong></div>` : `
+            <div class="empty-box" style="padding:22px 10px">
+              <svg><use href="#i-chart"/></svg>
+              <strong>${ar ? 'لا توجد بيانات للرسم بعد' : 'Nothing to chart yet'}</strong>
+              <span>${ar ? 'أضف أصولاً أو التزامات لعرض التوزيع التفاعلي.' : 'Add assets or liabilities to this portfolio to see its breakdown.'}</span>
+            </div>`}
+        </div>
+      </div>`;
+  } else {
+    bodyHtml = `
+      <div class="app-bar">
+        <span class="portfolio-Btn">${ar ? 'المحافظ' : 'Portfolios'}</span>
+        <button class="icon-btn" data-act="toggle-hide"><svg><use href="${state.hideBalances ? '#i-eye-off' : '#i-eye'}"/></svg></button>
+      </div>
+      <div class="app-scroll">
+        <div id="tour-target-portfolios">
+          <div class="port-card">
+            <div class="port-top"><span class="port-name">${showSample ? 'Personal' : 'My Portfolio'} <span class="default-chip">${ar ? 'افتراضي' : 'Default'}</span></span></div>
+            <div class="port-nw">${money(showSample ? '$148,400' : '$0.00')}</div>
+            <div class="port-meta">${showSample ? '4 assets · 1 liability' : '0 assets · 0 liabilities'}</div>
+          </div>
+          ${showSample ? `
+          <div class="port-card">
+            <div class="port-top"><span class="port-name">Family</span></div>
+            <div class="port-nw">${money('$312,000')}</div>
+            <div class="port-meta">3 assets · 1 liability</div>
+          </div>` : ''}
+        </div>
+      </div>
+      <button class="fab-btn" data-act="noop"><svg><use href="#i-plus"/></svg><span>${ar ? 'جديد' : 'New'}</span></button>`;
+  }
+
+  const navHtml = `
+    <nav class="nav-bar" aria-label="Destinations">
+      <button aria-current="${state.tab === 'home' ? 'page' : 'false'}" data-act="switch-tab" data-tab="home"><span class="nav-pill"><svg><use href="#i-home"/></svg></span><span>${ar ? 'الرئيسية' : 'Home'}</span></button>
+      <button aria-current="${state.tab === 'statistics' ? 'page' : 'false'}" data-act="switch-tab" data-tab="statistics"><span class="nav-pill"><svg><use href="#i-chart"/></svg></span><span>${ar ? 'الإحصاءات' : 'Statistics'}</span></button>
+      <button aria-current="${state.tab === 'portfolios' ? 'page' : 'false'}" data-act="switch-tab" data-tab="portfolios"><span class="nav-pill"><svg><use href="#i-wallet"/></svg></span><span>${ar ? 'المحافظ' : 'Portfolios'}</span></button>
+    </nav>`;
+
+  return bodyHtml + navHtml;
+}
+
+function renderModalOverlay() {
+  const ar = state.dir === 'rtl';
+  if (state.activeModal === 'guided_tour_welcome') {
+    return `
+      <div class="phone-modal-backdrop">
+        <div class="phone-dialog" role="dialog" aria-modal="true">
+          <div style="display:flex;align-items:center;gap:10px">
+            <div class="welcome-badge"><svg><use href="#i-compass"/></svg></div>
+            <span class="default-chip">${ar ? 'دقيقة واحدة · بيانات توضيحية' : '1 min · Sample data'}</span>
+          </div>
+          <h2>${ar ? 'مرحباً بك في أوكانزو' : 'Welcome to Okanzo'}</h2>
+          <p>${ar ? 'تتبّع صافي ثروتك بخصوصية تامة ودون اتصال. هل ترغب في جولة سريعة للتعرّف على أهم الميزات؟' : 'Track your net worth privately on your device, with no accounts or cloud. Take a quick 1-minute tour of the key features?'}</p>
+          <div class="welcome-points">
+            <div class="welcome-point"><svg><use href="#i-trend"/></svg><span>${ar ? 'صافي الثروة بعملتك الأساسية' : 'Multi-currency net worth & live quotes'}</span></div>
+            <div class="welcome-point"><svg><use href="#i-chart"/></svg><span>${ar ? 'مخططات التوزيع والمحافظ المتعددة' : 'Allocation charts & multiple portfolios'}</span></div>
+            <div class="welcome-point"><svg><use href="#i-lock"/></svg><span>${ar ? 'إخفاء الأرصدة ونسخ احتياطي مشفر' : 'One-tap Hide balances & encrypted backups'}</span></div>
+          </div>
+          <div class="dialog-actions">
+            <button class="btn-text" data-act="decline-welcome">${ar ? 'ليس الآن' : 'Not now'}</button>
+            <button class="btn-filled" data-act="accept-welcome">${ar ? 'بدء الجولة' : 'Start tour'}</button>
+          </div>
+        </div>
+      </div>`;
+  }
+  if (state.activeModal === 'whats_new') {
+    return `
+      <div class="phone-modal-backdrop">
+        <div class="phone-dialog" role="dialog" aria-modal="true">
+          <h2>${ar ? 'الجديد في 1.6.1' : "What's new in 1.6.1"}</h2>
+          <p>${ar ? 'إضافة حيازات محدثة، تقييم المقتنيات الثمينة، قفل التطبيق، وإخفاء الأرصدة في كل الشاشات.' : 'Canvas holding entry, Valuables valuation, global App lock, and Hide balances across every browsing screen.'}</p>
+          <div class="dialog-actions">
+            <button class="btn-text" data-act="start-tour">${ar ? 'جولة إرشادية' : 'Take tour'}</button>
+            <button class="btn-filled" data-act="dismiss-whats-new">${ar ? 'حسناً' : 'Got it'}</button>
+          </div>
+        </div>
+      </div>`;
+  }
+  return '';
+}
+
+function renderTourVariantOverlay() {
+  if (!state.tourActive || state.appLocked) return '';
+  const step = GuidedTourModel.STEPS[state.stepIndex];
+  const total = GuidedTourModel.STEPS.length;
+  const isLast = state.stepIndex === total - 1;
+  const ar = state.dir === 'rtl';
+  const title = ar ? step.arTitle : step.title;
+  const body = ar ? step.arBody : step.body;
+  const countText = ar ? `${state.stepIndex + 1} من ${total}` : `${state.stepIndex + 1} of ${total}`;
+
+  if (currentVariant === 'C') {
+    return `
+      <div class="tour-story-c" role="dialog" aria-label="Guided tour story">
+        <div class="coach-top">
+          <span class="step-pill">${countText}</span>
+          <button class="exit-btn" data-act="exit-tour" title="Exit tour"><svg><use href="#i-close"/></svg></button>
+        </div>
+        <div class="story-progress">
+          ${GuidedTourModel.STEPS.map((_, i) => `<span class="${i <= state.stepIndex ? 'done' : ''}"></span>`).join('')}
+        </div>
+        <div class="story-art">
+          <div class="story-art-ico"><svg><use href="#i-${step.icon}"/></svg></div>
+          <h3>${title}</h3>
+          <p>${body}</p>
+          <span class="story-surface-tag">${step.surface}</span>
+        </div>
+        <div class="coach-foot">
+          <button class="btn-text" data-act="exit-tour">${ar ? 'إنهاء الجولة' : 'Exit tour'}</button>
+          <div class="coach-btns">
+            ${state.stepIndex > 0 ? `<button class="btn-text" data-act="prev-step">${ar ? 'السابق' : 'Back'}</button>` : ''}
+            <button class="btn-filled" data-act="next-step">${isLast ? (ar ? 'تم' : 'Done') : (ar ? 'التالي' : 'Next')}</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  if (currentVariant === 'B') {
+    return `
+      <div class="tour-sheet-b" role="dialog" aria-label="Guided tour sheet">
+        <div class="sheet-chap-strip">
+          ${GuidedTourModel.STEPS.map((s, i) => `<button class="chap-chip" aria-current="${i === state.stepIndex ? 'step' : 'false'}" data-act="jump-step" data-idx="${i}">${i + 1}. ${s.id}</button>`).join('')}
+        </div>
+        <div class="coach-top" style="margin-bottom:4px">
+          <strong style="font-size:.92em">${title}</strong>
+          <button class="exit-btn" data-act="exit-tour" title="Exit tour"><svg><use href="#i-close"/></svg></button>
+        </div>
+        <p style="margin:0 0 12px;font-size:.76em;color:var(--muted);line-height:1.5">${body}</p>
+        <div class="coach-foot">
+          <span style="font-size:.7em;color:var(--muted)">${countText}</span>
+          <div class="coach-btns">
+            ${state.stepIndex > 0 ? `<button class="btn-text" data-act="prev-step">${ar ? 'السابق' : 'Back'}</button>` : ''}
+            <button class="btn-filled" data-act="next-step">${isLast ? (ar ? 'تم' : 'Done') : (ar ? 'التالي' : 'Next')}</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  // Variant A: Spotlight Coach Card (positioned dynamically after DOM paint)
+  const pct = Math.round(((state.stepIndex + 1) / total) * 100);
+  return `
+    <div class="tour-layer-a" id="tour-layer-a">
+      <div class="spotlight-hole" id="spotlight-hole"></div>
+      <svg class="spotlight-stem" id="spotlight-stem" aria-hidden="true"></svg>
+      <div class="coach-card" id="coach-card" role="dialog" aria-modal="true">
+        <div class="coach-progress-track"><div class="coach-progress-bar" style="width:${pct}%"></div></div>
+        <div class="coach-body-wrap">
+          <div class="coach-top">
+            <span><span class="step-pill"><svg style="width:12px;height:12px"><use href="#i-${step.icon}"/></svg>${countText}</span><span class="sample-tag">${ar ? 'معاينة توضيحية' : 'Sample preview'}</span></span>
+            <button class="exit-btn" data-act="exit-tour" title="Exit tour" aria-label="Exit tour"><svg><use href="#i-close"/></svg></button>
+          </div>
+          <div class="coach-copy-anim">
+            <h3>${title}</h3>
+            <p>${body}</p>
+          </div>
+          <div class="coach-foot">
+            <div class="dots" role="tablist" aria-label="Tour steps">
+              ${GuidedTourModel.STEPS.map((_, i) => `<button class="dot-step" aria-current="${i === state.stepIndex ? 'step' : 'false'}" data-act="jump-step" data-idx="${i}" aria-label="Step ${i + 1}"></button>`).join('')}
+            </div>
+            <div class="coach-btns">
+              ${state.stepIndex > 0 ? `<button class="btn-text" data-act="prev-step">${ar ? 'السابق' : 'Back'}</button>` : ''}
+              <button class="btn-filled" data-act="next-step">${isLast ? (ar ? 'تم' : 'Done') : (ar ? 'التالي' : 'Next')}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+let lastSpotlightRect = null;
+function positionSpotlight() {
+  if (!state.tourActive || state.appLocked) {
+    lastSpotlightRect = null;
+    return;
+  }
+  const step = GuidedTourModel.STEPS[state.stepIndex];
+  const target = document.getElementById(step.targetId);
+  if (!target) return;
+
+  if (currentVariant === 'B') {
+    target.classList.add('target-pulse');
+    target.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  if (currentVariant !== 'A') return;
+
+  target.scrollIntoView({ block: 'nearest' });
+  const appRect = document.getElementById('app').getBoundingClientRect();
+  const rect = target.getBoundingClientRect();
+  const pad = 6;
+  const top = Math.max(4, rect.top - appRect.top - pad);
+  const left = Math.max(8, rect.left - appRect.left - pad);
+  const width = Math.min(appRect.width - left - 8, rect.width + pad * 2);
+  const height = rect.height + pad * 2;
+
+  const hole = document.getElementById('spotlight-hole');
+  const card = document.getElementById('coach-card');
+  if (!hole || !card) return;
+
+  const nextRect = { top, left, width, height };
+  if (lastSpotlightRect) {
+    hole.style.transition = 'none';
+    hole.style.top = `${lastSpotlightRect.top}px`;
+    hole.style.left = `${lastSpotlightRect.left}px`;
+    hole.style.width = `${lastSpotlightRect.width}px`;
+    hole.style.height = `${lastSpotlightRect.height}px`;
+    hole.offsetHeight; // commit previous frame so CSS glides smoothly
+    hole.style.transition = '';
+  }
+  hole.style.top = `${top}px`;
+  hole.style.left = `${left}px`;
+  hole.style.width = `${width}px`;
+  hole.style.height = `${height}px`;
+  lastSpotlightRect = nextRect;
+
+  const spaceBelow = appRect.height - (top + height);
+  const placedBelow = spaceBelow >= 235 || top < spaceBelow;
+  if (placedBelow) {
+    card.style.top = `${Math.min(top + height + 14, appRect.height - card.offsetHeight - 14)}px`;
+    card.style.bottom = 'auto';
+  } else {
+    card.style.bottom = `${Math.max(14, appRect.height - top + 14)}px`;
+    card.style.top = 'auto';
+  }
+
+  const stemSvg = document.getElementById('spotlight-stem');
+  if (stemSvg) {
+    const cardRect = card.getBoundingClientRect();
+    const cardTopRel = cardRect.top - appRect.top;
+    const cardBotRel = cardRect.bottom - appRect.top;
+    const targetCenterX = left + width / 2;
+    const cardAnchorX = Math.max(38, Math.min(appRect.width - 38, targetCenterX));
+    const y1 = placedBelow ? top + height + 1 : top - 1;
+    const y2 = placedBelow ? cardTopRel : cardBotRel;
+    if ((placedBelow && y2 > y1 + 3) || (!placedBelow && y2 < y1 - 3)) {
+      stemSvg.innerHTML = `<line x1="${targetCenterX}" y1="${y1}" x2="${cardAnchorX}" y2="${y2}" stroke="var(--accent)" stroke-opacity=".72" stroke-width="1.75" stroke-linecap="round"/><circle cx="${targetCenterX}" cy="${y1}" r="3.2" fill="var(--accent)"/>`;
+    } else {
+      stemSvg.innerHTML = '';
+    }
+  }
+}
+
+let animRaf = 0;
+let privacyDemoTimer = 0;
+function runStepAnimations() {
+  cancelAnimationFrame(animRaf);
+  clearTimeout(privacyDemoTimer);
+  const activeStepId = state.tourActive ? GuidedTourModel.STEPS[state.stepIndex]?.id : null;
+  if (activeStepId === 'privacyAndSettings' && !state.hideBalances) {
+    privacyDemoTimer = setTimeout(() => {
+      const nwEl = document.querySelector('.nw-headline');
+      if (nwEl && state.tourActive && GuidedTourModel.STEPS[state.stepIndex]?.id === 'privacyAndSettings') {
+        nwEl.textContent = '$ ••••';
+        document.querySelectorAll('.metric-val,.cat-amt').forEach(el => { el.textContent = '••••'; });
+        const eyeUse = document.querySelector('[title="Hide balances"] use');
+        if (eyeUse) eyeUse.setAttribute('href', '#i-eye-off');
+      }
+    }, 380);
+  }
+  const els = [...document.querySelectorAll('[data-countup]')];
+  const ring = document.getElementById('donut-ring');
+  if (!els.length && !ring) return;
+  const start = performance.now();
+  const dur = 460;
+  function tick(now) {
+    const raw = Math.min(1, (now - start) / dur);
+    const ease = 1 - Math.pow(1 - raw, 3);
+    for (const el of els) {
+      const target = Number(el.dataset.countup);
+      const prefix = el.dataset.prefix || '';
+      el.textContent = prefix + Math.round(target * ease).toLocaleString('en-US');
+    }
+    if (ring) {
+      const deg = Math.round(331 * ease);
+      ring.style.background = `conic-gradient(var(--positive) 0deg ${deg}deg, var(--negative) ${deg}deg 360deg)`;
+    }
+    if (raw < 1) animRaf = requestAnimationFrame(tick);
+  }
+  animRaf = requestAnimationFrame(tick);
+}
+
+function render() {
+  const meta = VARIANTS[currentVariant];
+  document.getElementById('hypothesis').textContent = meta.hypothesis;
+  document.getElementById('tradeoff').textContent = meta.tradeoff;
+  document.getElementById('switcher-title').textContent = meta.label;
+  document.querySelectorAll('.concept').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.variant === currentVariant));
+  });
+
+  const device = document.getElementById('device');
+  device.setAttribute('dir', state.dir);
+
+  const app = document.getElementById('app');
+  app.innerHTML = renderShell() + renderTourVariantOverlay() + renderModalOverlay();
+  positionSpotlight();
+  runStepAnimations();
+
+  const overlayMounted = state.tourActive && !state.appLocked;
+  document.getElementById('state-panel').innerHTML = `
+    <div class="state-kv"><span>UI variant</span><strong>${meta.label}</strong></div>
+    <div class="state-kv"><span>Tour overlay in tree</span><strong><span class="${overlayMounted ? 'badge-active' : 'badge-zero'}">${overlayMounted ? 'Mounted (active)' : 'Unmounted · 0 idle cost'}</span></strong></div>
+    <div class="state-kv"><span>guidedTourSeen</span><strong>${state.guidedTourSeen}</strong></div>
+    <div class="state-kv"><span>lastSeenVersion</span><strong>${state.lastSeenVersion ?? 'null (fresh install)'}</strong></div>
+    <div class="state-kv"><span>Active step</span><strong>${state.tourActive ? `${state.stepIndex + 1} / ${GuidedTourModel.STEPS.length} (${GuidedTourModel.STEPS[state.stepIndex].id})` : 'Inactive'}</strong></div>
+    <div class="state-kv"><span>Shell surface</span><strong>${state.appLocked ? 'LockScreen' : state.screen === 'settings' ? (state.settingsAboutOpen ? 'Settings → About' : 'Settings') : `AppShell (${state.tab})`}</strong></div>
+    <div class="state-kv"><span>Last event</span><strong style="max-width:170px">${state.lastTransition}</strong></div>
+  `;
+}
+
+document.addEventListener('click', e => {
+  const vBtn = e.target.closest('[data-variant]');
+  if (vBtn) return setVariant(vBtn.dataset.variant);
+
+  const sBtn = e.target.closest('[data-scenario]');
+  if (sBtn) return applyScenario(sBtn.dataset.scenario);
+
+  const fBtn = e.target.closest('[data-freeplay]');
+  if (fBtn) {
+    const kind = fBtn.dataset.freeplay;
+    if (kind === 'start-tour') state = GuidedTourModel.reduce(state, { type: 'START_TOUR', stepIndex: 0 });
+    else if (kind === 'exit-tour') state = GuidedTourModel.reduce(state, { type: 'EXIT_TOUR' });
+    else if (kind === 'sim-relaunch') state = GuidedTourModel.reduce({ ...state, tourActive: false, screen: 'shell', settingsAboutOpen: false }, { type: 'LAUNCH_RESOLVED' });
+    else if (kind === 'toggle-data') state = { ...state, populated: !state.populated, lastTransition: `Portfolio data -> ${!state.populated ? 'Populated' : 'Empty'}` };
+    return render();
+  }
+
+  const actEl = e.target.closest('[data-act]');
+  if (!actEl) return;
+  const act = actEl.dataset.act;
+  if (act === 'unlock') state = GuidedTourModel.reduce(state, { type: 'UNLOCK_APP' });
+  else if (act === 'decline-welcome') state = GuidedTourModel.reduce(state, { type: 'DECLINE_WELCOME' });
+  else if (act === 'accept-welcome') state = GuidedTourModel.reduce(state, { type: 'ACCEPT_WELCOME' });
+  else if (act === 'dismiss-whats-new') state = GuidedTourModel.reduce(state, { type: 'DISMISS_WHATS_NEW' });
+  else if (act === 'start-tour') state = GuidedTourModel.reduce(state, { type: 'START_TOUR', stepIndex: 0 });
+  else if (act === 'next-step') state = GuidedTourModel.reduce(state, { type: 'NEXT_STEP' });
+  else if (act === 'prev-step') state = GuidedTourModel.reduce(state, { type: 'PREV_STEP' });
+  else if (act === 'jump-step') state = GuidedTourModel.reduce(state, { type: 'JUMP_STEP', index: Number(actEl.dataset.idx) });
+  else if (act === 'exit-tour') state = GuidedTourModel.reduce(state, { type: 'EXIT_TOUR' });
+  else if (act === 'switch-tab' && !state.tourActive) state = { ...state, tab: actEl.dataset.tab, lastTransition: `Switched destination -> ${actEl.dataset.tab}` };
+  else if (act === 'asset-seg' && !state.tourActive) state = { ...state, assetTab: actEl.dataset.val === 'true' };
+  else if (act === 'toggle-hide' && !state.tourActive) {
+    state = { ...state, hideBalances: !state.hideBalances, lastTransition: `Hide balances -> ${!state.hideBalances}` };
+    document.getElementById('ctl-hide').value = String(state.hideBalances);
+  }
+  else if (act === 'open-settings' && !state.tourActive) state = { ...state, screen: 'settings', settingsAboutOpen: false, lastTransition: 'Opened Settings' };
+  else if (act === 'close-settings') state = { ...state, screen: 'shell', settingsAboutOpen: false, lastTransition: 'Closed Settings' };
+  else if (act === 'open-about') state = { ...state, settingsAboutOpen: true, lastTransition: 'Opened Settings → About' };
+  else if (act === 'settings-back') state = { ...state, settingsAboutOpen: false, lastTransition: 'Back to Settings' };
+  else if (act === 'open-whats-new') state = { ...state, activeModal: 'whats_new', lastTransition: "Opened What's new from Settings → About" };
+  render();
+});
+
+document.getElementById('prev-variant').addEventListener('click', () => {
+  const keys = ['A', 'B', 'C'];
+  setVariant(keys[(keys.indexOf(currentVariant) + 2) % 3]);
+});
+document.getElementById('next-variant').addEventListener('click', () => {
+  const keys = ['A', 'B', 'C'];
+  setVariant(keys[(keys.indexOf(currentVariant) + 1) % 3]);
+});
+
+document.getElementById('ctl-theme').addEventListener('change', e => { document.body.dataset.theme = e.target.value; });
+document.getElementById('ctl-scale').addEventListener('change', e => { document.getElementById('device').dataset.large = String(e.target.value === 'large'); render(); });
+document.getElementById('ctl-dir').addEventListener('change', e => { state = { ...state, dir: e.target.value }; render(); });
+document.getElementById('ctl-hide').addEventListener('change', e => { state = { ...state, hideBalances: e.target.value === 'true' }; render(); });
+
+document.addEventListener('keydown', e => {
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+  if (e.key === 'Escape' && state.tourActive) {
+    state = GuidedTourModel.reduce(state, { type: 'EXIT_TOUR' });
+    render();
+  } else if (e.key === 'ArrowLeft') {
+    const keys = ['A', 'B', 'C'];
+    setVariant(keys[(keys.indexOf(currentVariant) + 2) % 3]);
+  } else if (e.key === 'ArrowRight') {
+    const keys = ['A', 'B', 'C'];
+    setVariant(keys[(keys.indexOf(currentVariant) + 1) % 3]);
+  }
+});
+
+render();
+</script>
+</body>
+</html>

@@ -8,19 +8,25 @@ import 'type_icons.dart';
 Future<void> showWhatsNewDialog(
   BuildContext context, {
   ReleaseNotes? releaseNotes,
+  VoidCallback? onTakeTour,
 }) {
   final ReleaseNotes notes = releaseNotes ?? AppReleaseNotes.current;
   return showDialog<void>(
     context: context,
     builder: (BuildContext dialogContext) =>
-        WhatsNewDialog(releaseNotes: notes),
+        WhatsNewDialog(releaseNotes: notes, onTakeTour: onTakeTour),
   );
 }
 
 class WhatsNewDialog extends StatelessWidget {
-  const WhatsNewDialog({required this.releaseNotes, super.key});
+  const WhatsNewDialog({
+    required this.releaseNotes,
+    this.onTakeTour,
+    super.key,
+  });
 
   final ReleaseNotes releaseNotes;
+  final VoidCallback? onTakeTour;
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +84,14 @@ class WhatsNewDialog extends StatelessWidget {
         ),
       ),
       actions: <Widget>[
+        if (onTakeTour != null)
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              onTakeTour!();
+            },
+            child: Text('Take tour'.tr(context)),
+          ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: Text('Got it'.tr(context)),

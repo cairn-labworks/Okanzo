@@ -27,6 +27,7 @@ class AppSettings {
     this.preferredExchanges = const <StockExchange>[StockExchange.us],
     this.language = AppLanguage.system,
     this.lastSeenVersion,
+    this.guidedTourSeen = false,
   });
 
   final AppThemeMode themeMode;
@@ -41,6 +42,7 @@ class AppSettings {
   final List<StockExchange> preferredExchanges;
   final AppLanguage language;
   final String? lastSeenVersion;
+  final bool guidedTourSeen;
 
   /// Midnight was previously selectable independently of light/dark mode.
   AppThemeMode get appearanceMode =>
@@ -74,12 +76,14 @@ class SettingsRepository {
   static const String _keyPreferredExchanges = 'preferred_stock_exchanges';
   static const String _keyLanguage = 'app_language';
   static const String _keyLastSeenVersion = 'last_seen_version';
+  static const String _keyGuidedTourSeen = 'guided_tour_seen';
   final SharedPreferences _prefs;
   // SharedPreferences updates its cache before confirming a write.
   ({String? mode, String? theme})? _committedAppearance;
   bool? _blockScreenshots;
   bool? _simpleNetWorth;
   SnapshotCadence? _snapshotCadence;
+  bool? _guidedTourSeen;
   int? _selectedPortfolioId;
   List<String>? _cachedExchangeNames;
   List<StockExchange>? _cachedPreferredExchanges;
@@ -116,7 +120,23 @@ class SettingsRepository {
     preferredExchanges: _preferredExchanges,
     language: AppLanguage.fromName(_prefs.getString(_keyLanguage)),
     lastSeenVersion: _prefs.getString(_keyLastSeenVersion),
+    guidedTourSeen: _guidedTourSeen ??=
+        _prefs.getBool(_keyGuidedTourSeen) ?? false,
   );
+
+  Future<void> setGuidedTourSeen(bool seen) async {
+    bool saved = false;
+    try {
+      saved = await _prefs.setBool(_keyGuidedTourSeen, seen);
+      if (!saved) {
+        throw StateError('Guided tour preference could not be saved');
+      }
+    } finally {
+      if (!saved) await _prefs.reload();
+    }
+    _guidedTourSeen = seen;
+    _emit();
+  }
 
   Future<void> setLastSeenVersion(String version) async {
     final String normalized = AppReleaseNotes.normalizeVersion(version);

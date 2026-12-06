@@ -30,9 +30,14 @@ import 'settings_view_model.dart';
 
 /// Appearance, currency, security, backup and about.
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({required this.onClose, super.key});
+  const SettingsScreen({
+    required this.onClose,
+    this.onStartGuidedTour,
+    super.key,
+  });
 
   final VoidCallback onClose;
+  final VoidCallback? onStartGuidedTour;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -233,7 +238,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           _SettingsSection(
             title: 'About'.tr(context),
-            description: 'Release notes & privacy'.tr(context),
+            description: 'Guided tour, release notes & privacy'.tr(context),
             icon: Icons.info_outline,
             summary: 'v${AppReleaseNotes.currentVersion}',
             children: <Widget>[
@@ -244,6 +249,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     .replaceAll('{version}', AppReleaseNotes.currentVersion),
                 onTap: _showAppInformation,
               ),
+              if (widget.onStartGuidedTour != null)
+                _SettingRow(
+                  title: 'Guided tour'.tr(context),
+                  subtitle: 'Walk through key features and privacy controls'.tr(
+                    context,
+                  ),
+                  onTap: widget.onStartGuidedTour,
+                ),
               _SettingRow(
                 title: "What's new".tr(context),
                 subtitle: 'See the latest release highlights'.tr(context),
@@ -411,6 +424,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ],
                         ),
                       ),
+                      if (widget.onStartGuidedTour != null) ...<Widget>[
+                        const SizedBox(height: 12),
+                        _SettingsActionCard(
+                          cardKey: const ValueKey<String>(
+                            'settings-guided-tour-card',
+                          ),
+                          icon: Icons.explore_outlined,
+                          title: 'Guided tour'.tr(context),
+                          subtitle:
+                              'Walk through key features and privacy controls'
+                                  .tr(context),
+                          onTap: widget.onStartGuidedTour!,
+                        ),
+                      ],
                       const SizedBox(height: 20),
                       const OkanzoSettingsColophon(),
                     ],
@@ -1394,6 +1421,92 @@ class _LanguageDialogState extends State<_LanguageDialog> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SettingsCategoryBadge extends StatelessWidget {
+  const _SettingsCategoryBadge(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    return Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(
+        color: colors.secondaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Icon(icon, size: 20, color: colors.secondary),
+    );
+  }
+}
+
+class _SettingsActionCard extends StatelessWidget {
+  const _SettingsActionCard({
+    required this.cardKey,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final Key cardKey;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Card(
+      key: cardKey,
+      clipBehavior: Clip.antiAlias,
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: <Widget>[
+                _SettingsCategoryBadge(icon),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        title,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.chevron_right,
+                  size: 18,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
