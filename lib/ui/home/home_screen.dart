@@ -11,6 +11,7 @@ import '../../l10n/app_localizations.dart';
 import '../../util/currency_util.dart';
 import '../components/drag_reorder_column.dart';
 import '../components/form_components.dart';
+import '../components/okanzo_brand.dart';
 import '../components/type_icons.dart';
 import '../components/ui_components.dart';
 import '../statistics/chart_format.dart';
@@ -33,6 +34,7 @@ class HomeScreen extends StatefulWidget {
     required this.onOpenLiabilityEditor,
     required this.onManagePortfolios,
     required this.onOpenSettings,
+    this.showBrandMark = true,
     super.key,
   });
 
@@ -40,6 +42,7 @@ class HomeScreen extends StatefulWidget {
   final void Function(int portfolioId, int liabilityId) onOpenLiabilityEditor;
   final VoidCallback onManagePortfolios;
   final VoidCallback onOpenSettings;
+  final bool showBrandMark;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -165,11 +168,31 @@ class _HomeScreenState extends State<HomeScreen> {
           appBar: AppBar(
             toolbarHeight: 56,
             titleSpacing: 24,
-            title: _PortfolioTitle(
-              state: state,
-              onSelect: viewModel.selectPortfolio,
-              onManagePortfolios: widget.onManagePortfolios,
-            ),
+            title: widget.showBrandMark
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      const OkanzoMark(
+                        key: ValueKey<String>('home-brand-mark'),
+                        size: 26,
+                      ),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: _PortfolioTitle(
+                          state: state,
+                          showFolderIcon: false,
+                          onSelect: viewModel.selectPortfolio,
+                          onManagePortfolios: widget.onManagePortfolios,
+                        ),
+                      ),
+                    ],
+                  )
+                : _PortfolioTitle(
+                    state: state,
+                    showFolderIcon: true,
+                    onSelect: viewModel.selectPortfolio,
+                    onManagePortfolios: widget.onManagePortfolios,
+                  ),
             actions: <Widget>[
               HideBalancesButton(
                 hideBalances: state.hideBalances,
@@ -291,11 +314,13 @@ class _PortfolioTitle extends StatelessWidget {
     required this.state,
     required this.onSelect,
     required this.onManagePortfolios,
+    this.showFolderIcon = true,
   });
 
   final HomeState state;
   final ValueChanged<int> onSelect;
   final VoidCallback onManagePortfolios;
+  final bool showFolderIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -312,12 +337,14 @@ class _PortfolioTitle extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(
-              Icons.folder_outlined,
-              size: 16,
-              color: colors.onSurfaceVariant,
-            ),
-            const SizedBox(width: 7),
+            if (showFolderIcon) ...<Widget>[
+              Icon(
+                Icons.folder_outlined,
+                size: 16,
+                color: colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: 7),
+            ],
             Flexible(
               child: Text(
                 state.activePortfolio?.name ?? 'Okanzo',

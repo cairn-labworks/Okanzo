@@ -15,7 +15,9 @@ import 'statistics_view_model.dart';
 
 /// Donut-chart breakdown of the active portfolio.
 class StatisticsScreen extends StatefulWidget {
-  const StatisticsScreen({super.key});
+  const StatisticsScreen({this.onOpenSettings, super.key});
+
+  final VoidCallback? onOpenSettings;
 
   @override
   State<StatisticsScreen> createState() => _StatisticsScreenState();
@@ -66,6 +68,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         final StatisticsState state = viewModel.state;
         return Scaffold(
           appBar: AppBar(
+            toolbarHeight: 56,
+            titleSpacing: 24,
             title: _PortfolioMenuTitle(
               portfolios: state.portfolios,
               activeName:
@@ -77,17 +81,25 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 hideBalances: state.hideBalances,
                 onPressed: viewModel.toggleHideBalances,
               ),
+              if (widget.onOpenSettings != null)
+                IconButton(
+                  onPressed: widget.onOpenSettings,
+                  tooltip: 'Settings'.tr(context),
+                  icon: const Icon(Icons.settings_outlined),
+                ),
             ],
           ),
           body: !state.hasAnything
               ? Center(
-                  child: EmptyState(
-                    icon: Icons.pie_chart,
-                    title: 'Nothing to chart yet'.tr(context),
-                    subtitle:
-                        'Add assets or liabilities to this portfolio to '
-                                'see its breakdown.'
-                            .tr(context),
+                  child: SingleChildScrollView(
+                    child: EmptyState(
+                      icon: Icons.pie_chart,
+                      title: 'Nothing to chart yet'.tr(context),
+                      subtitle:
+                          'Add assets or liabilities to this portfolio to '
+                                  'see its breakdown.'
+                              .tr(context),
+                    ),
                   ),
                 )
               : GestureDetector(

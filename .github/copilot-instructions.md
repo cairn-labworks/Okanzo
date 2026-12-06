@@ -17,3 +17,10 @@
   merged F-Droid recipe from a version published in the official index.
 
 See the [release skill](skills/create-release/SKILL.md) for the release workflow.
+
+# UX prototype
+
+- Treat [`docs/prototypes/okanzo.prototype.html`](../docs/prototypes/okanzo.prototype.html)
+  as Okanzo's canonical living UX prototype: keep it aligned with `main` and
+  build new or updated UX flows, themes, and branding changes on top of it.
+

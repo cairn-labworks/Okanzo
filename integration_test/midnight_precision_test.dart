@@ -19,6 +19,7 @@ import 'package:okanzo/ui/components/donut_chart.dart';
 import 'package:okanzo/ui/components/form_components.dart';
 import 'package:okanzo/ui/components/holding_editor_chrome.dart';
 import 'package:okanzo/ui/components/holding_saved_summary_screen.dart';
+import 'package:okanzo/ui/components/okanzo_brand.dart';
 import 'package:okanzo/ui/components/ui_components.dart';
 import 'package:okanzo/ui/components/whats_new_dialog.dart';
 import 'package:okanzo/ui/home/home_screen.dart';
@@ -117,11 +118,8 @@ void _headingBelowNavigation(WidgetTester tester) {
     tester.getRect(find.byType(PageHeading)).top,
     greaterThan(tester.getRect(find.byIcon(Icons.arrow_back)).bottom),
   );
-  if (find.byType(HoldingEditorHeading).evaluate().isEmpty) {
-    expect(tester.widget<AppBar>(find.byType(AppBar)).title, isNull);
-  } else {
-    expect(find.text('OKANZO'), findsOneWidget);
-  }
+  expect(tester.widget<AppBar>(find.byType(AppBar)).title, isNull);
+  expect(find.text('OKANZO'), findsNothing);
 }
 
 Finder get _saveButton => find.descendant(
@@ -303,19 +301,21 @@ void main() {
       expect(find.text('Language, theme & colour'), findsOneWidget);
       await _tap(tester, find.text('About'));
       await _tap(tester, find.text('Okanzo'));
-      expect(find.byType(AboutDialog), findsOneWidget);
+      expect(find.byType(OkanzoAboutDialog), findsOneWidget);
       expect(find.byType(WhatsNewDialog), findsNothing);
       expect(
-        tester.widget<AboutDialog>(find.byType(AboutDialog)).applicationVersion,
+        tester
+            .widget<OkanzoAboutDialog>(find.byType(OkanzoAboutDialog))
+            .version,
         AppReleaseNotes.currentVersion,
       );
       final closeLabel = MaterialLocalizations.of(
-        tester.element(find.byType(AboutDialog)),
+        tester.element(find.byType(OkanzoAboutDialog)),
       ).closeButtonLabel;
       await _tap(tester, find.text(closeLabel));
       await _tap(tester, find.text("What's new"));
       expect(find.byType(WhatsNewDialog), findsOneWidget);
-      expect(find.byType(AboutDialog), findsNothing);
+      expect(find.byType(OkanzoAboutDialog), findsNothing);
       await _tap(tester, find.text('Got it'));
       await _back(tester);
       passed(
