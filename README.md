@@ -118,7 +118,7 @@ Your financial data is stored **encrypted on your device** and never leaves it, 
 - **Focused entry forms**: a large page heading leads into the value or live estimate, compact type/currency/exchange chips (long-press the exchange chip for suffix guidance), paired underlined valuation fields with distinct labels and muted placeholders, expandable optional notes and an inline save button
 - **Guided field entry**: selecting an editor option or pressing **Next/Enter** in a single-line input moves to the next empty required field, skipping completed and optional fields. Finishing closes the keyboard; tap **Save** to save.
 - **Statistics**: interactive donut charts breaking down overview (assets vs. liabilities), assets by category and warm-terracotta liabilities by category in your base currency, with 1-decimal percentage shares alongside amounts in every legend row
-- **Guided tour**: optional one-time welcome invitation on first launch and an 8-step animated spotlight walkthrough with illustrative sample data across **Home**, the **Add asset** & **Add liability** windows, **Statistics** and **Portfolios** — exitable anytime and replayable from **Settings** (`Settings → Guided tour` or `Settings → About → Guided tour`) with zero database writes and zero idle runtime overhead
+- **Guided tour**: optional first-launch invitation and 8 short, contextual tips across **Home**, the **Add asset** & **Add liability** windows, **Statistics** and **Portfolios**. Gentle spotlights and safe tap demonstrations explain the controls using sample data. Tap the page or **Next** to continue, use **Back**, select a step from the progress counter, or **Skip** anytime. Replay from **Settings** (`Settings → Guided tour` or `Settings → About → Guided tour`). Exiting restores the starting tab and Home filter; no sample holdings are saved, and no tour animations or measurements run while inactive.
 - **What's new** highlights after updating (`Settings → About → What's new`), separate from **Settings → About → Okanzo** app & licence details
 
 </td>
@@ -388,8 +388,26 @@ These are design references, not app code: all data is fictional, quotes and FX
 are simulated, and changes stay in memory. They are not bundled into the Flutter
 application.
 
-Open [the guided tour prototype](docs/prototypes/guided-tour.prototype.html)
-directly in a browser to compare the three explored walkthrough shapes
+Choose **Guided tour** in [the canonical living prototype](docs/prototypes/okanzo.prototype.html)
+to preview the first-launch invitation (`?tour=welcome`) and the current
+8-tip walkthrough (`?tour=start`). **Settings → Guided tour** and
+**Settings → About → Guided tour** start a refresher immediately. Sample data
+and editor drafts are isolated for the tour and restored on exit. Try page taps,
+the step chooser, **Back**, **Skip**, keyboard arrows, and **Escape**, including
+wide windows, RTL layout, large text, and **Remove animations**.
+The **Add holding** tip starts with the collapsed button and demonstrates its
+expansion using the same control surface as the app. The editor previews reuse
+the real form controls and pinned save footer, highlighting **Type / Currency**;
+the category tip
+keeps both the collapsed header and revealed holdings in the spotlight.
+The **Hide balances** tip highlights the eye control and the net-worth tile
+together, keeping the masked values clear of the tip.
+Tour actions use their natural label widths and wrap when large text needs
+more room. Starting a prototype tour cancels pending simulated lookups before
+isolating its samples, so quotes and refresh remain usable after exit.
+
+For historical comparison, [the original guided tour design studies](docs/prototypes/guided-tour.prototype.html)
+preserve the three previously explored walkthrough shapes
 (`?variant=A` **Spotlight coach**, `?variant=B` **Docked sheet**, and
 `?variant=C` **Story chapters**) alongside interactive state-machine scenarios
 for first-launch welcome, relaunch after skip, **Settings** retake, upgrade
@@ -448,12 +466,22 @@ Fault probes use a separate encrypted database and a temporary trigger scoped
 to a test holding. They cover interrupted migration recovery, quote updates
 while the rate field is focused, and translated Undo-failure feedback.
 
-The Guided Tour journey uses the same `test_driver/canvas_holding.dart` driver
-and `CANVAS_EVIDENCE`, with `--target integration_test/guided_tour_test.dart`
+The Guided Tour journey uses `test_driver/guided_tour.dart` and
+`CANVAS_EVIDENCE`, with `--target integration_test/guided_tour_test.dart`
 on a **dedicated emulator**. It verifies the first-launch welcome invitation,
-all 8 spotlight steps (including **Add asset**, **Add liability**, and the live
-**Hide balances** preview), **Settings** retake in light mode, and early exit,
-restoring preferences and screenshot protection in `finally`.
+all 8 spotlight tips (including **Add asset**, **Add liability**, and the live
+**Hide balances** preview), page-tap advancement, the progress step chooser,
+**Settings** retake in light mode, unchanged asset/liability rows, and early exit,
+then repeats all eight tips in Light mode, Sculpted, Liquid Glass, and Arabic RTL. It captures the actual
+tip copy and highlight bounds in the integration response for comparison with the
+living prototype. Preferences and screenshot protection are restored in `finally`.
+Set `ANDROID_SERIAL` to the dedicated emulator ID and `ANDROID_HOME` to the SDK.
+Its driver pulls screenshots individually from the debug app, keeping image
+bytes out of the VM-service response so wide/large-text captures stay bounded.
+If a Windows emulator's OpenGL backend crashes during enhanced-theme replay,
+rerun `flutter drive` with `--enable-software-rendering --no-enable-impeller`.
+These flags affect only that test run; do not change the app's renderer or clear
+emulator/app data.
 
 Use an equal-or-higher build number than any installed debug build, preflight
 with `adb install -r`, and restore a normal `lib/main.dart` build after testing,

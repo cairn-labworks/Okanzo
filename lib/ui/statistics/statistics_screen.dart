@@ -21,12 +21,14 @@ class StatisticsScreen extends StatefulWidget {
     this.onOpenSettings,
     this.showcaseTourKey,
     this.previewState,
+    this.previewSelectedIndex,
     super.key,
   });
 
   final VoidCallback? onOpenSettings;
   final Key? showcaseTourKey;
   final StatisticsState? previewState;
+  final int? previewSelectedIndex;
 
   @override
   State<StatisticsScreen> createState() => _StatisticsScreenState();
@@ -147,7 +149,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                       if (state.hasHoldings) ...<Widget>[
                         const SizedBox(height: 16),
                         _ChartCard(
-                          key: widget.showcaseTourKey,
+                          tourKey: widget.showcaseTourKey,
                           title: 'Overview'.tr(context),
                           subtitle: 'Assets vs. liabilities'.tr(context),
                           slices: <PieSlice>[
@@ -168,10 +170,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                           defaultCenterValue: state.netWorth,
                           baseCurrency: state.baseCurrency,
                           hideBalances: state.hideBalances,
-                          selectedIndex:
-                              widget.previewState != null &&
-                                  _overviewSelection == null
-                              ? 0
+                          selectedIndex: widget.previewState != null
+                              ? widget.previewSelectedIndex
                               : _overviewSelection,
                           animateSweep: widget.previewState != null,
                           onSelectedChange: (int? index) =>
@@ -324,7 +324,7 @@ class _ChartCard extends StatelessWidget {
     required this.onSelectedChange,
     this.isLiabilityCard = false,
     this.animateSweep = false,
-    super.key,
+    this.tourKey,
   });
 
   final String title;
@@ -338,6 +338,7 @@ class _ChartCard extends StatelessWidget {
   final ValueChanged<int?> onSelectedChange;
   final bool isLiabilityCard;
   final bool animateSweep;
+  final Key? tourKey;
 
   String _money(double amount) => hideBalances
       ? CurrencyUtil.masked(baseCurrency)
@@ -395,6 +396,7 @@ class _ChartCard extends StatelessWidget {
               child: Builder(
                 builder: (BuildContext context) {
                   Widget buildChart(double progress) => DonutChart(
+                    key: tourKey,
                     slices: progress == 1
                         ? slices
                         : <PieSlice>[

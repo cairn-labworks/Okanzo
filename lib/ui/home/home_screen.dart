@@ -211,10 +211,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
             actions: <Widget>[
               Row(
-                key: tourKeys?.appBarActions,
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   HideBalancesButton(
+                    key: tourKeys?.hideBalances,
                     hideBalances: state.hideBalances,
                     onPressed: viewModel.toggleHideBalances,
                   ),
@@ -227,10 +227,16 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-          floatingActionButton: state.activePortfolio == null
+          floatingActionButton:
+              state.activePortfolio == null ||
+                  (tour?.expandSampleCategory ?? false)
               ? null
-              : (tour?.expandAddHoldingPreview ?? false)
-              ? GuidedTourAddHoldingPreview(key: tourKeys?.addHolding)
+              : (tour?.showAddHoldingPreview ?? false)
+              ? GuidedTourAddHoldingPreview(
+                  key: tourKeys?.addHolding,
+                  expanded: tour!.expandAddHoldingPreview,
+                  toggleKey: tourKeys?.addHoldingToggle,
+                )
               : AddHoldingButton(
                   key: tourKeys?.addHolding,
                   onAsset: () {
@@ -278,6 +284,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       setState(() => _showAssets = value),
                   netWorthTourKey: tourKeys?.netWorth,
                   categoriesTourKey: tourKeys?.categories,
+                  categoryToggleTourKey: tourKeys?.categoryToggle,
                   animateTotals: tour?.animatePreviewTotals ?? false,
                 ),
         );
@@ -467,6 +474,7 @@ class _HomeContent extends StatelessWidget {
     required this.onSort,
     this.netWorthTourKey,
     this.categoriesTourKey,
+    this.categoryToggleTourKey,
     this.animateTotals = false,
   });
 
@@ -492,6 +500,7 @@ class _HomeContent extends StatelessWidget {
   final void Function(String, HoldingSort) onSort;
   final Key? netWorthTourKey;
   final Key? categoriesTourKey;
+  final Key? categoryToggleTourKey;
   final bool animateTotals;
 
   static bool _matchesAsset(AssetLine line, String needle) {
@@ -589,6 +598,12 @@ class _HomeContent extends StatelessWidget {
       return ListenableBuilder(
         listenable: Listenable.merge(<Listenable>[expanded, filterCollapsed]),
         builder: (BuildContext context, _) => _CategoryCardShell(
+          tourKey: group.type == visibleAssetGroups.first.type
+              ? categoriesTourKey
+              : null,
+          toggleTourKey: group.type == visibleAssetGroups.first.type
+              ? categoryToggleTourKey
+              : null,
           icon: singleMetal ? metalIcon(metal) : assetTypeIcon(group.type),
           accent: colorful ? categoryColorAt(group.type.index) : null,
           title: group.type.displayName.tr(context),
@@ -779,7 +794,6 @@ class _HomeContent extends StatelessWidget {
             ),
             const SizedBox(height: 24),
             Column(
-              key: categoriesTourKey,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 _HoldingSectionTabs(
@@ -1522,6 +1536,8 @@ class _CategoryCardShell extends StatelessWidget {
     this.shareText,
     this.accent,
     this.avatarAccent,
+    this.tourKey,
+    this.toggleTourKey,
   });
 
   final IconData icon;
@@ -1534,6 +1550,8 @@ class _CategoryCardShell extends StatelessWidget {
   final VoidCallback onToggle;
   final Widget Function() expandedContentBuilder;
   final bool showDivider;
+  final Key? tourKey;
+  final Key? toggleTourKey;
 
   /// Per-category accent colour used by the Midnight theme. Null keeps the
   /// neutral Material look.
@@ -1606,6 +1624,7 @@ class _CategoryCardShell extends StatelessWidget {
       ),
     );
     return Material(
+      key: tourKey,
       color: AppStyle.of(context).isEnhanced && !isDragging
           ? Colors.transparent
           : theme.colorScheme.surfaceContainerLow,
@@ -1615,7 +1634,7 @@ class _CategoryCardShell extends StatelessWidget {
       child: Column(
         children: <Widget>[
           if (showDivider) const Divider(height: 1),
-          InkWell(onTap: onToggle, child: header),
+          InkWell(key: toggleTourKey, onTap: onToggle, child: header),
           DisclosureSize(
             child: isExpanded
                 ? Padding(

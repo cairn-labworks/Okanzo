@@ -60,6 +60,9 @@ class _AppShellState extends State<AppShell> {
   AppContainer? _container;
   final GuidedTourViewModel _tourViewModel = GuidedTourViewModel();
   final GuidedTourAnchors _tourAnchors = GuidedTourAnchors();
+  int? _tourReturnIndex;
+  Timer? _tourDemoTimer;
+  bool _demoActed = false;
 
   @override
   void initState() {
@@ -69,6 +72,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    _tourDemoTimer?.cancel();
     if (_appLockListening) {
       _container?.appLock.removeListener(_scheduleStartupPromptIfNeeded);
     }
@@ -79,20 +83,66 @@ class _AppShellState extends State<AppShell> {
 
   void _onTourChanged() {
     if (!mounted) return;
+    _tourDemoTimer?.cancel();
+    _tourDemoTimer = null;
     setState(() {
-      if (_tourViewModel.isActive) {
-        switch (_tourViewModel.currentStep.destination) {
-          case GuidedTourDestination.home:
-          case GuidedTourDestination.assetEditor:
-          case GuidedTourDestination.liabilityEditor:
-            _index = TopLevelDestination.home.index;
-          case GuidedTourDestination.statistics:
-            _index = TopLevelDestination.statistics.index;
-          case GuidedTourDestination.portfolios:
-            _index = TopLevelDestination.portfolios.index;
-        }
+      if (!_tourViewModel.isActive) {
+        final int? returnIndex = _tourReturnIndex;
+        if (returnIndex != null) _index = returnIndex;
+        _tourReturnIndex = null;
+        _demoActed = false;
+        return;
+      }
+      _tourReturnIndex ??= _index;
+      _demoActed = MediaQuery.disableAnimationsOf(context);
+      switch (_tourViewModel.currentStep.destination) {
+        case GuidedTourDestination.home:
+        case GuidedTourDestination.assetEditor:
+        case GuidedTourDestination.liabilityEditor:
+          _index = TopLevelDestination.home.index;
+        case GuidedTourDestination.statistics:
+          _index = TopLevelDestination.statistics.index;
+        case GuidedTourDestination.portfolios:
+          _index = TopLevelDestination.portfolios.index;
       }
     });
+    if (_tourViewModel.isActive &&
+        _tourViewModel.currentStep.target == GuidedTourTarget.statistics) {
+      _startTourDemo();
+    }
+  }
+
+  void _startTourDemo() {
+    if (!mounted ||
+        !_tourViewModel.isActive ||
+        _demoActed ||
+        _tourDemoTimer != null ||
+        MediaQuery.disableAnimationsOf(context)) {
+      return;
+    }
+    final GuidedTourTarget target = _tourViewModel.currentStep.target;
+    if (target != GuidedTourTarget.addHolding &&
+        target != GuidedTourTarget.categories &&
+        target != GuidedTourTarget.statistics &&
+        target != GuidedTourTarget.privacyAndSettings) {
+      return;
+    }
+    _tourDemoTimer = Timer(
+      Duration(
+        milliseconds: target == GuidedTourTarget.statistics ? 720 : 1320,
+      ),
+      () {
+        if (!mounted ||
+            !_tourViewModel.isActive ||
+            _tourViewModel.currentStep.target != target) {
+          return;
+        }
+        setState(() {
+          _demoActed = true;
+          _tourDemoTimer = null;
+        });
+      },
+    );
   }
 
   @override
@@ -188,14 +238,18 @@ class _AppShellState extends State<AppShell> {
   ) async {
     try {
       await settingsRepository.setGuidedTourSeen(true);
+      if (version.trim().isNotEmpty) {
+        await settingsRepository.setLastSeenVersion(version);
+      }
     } on Object {
-      // Ignore storage errors so startup remains non-fatal.
-    }
-    if (version.trim().isEmpty) return;
-    try {
-      await settingsRepository.setLastSeenVersion(version);
-    } on Object {
-      // Ignore storage errors so startup remains non-fatal.
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Could not save tour progress. Please try again.'.tr(context),
+          ),
+        ),
+      );
     }
   }
 
@@ -262,8 +316,9 @@ class _AppShellState extends State<AppShell> {
         tourDest == GuidedTourDestination.assetEditor ||
         tourDest == GuidedTourDestination.liabilityEditor;
     final bool reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final bool demonstrated = _demoActed || reducedMotion;
 
-    Widget buildHome({bool previewHideBalances = false}) => HomeScreen(
+    Widget buildHome() => HomeScreen(
       onOpenAssetEditor: _openAssetEditor,
       onOpenLiabilityEditor: _openLiabilityEditor,
       onManagePortfolios: () => _select(TopLevelDestination.portfolios.index),
@@ -276,12 +331,16 @@ class _AppShellState extends State<AppShell> {
               keys: _tourAnchors.home,
               previewState: GuidedTourSampleData.homeState(
                 baseCurrency,
-                hideBalances: previewHideBalances,
+                hideBalances:
+                    tourTarget == GuidedTourTarget.privacyAndSettings &&
+                    demonstrated,
               ),
               animatePreviewTotals: tourTarget == GuidedTourTarget.netWorth,
+              showAddHoldingPreview: tourTarget == GuidedTourTarget.addHolding,
               expandAddHoldingPreview:
-                  tourTarget == GuidedTourTarget.addHolding,
-              expandSampleCategory: tourTarget == GuidedTourTarget.categories,
+                  tourTarget == GuidedTourTarget.addHolding && demonstrated,
+              expandSampleCategory:
+                  tourTarget == GuidedTourTarget.categories && demonstrated,
             ),
     );
 
@@ -291,17 +350,7 @@ class _AppShellState extends State<AppShell> {
         child: IndexedStack(
           index: _index,
           children: <Widget>[
-            tourActive && tourTarget == GuidedTourTarget.privacyAndSettings
-                ? TweenAnimationBuilder<double>(
-                    key: const ValueKey<String>('tour-privacy-demo'),
-                    tween: Tween<double>(begin: reducedMotion ? 1 : 0, end: 1),
-                    duration: reducedMotion
-                        ? Duration.zero
-                        : const Duration(milliseconds: 680),
-                    builder: (BuildContext context, double progress, _) =>
-                        buildHome(previewHideBalances: progress >= 0.55),
-                  )
-                : buildHome(),
+            buildHome(),
             _index == TopLevelDestination.statistics.index
                 ? StatisticsScreen(
                     onOpenSettings: _openSettings,
@@ -311,6 +360,7 @@ class _AppShellState extends State<AppShell> {
                     previewState: tourActive
                         ? GuidedTourSampleData.statisticsState(baseCurrency)
                         : null,
+                    previewSelectedIndex: demonstrated ? 0 : null,
                   )
                 : const SizedBox.shrink(),
             _index == TopLevelDestination.portfolios.index
@@ -438,6 +488,10 @@ class _AppShellState extends State<AppShell> {
             GuidedTourOverlay(
               session: _tourViewModel.session,
               anchorKey: _tourAnchors.keyFor(_tourViewModel.currentStep.target),
+              tapAnchorKey: _tourAnchors.tapKeyFor(
+                _tourViewModel.currentStep.target,
+              ),
+              onReady: _startTourDemo,
               onNext: _tourViewModel.next,
               onPrevious: _tourViewModel.previous,
               onSelectStep: _tourViewModel.goToStep,

@@ -47,6 +47,127 @@ final class _ManualTickerPick extends _MarketSearchPick {
   final String ticker;
 }
 
+/// The market-picker surface, without search or repository dependencies.
+class MarketHoldingPicker extends StatelessWidget {
+  const MarketHoldingPicker({
+    required this.symbol,
+    required this.name,
+    required this.currency,
+    this.placeholder = '',
+    this.focusNode,
+    this.hasError = false,
+    this.onTap,
+    super.key,
+  });
+
+  final String symbol;
+  final String name;
+  final String currency;
+  final String placeholder;
+  final FocusNode? focusNode;
+  final bool hasError;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final bool selected = symbol.isNotEmpty;
+    final bool focused = focusNode?.hasFocus ?? false;
+    return Material(
+      key: selected
+          ? const ValueKey<String>('selected-market-holding')
+          : const ValueKey<String>('market-search-trigger'),
+      color: colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(
+          color: hasError
+              ? colors.error
+              : focused
+              ? colors.primary
+              : colors.outline,
+          width: focused ? 1.5 : 1,
+        ),
+      ),
+      child: InkWell(
+        focusNode: focusNode,
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 54),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: 11,
+              vertical: selected ? 10 : 14,
+            ),
+            child: selected
+                ? Row(
+                    children: <Widget>[
+                      _TickerBadge(symbol),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              name.isNotEmpty ? name : symbol,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w500,
+                                color: colors.onSurface,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              name.isNotEmpty
+                                  ? (currency.isEmpty
+                                        ? symbol
+                                        : '$symbol / $currency')
+                                  : <String>[
+                                      'Manual ticker'.tr(context),
+                                      if (currency.isNotEmpty) currency,
+                                    ].join(' · '),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(Icons.search, size: 18, color: colors.primary),
+                    ],
+                  )
+                : Row(
+                    children: <Widget>[
+                      Icon(Icons.search, size: 19, color: colors.primary),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          placeholder,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.expand_more, size: 16),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class StockSearchField extends StatefulWidget {
   const StockSearchField({
     required this.controller,
@@ -260,7 +381,6 @@ class _StockSearchFieldState extends State<StockSearchField> {
     final String code = (widget.selectedSymbol ?? rawSymbol)
         .trim()
         .toUpperCase();
-    final bool hasSymbol = code.isNotEmpty;
     final String currency = (widget.currency ?? '').trim();
     final StockExchange effectiveExchange = widget.exchange ?? StockExchange.us;
     final (String exName, String exTicker) = effectiveExchange.exampleHolding(
@@ -310,96 +430,14 @@ class _StockSearchFieldState extends State<StockSearchField> {
         Semantics(
           button: true,
           label: label,
-          child: Material(
-            key: hasSymbol
-                ? const ValueKey<String>('selected-market-holding')
-                : const ValueKey<String>('market-search-trigger'),
-            color: colors.surfaceContainerLow,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: BorderSide(
-                color: hasError
-                    ? colors.error
-                    : _focus.hasFocus
-                    ? colors.primary
-                    : colors.outline,
-                width: _focus.hasFocus ? 1.5 : 1,
-              ),
-            ),
-            child: InkWell(
-              focusNode: _focus,
-              borderRadius: BorderRadius.circular(10),
-              onTap: _openMarketSearchDialog,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 54),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: hasSymbol ? 10 : 14,
-                  ),
-                  child: hasSymbol
-                      ? Row(
-                          children: <Widget>[
-                            _TickerBadge(code),
-                            const SizedBox(width: 11),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Text(
-                                    name.isNotEmpty ? name : code,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      fontWeight: FontWeight.w500,
-                                      color: colors.onSurface,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    name.isNotEmpty
-                                        ? (currency.isEmpty
-                                              ? code
-                                              : '$code / $currency')
-                                        : <String>[
-                                            'Manual ticker'.tr(context),
-                                            if (currency.isNotEmpty) currency,
-                                          ].join(' · '),
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: colors.onSurfaceVariant,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Icon(Icons.search, size: 18, color: colors.primary),
-                          ],
-                        )
-                      : Row(
-                          children: <Widget>[
-                            Icon(Icons.search, size: 19, color: colors.primary),
-                            const SizedBox(width: 9),
-                            Expanded(
-                              child: Text(
-                                placeholder,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            const Icon(Icons.expand_more, size: 16),
-                          ],
-                        ),
-                ),
-              ),
-            ),
+          child: MarketHoldingPicker(
+            symbol: code,
+            name: name,
+            currency: currency,
+            placeholder: placeholder,
+            focusNode: _focus,
+            hasError: hasError,
+            onTap: _openMarketSearchDialog,
           ),
         ),
         const SizedBox(height: 7),

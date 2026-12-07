@@ -32,6 +32,14 @@ class GuidedTourSampleData {
     updatedAt: 0,
   );
 
+  static const PortfolioEntity businessPortfolio = PortfolioEntity(
+    id: -3,
+    name: 'Business',
+    isDefault: false,
+    createdAt: 0,
+    updatedAt: 0,
+  );
+
   static HomeState homeState(String baseCurrency, {bool hideBalances = false}) {
     final AssetEntity apple = AssetEntity(
       id: -101,
@@ -94,7 +102,11 @@ class GuidedTourSampleData {
 
     return HomeState(
       loading: false,
-      portfolios: const <PortfolioEntity>[primaryPortfolio, secondaryPortfolio],
+      portfolios: const <PortfolioEntity>[
+        primaryPortfolio,
+        secondaryPortfolio,
+        businessPortfolio,
+      ],
       activePortfolio: primaryPortfolio,
       baseCurrency: baseCurrency,
       summary: NetWorthSummary(
@@ -175,6 +187,7 @@ class GuidedTourSampleData {
         portfolios: const <PortfolioEntity>[
           primaryPortfolio,
           secondaryPortfolio,
+          businessPortfolio,
         ],
         activePortfolio: primaryPortfolio,
         baseCurrency: baseCurrency,
@@ -215,13 +228,25 @@ class GuidedTourSampleData {
           baseCurrency: baseCurrency,
           assetCount: 4,
           liabilityCount: 1,
+          totalAssets: 162900,
+          totalLiabilities: 14500,
+          isViewing: true,
         ),
         PortfolioRow(
           portfolio: secondaryPortfolio,
-          netWorth: 312000,
+          netWorth: 56730,
           baseCurrency: baseCurrency,
-          assetCount: 3,
-          liabilityCount: 1,
+          assetCount: 1,
+          liabilityCount: 0,
+          totalAssets: 56730,
+        ),
+        PortfolioRow(
+          portfolio: businessPortfolio,
+          netWorth: 42900,
+          baseCurrency: baseCurrency,
+          assetCount: 1,
+          liabilityCount: 0,
+          totalAssets: 42900,
         ),
       ];
 }

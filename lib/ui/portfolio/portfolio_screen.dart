@@ -130,7 +130,6 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
                   padding: listPadding,
                   children: <Widget>[
                     Column(
-                      key: widget.portfolioListTourKey,
                       children: <Widget>[
                         for (
                           int index = 0;
@@ -138,7 +137,12 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
                           index++
                         ) ...<Widget>[
                           if (index > 0) const SizedBox(height: 12),
-                          buildCard(rows[index]),
+                          buildCard(
+                            rows[index],
+                            key: index == 0
+                                ? widget.portfolioListTourKey
+                                : null,
+                          ),
                         ],
                       ],
                     ),
