@@ -1,0 +1,1868 @@
+import 'dart:math' as math;
+import 'dart:ui' show PathMetric;
+
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' show DateFormat;
+
+import '../../data/local/entity/portfolio_snapshot_entity.dart';
+import '../../domain/model/net_worth_trend.dart';
+import '../../l10n/app_localizations.dart';
+import '../../util/currency_util.dart';
+import '../theme/app_material.dart';
+import '../theme/theme.dart';
+
+const List<FontFeature> _tabularFigures = <FontFeature>[
+  FontFeature.tabularFigures(),
+];
+
+String _formatAmount(
+  double value,
+  String currency, {
+  required bool hideBalances,
+  required bool simpleNetWorth,
+  bool maskedAsHeadline = false,
+}) {
+  if (hideBalances) {
+    return maskedAsHeadline
+        ? CurrencyUtil.masked(currency)
+        : CurrencyUtil.maskShort;
+  }
+  return simpleNetWorth
+      ? CurrencyUtil.formatCompact(value, currency)
+      : CurrencyUtil.format(value, currency);
+}
+
+String _formatDateLabel(
+  BuildContext context,
+  DateTime date, {
+  required DateTime today,
+  bool withYear = false,
+  bool allowToday = true,
+}) {
+  if (allowToday &&
+      PortfolioSnapshotEntity.calendarDaysBetween(date, today) == 0) {
+    return 'Today'.tr(context);
+  }
+  final String localeTag = Localizations.localeOf(context).toLanguageTag();
+  try {
+    return (withYear ? DateFormat.yMMMd(localeTag) : DateFormat.MMMd(localeTag))
+        .format(date);
+  } on Object {
+    return (withYear ? DateFormat.yMMMd('en_US') : DateFormat.MMMd('en_US'))
+        .format(date);
+  }
+}
+
+({String label, String? subNote}) _formatDeltaCopy(
+  BuildContext context,
+  TrendDelta delta,
+  String currency, {
+  required bool hideBalances,
+  required bool simpleNetWorth,
+}) {
+  final AppLocalizations l10n = AppLocalizations.of(context);
+  if (delta.direction == TrendDirection.flat) {
+    return (
+      label: hideBalances ? '• 0.0%' : '• ${l10n.text('No change')}',
+      subNote: null,
+    );
+  }
+  final bool up = delta.direction == TrendDirection.up;
+  final String arrow = up ? '↗' : '↘';
+  final String sign = up ? '+' : '-';
+  final double? pct = delta.percentChange;
+  final String? pctText = pct == null
+      ? null
+      : '${delta.amountChange >= 0 ? '+' : ''}${pct.toStringAsFixed(1)}%';
+
+  final String? subNote = pct == null && delta.startValue < -0.5
+      ? (hideBalances
+            ? l10n.text('Started below zero')
+            : l10n
+                  .text('From {amount}')
+                  .replaceAll(
+                    '{amount}',
+                    simpleNetWorth
+                        ? CurrencyUtil.formatCompact(delta.startValue, currency)
+                        : CurrencyUtil.format(delta.startValue, currency),
+                  ))
+      : null;
+
+  if (hideBalances) {
+    return (
+      label: pctText != null
+          ? '$arrow $pctText'
+          : '$arrow ${l10n.text(up ? 'Up' : 'Down')}',
+      subNote: subNote,
+    );
+  }
+
+  final String absAmount = simpleNetWorth
+      ? CurrencyUtil.formatCompact(delta.amountChange.abs(), currency)
+      : CurrencyUtil.format(delta.amountChange.abs(), currency);
+  final String label = pctText != null
+      ? '$arrow $sign$absAmount ($pctText)'
+      : '$arrow $sign$absAmount';
+  return (label: label, subNote: subNote);
+}
+
+Color _deltaForeground(TrendDirection direction, BuildContext context) {
+  final FinanceColors finance = FinanceColors.of(context);
+  final ColorScheme colors = Theme.of(context).colorScheme;
+  return switch (direction) {
+    TrendDirection.up => finance.positive,
+    TrendDirection.down => finance.negative,
+    TrendDirection.flat => colors.onSurfaceVariant,
+  };
+}
+
+Color _deltaBackground(TrendDirection direction, BuildContext context) {
+  final ThemeData theme = Theme.of(context);
+  final ColorScheme colors = theme.colorScheme;
+  final bool dark = theme.brightness == Brightness.dark;
+  final FinanceColors finance = FinanceColors.of(context);
+  return switch (direction) {
+    TrendDirection.up => finance.positive.withValues(alpha: dark ? 0.22 : 0.14),
+    TrendDirection.down => finance.negative.withValues(
+      alpha: dark ? 0.22 : 0.14,
+    ),
+    TrendDirection.flat => colors.surfaceContainerHigh,
+  };
+}
+
+/// Quiet single-row sparkline + delta strip shown at the bottom of Home's
+/// NetWorthCard in the Hybrid layout; tapping opens Statistics' full trend view.
+class TrendSparklineStrip extends StatelessWidget {
+  const TrendSparklineStrip({
+    required this.series,
+    required this.hideBalances,
+    required this.simpleNetWorth,
+    this.onTap,
+    super.key,
+  });
+
+  final TrendSeries series;
+  final bool hideBalances;
+  final bool simpleNetWorth;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final FinanceColors finance = FinanceColors.of(context);
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool hasCurve = series.hasCurve;
+    final TrendDelta? delta = series.overallDelta;
+    final ({String label, String? subNote})? deltaCopy = delta == null
+        ? null
+        : _formatDeltaCopy(
+            context,
+            delta,
+            series.displayCurrency,
+            hideBalances: hideBalances,
+            simpleNetWorth: simpleNetWorth,
+          );
+
+    final String titleText = hasCurve
+        ? l10n
+              .text('{range} trend')
+              .replaceAll('{range}', series.range.label.tr(context))
+        : l10n.text('Tracking started');
+    final String subtitleText = hasCurve
+        ? l10n
+              .text('{count} local snapshots')
+              .replaceAll('{count}', '${series.allPoints.length}')
+        : l10n.text('Day 1 snapshot saved');
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        const SizedBox(height: 14),
+        Divider(height: 1, thickness: 1, color: colors.outlineVariant),
+        const SizedBox(height: 8),
+        Semantics(
+          button: onTap != null,
+          label: l10n.text('Open full net worth trend in Statistics'),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              key: const ValueKey<String>('net-worth-trend-strip'),
+              borderRadius: BorderRadius.circular(13),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                child: Row(
+                  children: <Widget>[
+                    SizedBox(
+                      width: 54,
+                      height: 22,
+                      child: CustomPaint(
+                        painter: _SparklinePainter(
+                          points: series.visiblePoints,
+                          lineColor: finance.trendLine,
+                          gridColor: colors.onSurfaceVariant.withValues(
+                            alpha: 0.28,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(
+                            titleText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: colors.onSurface,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            subtitleText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              fontFeatures: _tabularFigures,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      flex: 0,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          if (hasCurve && delta != null && deltaCopy != null)
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 155),
+                              child: _DeltaPill(
+                                key: const ValueKey<String>(
+                                  'net-worth-trend-strip-delta',
+                                ),
+                                text: deltaCopy.label,
+                                direction: delta.direction,
+                                compact: true,
+                              ),
+                            )
+                          else
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: colors.surfaceContainerHigh,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                child: Text(
+                                  'Day 1'.tr(context),
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right,
+                            size: 16,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Interactive scrubbable net-worth over time card shown at the top of
+/// Statistics. Supports drag scrubbing, tap-to-pin, keyboard arrow navigation,
+/// range selectors (1M/3M/6M/1Y/All), optional Assets & Liabilities overlay,
+/// Hide balances, Simple net worth, and Day-1/empty states.
+class NetWorthTrendCard extends StatefulWidget {
+  const NetWorthTrendCard({
+    required this.series,
+    required this.hideBalances,
+    required this.simpleNetWorth,
+    required this.showBreakdownSeries,
+    required this.onRangeChanged,
+    required this.onToggleBreakdownSeries,
+    this.pinnedIndex,
+    this.onPinnedIndexChanged,
+    this.now,
+    super.key,
+  });
+
+  final TrendSeries series;
+  final bool hideBalances;
+  final bool simpleNetWorth;
+  final bool showBreakdownSeries;
+  final ValueChanged<TrendRange> onRangeChanged;
+  final VoidCallback onToggleBreakdownSeries;
+  final int? pinnedIndex;
+  final ValueChanged<int?>? onPinnedIndexChanged;
+  final DateTime? now;
+
+  @override
+  State<NetWorthTrendCard> createState() => _NetWorthTrendCardState();
+}
+
+class _NetWorthTrendCardState extends State<NetWorthTrendCard> {
+  int? _dragIndex;
+  int? _localPinnedIndex;
+
+  int? get _effectivePinned {
+    final int? raw = widget.onPinnedIndexChanged != null
+        ? widget.pinnedIndex
+        : _localPinnedIndex;
+    if (raw == null || raw < 0 || raw >= widget.series.visiblePoints.length) {
+      return null;
+    }
+    return raw;
+  }
+
+  void _setPinned(int? index) {
+    if (widget.onPinnedIndexChanged != null) {
+      widget.onPinnedIndexChanged!(index);
+    } else {
+      setState(() => _localPinnedIndex = index);
+    }
+  }
+
+  @override
+  void didUpdateWidget(NetWorthTrendCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.series.range != widget.series.range ||
+        oldWidget.series.visiblePoints.length !=
+            widget.series.visiblePoints.length) {
+      _dragIndex = null;
+      _localPinnedIndex = null;
+    }
+  }
+
+  void _updateDragIndex(int index) {
+    if (_dragIndex == index) return;
+    HapticFeedback.selectionClick();
+    setState(() => _dragIndex = index);
+  }
+
+  void _clearDrag() {
+    if (_dragIndex != null) {
+      setState(() => _dragIndex = null);
+    }
+  }
+
+  void _stepSelection(int delta) {
+    final int count = widget.series.visiblePoints.length;
+    if (count < 2) return;
+    final int current = _effectivePinned ?? (count - 1);
+    final int next = (current + delta).clamp(0, count - 1);
+    if (next != current || _effectivePinned == null) {
+      _setPinned(next);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final FinanceColors finance = FinanceColors.of(context);
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final TrendSeries series = widget.series;
+    final DateTime today = widget.now ?? DateTime.now();
+
+    final bool hasCurve = series.hasCurve;
+    final int? pinned = hasCurve ? _effectivePinned : null;
+    final int? activeIndex = hasCurve
+        ? (_dragIndex ?? pinned ?? (series.visiblePoints.length - 1))
+        : null;
+    final bool inspecting = hasCurve && (_dragIndex != null || pinned != null);
+    final TrendPoint? activePoint = activeIndex != null
+        ? series.visiblePoints[activeIndex]
+        : series.latestPoint;
+
+    final TrendDelta? delta = hasCurve && activePoint != null
+        ? series.deltaFor(activePoint)
+        : null;
+    final ({String label, String? subNote})? deltaCopy = delta == null
+        ? null
+        : _formatDeltaCopy(
+            context,
+            delta,
+            series.displayCurrency,
+            hideBalances: widget.hideBalances,
+            simpleNetWorth: widget.simpleNetWorth,
+          );
+
+    final bool isNegative =
+        activePoint != null &&
+        !widget.hideBalances &&
+        activePoint.netWorth < -0.005;
+
+    final String liveSubtitle = hasCurve
+        ? (series.range == TrendRange.all
+              ? l10n
+                    .text('All recorded history · {count} snapshots')
+                    .replaceAll('{count}', '${series.visiblePoints.length}')
+              : l10n
+                    .text('Past {range} · {count} snapshots')
+                    .replaceAll('{range}', series.range.label.tr(context))
+                    .replaceAll('{count}', '${series.visiblePoints.length}'))
+        : series.isSingleSnapshot
+        ? l10n.text('1 snapshot saved on device')
+        : l10n.text('Local snapshot history');
+
+    return AppCard(
+      key: const ValueKey<String>('net-worth-trend-card'),
+      color: colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(shapeLarge),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        'Net worth over time'.tr(context),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      if (inspecting && activePoint != null)
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: <Widget>[
+                            DecoratedBox(
+                              key: const ValueKey<String>(
+                                'trend-inspect-date-pill',
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.primaryContainer,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                child: Text(
+                                  activePoint.isConverted
+                                      ? '${_formatDateLabel(context, activePoint.date, today: today, withYear: true)} · ${l10n.text('from {currency}').replaceAll('{currency}', activePoint.sourceCurrency)}'
+                                      : _formatDateLabel(
+                                          context,
+                                          activePoint.date,
+                                          today: today,
+                                          withYear: true,
+                                        ),
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.onPrimaryContainer,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (pinned != null && _dragIndex == null)
+                              Material(
+                                type: MaterialType.transparency,
+                                child: InkWell(
+                                  key: const ValueKey<String>(
+                                    'trend-reset-inspect',
+                                  ),
+                                  borderRadius: BorderRadius.circular(999),
+                                  onTap: () => _setPinned(null),
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: colors.surface,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: colors.outlineVariant,
+                                      ),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      child: Text(
+                                        'Latest'.tr(context),
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              color: colors.primary,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        )
+                      else
+                        Text(
+                          liveSubtitle,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontFeatures: _tabularFigures,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (hasCurve) ...<Widget>[
+                  const SizedBox(width: 8),
+                  _SeriesOverlayToggle(
+                    active: widget.showBreakdownSeries,
+                    onTap: widget.onToggleBreakdownSeries,
+                  ),
+                ],
+              ],
+            ),
+            if (activePoint != null) ...<Widget>[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 10,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: <Widget>[
+                  Text(
+                    _formatAmount(
+                      activePoint.netWorth,
+                      series.displayCurrency,
+                      hideBalances: widget.hideBalances,
+                      simpleNetWorth: widget.simpleNetWorth,
+                      maskedAsHeadline: true,
+                    ),
+                    key: const ValueKey<String>('trend-headline-value'),
+                    textDirection: TextDirection.ltr,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontSize: 27,
+                      height: 1.15,
+                      letterSpacing: -0.9,
+                      fontWeight: FontWeight.w600,
+                      color: isNegative ? finance.negative : colors.primary,
+                      fontFeatures: _tabularFigures,
+                    ),
+                  ),
+                  if (delta != null && deltaCopy != null)
+                    _DeltaPill(
+                      key: const ValueKey<String>('trend-delta-pill'),
+                      text: deltaCopy.label,
+                      direction: delta.direction,
+                    ),
+                ],
+              ),
+              if (deltaCopy?.subNote != null) ...<Widget>[
+                const SizedBox(height: 3),
+                Text(
+                  deltaCopy!.subNote!,
+                  key: const ValueKey<String>('trend-delta-subnote'),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontFeatures: _tabularFigures,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: _BreakdownChip(
+                      key: const ValueKey<String>('trend-assets-chip'),
+                      label: 'Assets'.tr(context),
+                      value: _formatAmount(
+                        activePoint.totalAssets,
+                        series.displayCurrency,
+                        hideBalances: widget.hideBalances,
+                        simpleNetWorth: widget.simpleNetWorth,
+                      ),
+                      accent: finance.positive,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _BreakdownChip(
+                      key: const ValueKey<String>('trend-liabilities-chip'),
+                      label: 'Liabilities'.tr(context),
+                      value: _formatAmount(
+                        activePoint.totalLiabilities,
+                        series.displayCurrency,
+                        hideBalances: widget.hideBalances,
+                        simpleNetWorth: widget.simpleNetWorth,
+                      ),
+                      accent: finance.negative,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (hasCurve) ...<Widget>[
+              const SizedBox(height: 14),
+              _ScrubbableTrendPlot(
+                series: series,
+                activeIndex: activeIndex!,
+                inspecting: inspecting,
+                hideBalances: widget.hideBalances,
+                simpleNetWorth: widget.simpleNetWorth,
+                showBreakdownSeries: widget.showBreakdownSeries,
+                today: today,
+                onScrubIndex: _updateDragIndex,
+                onScrubEnd: _clearDrag,
+                onTapIndex: (int index) {
+                  HapticFeedback.selectionClick();
+                  _setPinned(pinned == index ? null : index);
+                },
+                onStep: _stepSelection,
+                onJumpStart: () => _setPinned(0),
+                onJumpEnd: () => _setPinned(series.visiblePoints.length - 1),
+                onClearPin: () => _setPinned(null),
+              ),
+              const SizedBox(height: 12),
+              _RangeSelectorBar(
+                selected: series.range,
+                totalSpanDays: series.totalSpanDays,
+                onSelected: widget.onRangeChanged,
+              ),
+              const SizedBox(height: 9),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: <Widget>[
+                  Text(
+                    series.isShorterThanRange
+                        ? l10n
+                              .text('Showing all {days} days recorded so far')
+                              .replaceAll('{days}', '${series.totalSpanDays}')
+                        : l10n.text('Drag or tap curve to inspect'),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  if (series.hasConvertedPoints)
+                    DecoratedBox(
+                      key: const ValueKey<String>('trend-fx-provenance'),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(
+                              Icons.info_outline,
+                              size: 12,
+                              color: colors.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              series.hasApproximateConversions
+                                  ? l10n.text(
+                                      'Some historical values are approximate',
+                                    )
+                                  : l10n.text('Converted via cached FX'),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ] else ...<Widget>[
+              const SizedBox(height: 12),
+              _TrendInitialState(series: series, today: today),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DeltaPill extends StatelessWidget {
+  const _DeltaPill({
+    required this.text,
+    required this.direction,
+    this.compact = false,
+    super.key,
+  });
+
+  final String text;
+  final TrendDirection direction;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: _deltaBackground(direction, context),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 9,
+          vertical: compact ? 3 : 4,
+        ),
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textDirection: TextDirection.ltr,
+          style: theme.textTheme.labelSmall?.copyWith(
+            fontSize: compact ? 11 : 11.5,
+            fontWeight: FontWeight.w600,
+            color: _deltaForeground(direction, context),
+            fontFeatures: _tabularFigures,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BreakdownChip extends StatelessWidget {
+  const _BreakdownChip({
+    required this.label,
+    required this.value,
+    required this.accent,
+    super.key,
+  });
+
+  final String label;
+  final String value;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: Color.lerp(colors.outlineVariant, accent, 0.35)!,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        child: Row(
+          children: <Widget>[
+            DecoratedBox(
+              decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+              child: const SizedBox(width: 6, height: 6),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              flex: 0,
+              child: Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textDirection: TextDirection.ltr,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.onSurface,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: _tabularFigures,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SeriesOverlayToggle extends StatelessWidget {
+  const _SeriesOverlayToggle({required this.active, required this.onTap});
+
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final FinanceColors finance = FinanceColors.of(context);
+    return Tooltip(
+      message: 'Show assets and liabilities lines'.tr(context),
+      child: Semantics(
+        button: true,
+        toggled: active,
+        label: 'Show assets and liabilities lines'.tr(context),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            key: const ValueKey<String>('trend-series-toggle'),
+            borderRadius: BorderRadius.circular(999),
+            onTap: onTap,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: active ? colors.primaryContainer : colors.surface,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: active
+                      ? Color.lerp(colors.outlineVariant, colors.primary, 0.45)!
+                      : colors.outlineVariant,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: finance.positive,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const SizedBox(width: 5, height: 5),
+                    ),
+                    const SizedBox(width: 2.5),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: finance.negative,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const SizedBox(width: 5, height: 5),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      'A & L',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: active
+                            ? colors.onPrimaryContainer
+                            : colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RangeSelectorBar extends StatelessWidget {
+  const _RangeSelectorBar({
+    required this.selected,
+    required this.totalSpanDays,
+    required this.onSelected,
+  });
+
+  final TrendRange selected;
+  final int totalSpanDays;
+  final ValueChanged<TrendRange> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(3.5),
+        child: Row(
+          children: <Widget>[
+            for (final TrendRange range in TrendRange.values)
+              Expanded(
+                child: _RangeChip(
+                  range: range,
+                  selected: range == selected,
+                  isShorterThanWindow:
+                      range.days != null && totalSpanDays < range.days! - 2,
+                  onTap: () => onSelected(range),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RangeChip extends StatelessWidget {
+  const _RangeChip({
+    required this.range,
+    required this.selected,
+    required this.isShorterThanWindow,
+    required this.onTap,
+  });
+
+  final TrendRange range;
+  final bool selected;
+  final bool isShorterThanWindow;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final String label = range == TrendRange.all
+        ? 'All'.tr(context)
+        : range.label;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: ValueKey<String>('trend-range-${range.label}'),
+          borderRadius: BorderRadius.circular(9.5),
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 140),
+            constraints: const BoxConstraints(minHeight: 32),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+            decoration: BoxDecoration(
+              color: selected ? colors.primaryContainer : Colors.transparent,
+              borderRadius: BorderRadius.circular(9.5),
+            ),
+            child: Opacity(
+              opacity: selected || !isShorterThanWindow ? 1.0 : 0.62,
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: selected
+                      ? colors.onPrimaryContainer
+                      : colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TrendInitialState extends StatelessWidget {
+  const _TrendInitialState({required this.series, required this.today});
+
+  final TrendSeries series;
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final FinanceColors finance = FinanceColors.of(context);
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final TrendPoint? only = series.isSingleSnapshot
+        ? series.allPoints.single
+        : null;
+
+    return Container(
+      key: const ValueKey<String>('trend-empty-state'),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+      decoration: BoxDecoration(
+        color: colors.surface.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        children: <Widget>[
+          if (only != null) ...<Widget>[
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.primaryContainer,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(
+                      Icons.check,
+                      size: 13,
+                      color: colors.onPrimaryContainer,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      l10n
+                          .text('Snapshot saved · {date}')
+                          .replaceAll(
+                            '{date}',
+                            _formatDateLabel(
+                              context,
+                              only.date,
+                              today: today,
+                              withYear: true,
+                            ),
+                          ),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onPrimaryContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          SizedBox(
+            height: 44,
+            width: 220,
+            child: CustomPaint(
+              painter: _InitialDotPainter(
+                hasPoint: only != null,
+                dotColor: finance.trendLine,
+                surfaceColor: colors.surface,
+                lineColor: colors.onSurfaceVariant.withValues(alpha: 0.28),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            only != null
+                ? 'Tracking started'.tr(context)
+                : 'No trend history yet'.tr(context),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 280),
+            child: Text(
+              only != null
+                  ? 'Okanzo saves one daily snapshot privately on this device. '
+                            'Your trend curve appears after a second day is '
+                            'recorded.'
+                        .tr(context)
+                  : 'Add a holding to capture your first local snapshot on '
+                            'this device.'
+                        .tr(context),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                height: 1.45,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScrubbableTrendPlot extends StatelessWidget {
+  const _ScrubbableTrendPlot({
+    required this.series,
+    required this.activeIndex,
+    required this.inspecting,
+    required this.hideBalances,
+    required this.simpleNetWorth,
+    required this.showBreakdownSeries,
+    required this.today,
+    required this.onScrubIndex,
+    required this.onScrubEnd,
+    required this.onTapIndex,
+    required this.onStep,
+    required this.onJumpStart,
+    required this.onJumpEnd,
+    required this.onClearPin,
+  });
+
+  final TrendSeries series;
+  final int activeIndex;
+  final bool inspecting;
+  final bool hideBalances;
+  final bool simpleNetWorth;
+  final bool showBreakdownSeries;
+  final DateTime today;
+  final ValueChanged<int> onScrubIndex;
+  final VoidCallback onScrubEnd;
+  final ValueChanged<int> onTapIndex;
+  final ValueChanged<int> onStep;
+  final VoidCallback onJumpStart;
+  final VoidCallback onJumpEnd;
+  final VoidCallback onClearPin;
+
+  static const double _chartHeight = 162;
+  static const double _padLeft = 8;
+  static const double _padTop = 14;
+  static const double _padBottom = 10;
+
+  double _padRight() => hideBalances ? 10 : 58;
+
+  int _nearestIndex(double localX, double width) {
+    final List<TrendPoint> points = series.visiblePoints;
+    if (points.length <= 1) return 0;
+    final double padR = _padRight();
+    final double plotW = math.max(1, width - _padLeft - padR);
+    final DateTime firstDate = points.first.date;
+    final int spanDays = math.max(
+      1,
+      PortfolioSnapshotEntity.calendarDaysBetween(firstDate, points.last.date),
+    );
+    int best = 0;
+    double bestDist = double.infinity;
+    for (int i = 0; i < points.length; i++) {
+      final int offset = PortfolioSnapshotEntity.calendarDaysBetween(
+        firstDate,
+        points[i].date,
+      );
+      final double x = _padLeft + (offset / spanDays) * plotW;
+      final double dist = (x - localX).abs();
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final FinanceColors finance = FinanceColors.of(context);
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final List<TrendPoint> points = series.visiblePoints;
+    final TrendPoint activePoint = points[activeIndex];
+    final DateTime startDate = points.first.date;
+    final DateTime endDate = points.last.date;
+    final int spanDays = PortfolioSnapshotEntity.calendarDaysBetween(
+      startDate,
+      endDate,
+    );
+    final DateTime midDate = PortfolioSnapshotEntity.addCalendarDays(
+      startDate,
+      (spanDays / 2).round(),
+    );
+    final bool showYear = startDate.year != endDate.year;
+
+    String semanticTextFor(TrendPoint point) {
+      final String dateText = _formatDateLabel(
+        context,
+        point.date,
+        today: today,
+        withYear: true,
+      );
+      return hideBalances
+          ? '$dateText: ${l10n.text('Balances hidden')}'
+          : '$dateText: ${l10n.text('Net worth')} '
+                '${_formatAmount(point.netWorth, series.displayCurrency, hideBalances: false, simpleNetWorth: simpleNetWorth)}, '
+                '${l10n.text('Assets')} '
+                '${_formatAmount(point.totalAssets, series.displayCurrency, hideBalances: false, simpleNetWorth: simpleNetWorth)}, '
+                '${l10n.text('Liabilities')} '
+                '${_formatAmount(point.totalLiabilities, series.displayCurrency, hideBalances: false, simpleNetWorth: simpleNetWorth)}';
+    }
+
+    final String semanticValue = semanticTextFor(activePoint);
+    final String? increasedSemanticValue = activeIndex < points.length - 1
+        ? semanticTextFor(points[activeIndex + 1])
+        : null;
+    final String? decreasedSemanticValue = activeIndex > 0
+        ? semanticTextFor(points[activeIndex - 1])
+        : null;
+
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Focus(
+        onKeyEvent: (FocusNode node, KeyEvent event) {
+          if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+            return KeyEventResult.ignored;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+            onStep(-1);
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+            onStep(1);
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.home) {
+            onJumpStart();
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.end) {
+            onJumpEnd();
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.escape) {
+            onClearPin();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: Builder(
+          builder: (BuildContext focusContext) {
+            final bool focused = Focus.of(focusContext).hasFocus;
+            return Semantics(
+              slider: true,
+              label: l10n.text('Net worth trend chart'),
+              value: semanticValue,
+              increasedValue: increasedSemanticValue,
+              decreasedValue: decreasedSemanticValue,
+              onIncrease: increasedSemanticValue != null
+                  ? () => onStep(1)
+                  : null,
+              onDecrease: decreasedSemanticValue != null
+                  ? () => onStep(-1)
+                  : null,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: focused
+                      ? Border.all(color: colors.primary, width: 1.5)
+                      : null,
+                ),
+                child: Column(
+                  children: <Widget>[
+                    LayoutBuilder(
+                      builder:
+                          (BuildContext context, BoxConstraints constraints) {
+                            final double width = constraints.maxWidth;
+                            return GestureDetector(
+                              key: const ValueKey<String>('trend-chart-canvas'),
+                              behavior: HitTestBehavior.opaque,
+                              onHorizontalDragStart: (DragStartDetails d) =>
+                                  onScrubIndex(
+                                    _nearestIndex(d.localPosition.dx, width),
+                                  ),
+                              onHorizontalDragUpdate: (DragUpdateDetails d) =>
+                                  onScrubIndex(
+                                    _nearestIndex(d.localPosition.dx, width),
+                                  ),
+                              onHorizontalDragEnd: (_) => onScrubEnd(),
+                              onHorizontalDragCancel: onScrubEnd,
+                              onTapUp: (TapUpDetails d) => onTapIndex(
+                                _nearestIndex(d.localPosition.dx, width),
+                              ),
+                              child: SizedBox(
+                                width: width,
+                                height: _chartHeight,
+                                child: RepaintBoundary(
+                                  child: CustomPaint(
+                                    painter: _TrendLinePainter(
+                                      points: points,
+                                      displayCurrency: series.displayCurrency,
+                                      activeIndex: activeIndex,
+                                      inspecting: inspecting,
+                                      hideBalances: hideBalances,
+                                      showBreakdownSeries: showBreakdownSeries,
+                                      trendColor: finance.trendLine,
+                                      positiveColor: finance.positive,
+                                      negativeColor: finance.negative,
+                                      surfaceColor: colors.surface,
+                                      gridColor: colors.onSurfaceVariant
+                                          .withValues(alpha: 0.14),
+                                      axisLabelStyle:
+                                          theme.textTheme.labelSmall?.copyWith(
+                                            fontSize: 10,
+                                            color: colors.onSurfaceVariant,
+                                            fontFeatures: _tabularFigures,
+                                          ) ??
+                                          TextStyle(
+                                            fontSize: 10,
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                      padLeft: _padLeft,
+                                      padRight: _padRight(),
+                                      padTop: _padTop,
+                                      padBottom: _padBottom,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                    ),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        _padLeft,
+                        4,
+                        hideBalances ? 8 : 10,
+                        0,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: <Widget>[
+                          Text(
+                            _formatDateLabel(
+                              context,
+                              startDate,
+                              today: today,
+                              withYear: showYear,
+                              allowToday: false,
+                            ),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontSize: 10.5,
+                              color: colors.onSurfaceVariant,
+                              fontFeatures: _tabularFigures,
+                            ),
+                          ),
+                          if (points.length >= 4 && spanDays >= 3)
+                            Text(
+                              _formatDateLabel(
+                                context,
+                                midDate,
+                                today: today,
+                                allowToday: false,
+                              ),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontSize: 10.5,
+                                color: colors.onSurfaceVariant,
+                                fontFeatures: _tabularFigures,
+                              ),
+                            ),
+                          Text(
+                            _formatDateLabel(
+                              context,
+                              endDate,
+                              today: today,
+                              allowToday: true,
+                            ),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontSize: 10.5,
+                              color: colors.onSurfaceVariant,
+                              fontFeatures: _tabularFigures,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+Path _buildMonotonePath(List<({double x, double y})> coords) {
+  final Path path = Path();
+  if (coords.isEmpty) return path;
+  path.moveTo(coords.first.x, coords.first.y);
+  final List<CubicCurveSegment> segments = computeMonotoneCubicSegments(coords);
+  for (final CubicCurveSegment s in segments) {
+    path.cubicTo(s.c1x, s.c1y, s.c2x, s.c2y, s.x2, s.y2);
+  }
+  return path;
+}
+
+void _drawDashedPath(
+  Canvas canvas,
+  Path source,
+  Paint paint, {
+  double dash = 4,
+  double gap = 3.5,
+}) {
+  for (final PathMetric metric in source.computeMetrics()) {
+    double distance = 0;
+    while (distance < metric.length) {
+      final double end = math.min(distance + dash, metric.length);
+      canvas.drawPath(metric.extractPath(distance, end), paint);
+      distance = end + gap;
+    }
+  }
+}
+
+class _TrendLinePainter extends CustomPainter {
+  const _TrendLinePainter({
+    required this.points,
+    required this.displayCurrency,
+    required this.activeIndex,
+    required this.inspecting,
+    required this.hideBalances,
+    required this.showBreakdownSeries,
+    required this.trendColor,
+    required this.positiveColor,
+    required this.negativeColor,
+    required this.surfaceColor,
+    required this.gridColor,
+    required this.axisLabelStyle,
+    required this.padLeft,
+    required this.padRight,
+    required this.padTop,
+    required this.padBottom,
+  });
+
+  final List<TrendPoint> points;
+  final String displayCurrency;
+  final int activeIndex;
+  final bool inspecting;
+  final bool hideBalances;
+  final bool showBreakdownSeries;
+  final Color trendColor;
+  final Color positiveColor;
+  final Color negativeColor;
+  final Color surfaceColor;
+  final Color gridColor;
+  final TextStyle axisLabelStyle;
+  final double padLeft;
+  final double padRight;
+  final double padTop;
+  final double padBottom;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.length < 2) return;
+    final double plotW = math.max(1, size.width - padLeft - padRight);
+    final double plotH = math.max(1, size.height - padTop - padBottom);
+    final double baselineY = padTop + plotH;
+
+    double minVal = double.infinity;
+    double maxVal = double.negativeInfinity;
+    void include(double v) {
+      if (v < minVal) minVal = v;
+      if (v > maxVal) maxVal = v;
+    }
+
+    for (final TrendPoint point in points) {
+      include(point.netWorth);
+      if (showBreakdownSeries) {
+        include(point.totalAssets);
+        include(point.totalLiabilities);
+      }
+    }
+    if ((maxVal - minVal).abs() < 1) {
+      final double pad = math.max(minVal.abs() * 0.08, 1000);
+      minVal -= pad;
+      maxVal += pad;
+    } else {
+      final double span = maxVal - minVal;
+      minVal -= span * 0.09;
+      maxVal += span * 0.09;
+    }
+
+    final DateTime firstDate = points.first.date;
+    final int totalDays = math.max(
+      1,
+      PortfolioSnapshotEntity.calendarDaysBetween(firstDate, points.last.date),
+    );
+    double mapX(DateTime date) =>
+        padLeft +
+        (PortfolioSnapshotEntity.calendarDaysBetween(firstDate, date) /
+                totalDays) *
+            plotW;
+    double mapY(double value) =>
+        padTop + plotH - ((value - minVal) / (maxVal - minVal)) * plotH;
+
+    final List<({double x, double y})> netCoords = <({double x, double y})>[
+      for (final TrendPoint p in points) (x: mapX(p.date), y: mapY(p.netWorth)),
+    ];
+    final List<({double x, double y})> assetCoords = <({double x, double y})>[
+      for (final TrendPoint p in points)
+        (x: mapX(p.date), y: mapY(p.totalAssets)),
+    ];
+    final List<({double x, double y})> liabCoords = <({double x, double y})>[
+      for (final TrendPoint p in points)
+        (x: mapX(p.date), y: mapY(p.totalLiabilities)),
+    ];
+
+    // Gridlines and compact Y-axis ticks (masked away when hideBalances is on).
+    final Paint gridPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 1;
+    final List<double> ticks = <double>[
+      maxVal - (maxVal - minVal) * 0.12,
+      (maxVal + minVal) / 2,
+      minVal + (maxVal - minVal) * 0.12,
+    ];
+    for (final double tick in ticks) {
+      final double y = mapY(tick);
+      canvas.drawLine(Offset(padLeft, y), Offset(padLeft + plotW, y), gridPaint);
+      if (!hideBalances) {
+        final TextPainter tp = TextPainter(
+          text: TextSpan(
+            text: CurrencyUtil.formatCompact(tick, displayCurrency),
+            style: axisLabelStyle,
+          ),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout(maxWidth: math.max(0, padRight - 4));
+        tp.paint(canvas, Offset(size.width - tp.width - 2, y - tp.height / 2));
+      }
+    }
+
+    // Dashed zero baseline when the series crosses below zero.
+    if (minVal < 0 && maxVal > 0) {
+      final double zeroY = mapY(0);
+      final Path zeroPath = Path()
+        ..moveTo(padLeft, zeroY)
+        ..lineTo(padLeft + plotW, zeroY);
+      _drawDashedPath(
+        canvas,
+        zeroPath,
+        Paint()
+          ..color = negativeColor.withValues(alpha: 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+        dash: 3,
+        gap: 4,
+      );
+    }
+
+    // Monotone net-worth curve + calm sage vertical area gradient.
+    final Path netPath = _buildMonotonePath(netCoords);
+    final Path areaPath = Path.from(netPath)
+      ..lineTo(netCoords.last.x, baselineY)
+      ..lineTo(netCoords.first.x, baselineY)
+      ..close();
+    final Paint areaPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: <Color>[
+          trendColor.withValues(alpha: 0.22),
+          trendColor.withValues(alpha: 0.01),
+        ],
+      ).createShader(Rect.fromLTWH(padLeft, padTop, plotW, plotH));
+    canvas.drawPath(areaPath, areaPaint);
+
+    // Optional dashed Assets & Liabilities overlay lines.
+    if (showBreakdownSeries) {
+      _drawDashedPath(
+        canvas,
+        _buildMonotonePath(assetCoords),
+        Paint()
+          ..color = positiveColor.withValues(alpha: 0.78)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..strokeCap = StrokeCap.round,
+        dash: 4,
+        gap: 3,
+      );
+      _drawDashedPath(
+        canvas,
+        _buildMonotonePath(liabCoords),
+        Paint()
+          ..color = negativeColor.withValues(alpha: 0.78)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..strokeCap = StrokeCap.round,
+        dash: 4,
+        gap: 3,
+      );
+    }
+
+    canvas.drawPath(
+      netPath,
+      Paint()
+        ..color = trendColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.35
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+
+    final int idx = activeIndex.clamp(0, netCoords.length - 1);
+    final ({double x, double y}) activeNet = netCoords[idx];
+    if (inspecting) {
+      final Path crosshair = Path()
+        ..moveTo(activeNet.x, padTop)
+        ..lineTo(activeNet.x, baselineY);
+      _drawDashedPath(
+        canvas,
+        crosshair,
+        Paint()
+          ..color = trendColor.withValues(alpha: 0.72)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.15,
+        dash: 3,
+        gap: 3,
+      );
+      if (showBreakdownSeries) {
+        for (final (({double x, double y}) pt, Color color) in <(
+          ({double x, double y}),
+          Color,
+        )>[
+          (assetCoords[idx], positiveColor),
+          (liabCoords[idx], negativeColor),
+        ]) {
+          canvas.drawCircle(
+            Offset(pt.x, pt.y),
+            3.6,
+            Paint()..color = color,
+          );
+          canvas.drawCircle(
+            Offset(pt.x, pt.y),
+            3.6,
+            Paint()
+              ..color = surfaceColor
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.5,
+          );
+        }
+      }
+    }
+
+    // Active / latest marker with subtle halo.
+    canvas.drawCircle(
+      Offset(activeNet.x, activeNet.y),
+      inspecting ? 9.5 : 6.5,
+      Paint()..color = trendColor.withValues(alpha: 0.22),
+    );
+    canvas.drawCircle(
+      Offset(activeNet.x, activeNet.y),
+      4.2,
+      Paint()..color = trendColor,
+    );
+    canvas.drawCircle(
+      Offset(activeNet.x, activeNet.y),
+      4.2,
+      Paint()
+        ..color = surfaceColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TrendLinePainter oldDelegate) =>
+      oldDelegate.activeIndex != activeIndex ||
+      oldDelegate.inspecting != inspecting ||
+      oldDelegate.hideBalances != hideBalances ||
+      oldDelegate.showBreakdownSeries != showBreakdownSeries ||
+      oldDelegate.displayCurrency != displayCurrency ||
+      oldDelegate.trendColor != trendColor ||
+      oldDelegate.positiveColor != positiveColor ||
+      oldDelegate.negativeColor != negativeColor ||
+      oldDelegate.surfaceColor != surfaceColor ||
+      oldDelegate.gridColor != gridColor ||
+      !listEquals(oldDelegate.points, points);
+}
+
+class _SparklinePainter extends CustomPainter {
+  const _SparklinePainter({
+    required this.points,
+    required this.lineColor,
+    required this.gridColor,
+  });
+
+  final List<TrendPoint> points;
+  final Color lineColor;
+  final Color gridColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.length < 2) {
+      final double y = size.height * 0.56;
+      final Path guide = Path()
+        ..moveTo(2, y)
+        ..lineTo(size.width - 10, y);
+      _drawDashedPath(
+        canvas,
+        guide,
+        Paint()
+          ..color = gridColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+        dash: 2,
+        gap: 3,
+      );
+      canvas.drawCircle(
+        Offset(size.width - 5, y),
+        2.8,
+        Paint()..color = lineColor,
+      );
+      return;
+    }
+
+    final DateTime firstDate = points.first.date;
+    final int spanDays = math.max(
+      1,
+      PortfolioSnapshotEntity.calendarDaysBetween(firstDate, points.last.date),
+    );
+    double minVal = points.first.netWorth;
+    double maxVal = points.first.netWorth;
+    for (final TrendPoint p in points) {
+      if (p.netWorth < minVal) minVal = p.netWorth;
+      if (p.netWorth > maxVal) maxVal = p.netWorth;
+    }
+    if ((maxVal - minVal).abs() < 1) {
+      minVal -= 100;
+      maxVal += 100;
+    }
+    final double usableW = math.max(1, size.width - 6);
+    final double usableH = math.max(1, size.height - 5);
+    final List<({double x, double y})> coords = <({double x, double y})>[
+      for (final TrendPoint p in points)
+        (
+          x:
+              2 +
+              (PortfolioSnapshotEntity.calendarDaysBetween(firstDate, p.date) /
+                      spanDays) *
+                  usableW,
+          y:
+              (size.height - 2.5) -
+              ((p.netWorth - minVal) / (maxVal - minVal)) * usableH,
+        ),
+    ];
+
+    final Path line = _buildMonotonePath(coords);
+    final Path area = Path.from(line)
+      ..lineTo(coords.last.x, size.height)
+      ..lineTo(coords.first.x, size.height)
+      ..close();
+    canvas.drawPath(
+      area,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            lineColor.withValues(alpha: 0.22),
+            lineColor.withValues(alpha: 0.01),
+          ],
+        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
+    );
+    canvas.drawPath(
+      line,
+      Paint()
+        ..color = lineColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.85
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawCircle(
+      Offset(coords.last.x, coords.last.y),
+      2.5,
+      Paint()..color = lineColor,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SparklinePainter oldDelegate) =>
+      oldDelegate.lineColor != lineColor ||
+      oldDelegate.gridColor != gridColor ||
+      !listEquals(oldDelegate.points, points);
+}
+
+class _InitialDotPainter extends CustomPainter {
+  const _InitialDotPainter({
+    required this.hasPoint,
+    required this.dotColor,
+    required this.surfaceColor,
+    required this.lineColor,
+  });
+
+  final bool hasPoint;
+  final Color dotColor;
+  final Color surfaceColor;
+  final Color lineColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double y = size.height * 0.55;
+    final double dotX = hasPoint ? size.width - 24 : size.width / 2;
+    final Path line = Path()
+      ..moveTo(12, y)
+      ..lineTo(hasPoint ? dotX - 8 : size.width - 12, y);
+    _drawDashedPath(
+      canvas,
+      line,
+      Paint()
+        ..color = lineColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+      dash: 4,
+      gap: 5,
+    );
+    if (hasPoint) {
+      canvas.drawCircle(
+        Offset(dotX, y),
+        10,
+        Paint()..color = dotColor.withValues(alpha: 0.20),
+      );
+      canvas.drawCircle(Offset(dotX, y), 4.5, Paint()..color = dotColor);
+      canvas.drawCircle(
+        Offset(dotX, y),
+        4.5,
+        Paint()
+          ..color = surfaceColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    } else {
+      canvas.drawCircle(Offset(dotX, y), 4, Paint()..color = lineColor);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_InitialDotPainter oldDelegate) =>
+      oldDelegate.hasPoint != hasPoint ||
+      oldDelegate.dotColor != dotColor ||
+      oldDelegate.surfaceColor != surfaceColor ||
+      oldDelegate.lineColor != lineColor;
+}

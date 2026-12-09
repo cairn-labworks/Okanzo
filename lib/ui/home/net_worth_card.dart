@@ -3,9 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../domain/model/net_worth_summary.dart';
+import '../../domain/model/net_worth_trend.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/currency_util.dart';
 import '../components/form_components.dart' show canvasBoxBorderColor;
+import '../components/net_worth_trend_card.dart' show TrendSparklineStrip;
 import '../statistics/chart_format.dart';
 import '../theme/app_material.dart';
 import '../theme/app_style.dart';
@@ -21,6 +23,8 @@ class NetWorthCard extends StatelessWidget {
     this.configuredBaseCurrency,
     this.showingUsd = false,
     this.onToggleCurrency,
+    this.trendSeries,
+    this.onOpenTrend,
     super.key,
   });
 
@@ -30,6 +34,8 @@ class NetWorthCard extends StatelessWidget {
   final String? configuredBaseCurrency;
   final bool showingUsd;
   final VoidCallback? onToggleCurrency;
+  final TrendSeries? trendSeries;
+  final VoidCallback? onOpenTrend;
 
   @override
   Widget build(BuildContext context) {
@@ -224,6 +230,13 @@ class NetWorthCard extends StatelessWidget {
                       const SizedBox(height: 14),
                       _CoverageBar(summary: summary, isNegative: isNegative),
                     ],
+                    if (trendSeries != null && !trendSeries!.isEmpty)
+                      TrendSparklineStrip(
+                        series: trendSeries!,
+                        hideBalances: hideBalances,
+                        simpleNetWorth: simpleNetWorth,
+                        onTap: onOpenTrend,
+                      ),
                   ],
                 ),
               ),

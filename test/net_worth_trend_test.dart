@@ -1,0 +1,1470 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:okanzo/data/backup/backup_mapper.dart';
+import 'package:okanzo/data/backup/backup_models.dart';
+import 'package:okanzo/data/backup/backup_repository.dart';
+import 'package:okanzo/data/local/app_database.dart';
+import 'package:okanzo/data/local/dao/asset_dao.dart';
+import 'package:okanzo/data/local/dao/liability_dao.dart';
+import 'package:okanzo/data/local/dao/portfolio_dao.dart';
+import 'package:okanzo/data/local/dao/portfolio_snapshot_dao.dart';
+import 'package:okanzo/data/local/entity/asset_entity.dart';
+import 'package:okanzo/data/local/entity/liability_entity.dart';
+import 'package:okanzo/data/local/entity/portfolio_entity.dart';
+import 'package:okanzo/data/local/entity/portfolio_snapshot_entity.dart';
+import 'package:okanzo/data/remote/api_client.dart';
+import 'package:okanzo/data/remote/fx/fx_api.dart';
+import 'package:okanzo/data/remote/stock/chart_response.dart';
+import 'package:okanzo/data/remote/stock/stock_price_service.dart';
+import 'package:okanzo/data/repository/asset_repository.dart';
+import 'package:okanzo/data/repository/currency_converter.dart';
+import 'package:okanzo/data/repository/fx_repository.dart';
+import 'package:okanzo/data/repository/liability_repository.dart';
+import 'package:okanzo/data/repository/portfolio_repository.dart';
+import 'package:okanzo/data/repository/portfolio_snapshot_repository.dart';
+import 'package:okanzo/data/repository/settings_repository.dart';
+import 'package:okanzo/data/security/backup_crypto.dart';
+import 'package:okanzo/di/app_container.dart';
+import 'package:okanzo/domain/model/app_theme.dart';
+import 'package:okanzo/domain/model/asset_type.dart';
+import 'package:okanzo/domain/model/liability_type.dart';
+import 'package:okanzo/domain/model/net_worth_trend.dart';
+import 'package:okanzo/domain/model/release_notes.dart';
+import 'package:okanzo/l10n/app_localizations.dart';
+import 'package:okanzo/ui/components/net_worth_trend_card.dart';
+import 'package:okanzo/ui/navigation/app_shell.dart';
+import 'package:okanzo/ui/theme/colors.dart';
+import 'package:okanzo/ui/theme/theme.dart';
+import 'package:okanzo/util/app_lock_coordinator.dart';
+import 'package:okanzo/util/biometric_authenticator.dart';
+import 'package:okanzo/util/currency_util.dart';
+import 'package:okanzo/util/result.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
+
+import 'helpers/fake_biometric_authenticator.dart';
+import 'helpers/fake_snapshot_repository.dart';
+import 'helpers/fx_test_helpers.dart';
+
+class _RecordingDb extends Fake implements Database {
+  _RecordingDb({required this.userVersion});
+
+  int userVersion;
+  final List<String> executed = <String>[];
+  final List<({String sql, List<Object?>? args})> rawInserts =
+      <({String sql, List<Object?>? args})>[];
+  final List<PortfolioEntity> portfolios = <PortfolioEntity>[];
+  final List<AssetEntity> assets = <AssetEntity>[];
+  final List<LiabilityEntity> liabilities = <LiabilityEntity>[];
+  final List<PortfolioSnapshotEntity> snapshots = <PortfolioSnapshotEntity>[];
+  int _nextPortfolioId = 1;
+  int _nextAssetId = 1;
+  int _nextLiabilityId = 1;
+  int _nextSnapshotId = 1;
+
+  @override
+  Future<void> execute(String sql, [List<Object?>? arguments]) async {
+    executed.add(sql);
+    final RegExpMatch? setVer = RegExp(
+      r'PRAGMA\s+user_version\s*=\s*(\d+)',
+      caseSensitive: false,
+    ).firstMatch(sql);
+    if (setVer != null) {
+      userVersion = int.parse(setVer.group(1)!);
+    }
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> rawQuery(
+    String sql, [
+    List<Object?>? arguments,
+  ]) async {
+    if (sql.toUpperCase().contains('PRAGMA USER_VERSION')) {
+      return <Map<String, Object?>>[
+        <String, Object?>{'user_version': userVersion},
+      ];
+    }
+    if (sql.toUpperCase().contains('PRAGMA JOURNAL_MODE')) {
+      return const <Map<String, Object?>>[
+        <String, Object?>{'journal_mode': 'wal'},
+      ];
+    }
+    return const <Map<String, Object?>>[];
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> query(
+    String table, {
+    bool? distinct,
+    List<String>? columns,
+    String? where,
+    List<Object?>? whereArgs,
+    String? groupBy,
+    String? having,
+    String? orderBy,
+    int? limit,
+    int? offset,
+  }) async {
+    if (table == Tables.portfolios) {
+      Iterable<PortfolioEntity> rows = portfolios;
+      if (where == 'id = ?' && whereArgs != null) {
+        rows = rows.where((PortfolioEntity p) => p.id == whereArgs.first);
+      }
+      return rows.map((PortfolioEntity p) => p.toMap()).toList();
+    }
+    if (table == Tables.assets) {
+      Iterable<AssetEntity> rows = assets;
+      if (where == 'portfolioId = ?' && whereArgs != null) {
+        rows = rows.where((AssetEntity a) => a.portfolioId == whereArgs.first);
+      }
+      return rows.map((AssetEntity a) => a.toMap()).toList();
+    }
+    if (table == Tables.liabilities) {
+      Iterable<LiabilityEntity> rows = liabilities;
+      if (where == 'portfolioId = ?' && whereArgs != null) {
+        rows = rows.where(
+          (LiabilityEntity l) => l.portfolioId == whereArgs.first,
+        );
+      }
+      return rows.map((LiabilityEntity l) => l.toMap()).toList();
+    }
+    if (table == Tables.portfolioSnapshots) {
+      Iterable<PortfolioSnapshotEntity> rows = snapshots;
+      if (where == 'portfolioId = ?' && whereArgs != null) {
+        rows = rows.where(
+          (PortfolioSnapshotEntity s) => s.portfolioId == whereArgs.first,
+        );
+      } else if (where == 'portfolioId = ? AND snapshotDate = ?' &&
+          whereArgs != null) {
+        rows = rows.where(
+          (PortfolioSnapshotEntity s) =>
+              s.portfolioId == whereArgs[0] && s.snapshotDate == whereArgs[1],
+        );
+      }
+      final List<PortfolioSnapshotEntity> sorted = rows.toList()
+        ..sort(
+          (PortfolioSnapshotEntity a, PortfolioSnapshotEntity b) =>
+              a.snapshotDate.compareTo(b.snapshotDate),
+        );
+      final Iterable<PortfolioSnapshotEntity> bounded = limit == null
+          ? sorted
+          : sorted.take(limit);
+      return bounded.map((PortfolioSnapshotEntity s) => s.toMap()).toList();
+    }
+    return const <Map<String, Object?>>[];
+  }
+
+  @override
+  Future<int> insert(
+    String table,
+    Map<String, Object?> values, {
+    String? nullColumnHack,
+    ConflictAlgorithm? conflictAlgorithm,
+  }) async {
+    if (table == Tables.portfolios) {
+      int id = (values['id'] as int?) ?? _nextPortfolioId++;
+      while (portfolios.any((PortfolioEntity p) => p.id == id)) {
+        id = _nextPortfolioId++;
+      }
+      if (id >= _nextPortfolioId) _nextPortfolioId = id + 1;
+      portfolios.add(
+        PortfolioEntity.fromMap(<String, Object?>{...values, 'id': id}),
+      );
+      return id;
+    }
+    if (table == Tables.assets) {
+      final int id = (values['id'] as int?) ?? _nextAssetId++;
+      assets.add(AssetEntity.fromMap(<String, Object?>{...values, 'id': id}));
+      return id;
+    }
+    if (table == Tables.liabilities) {
+      final int id = (values['id'] as int?) ?? _nextLiabilityId++;
+      liabilities.add(
+        LiabilityEntity.fromMap(<String, Object?>{...values, 'id': id}),
+      );
+      return id;
+    }
+    return 0;
+  }
+
+  @override
+  Future<int> rawInsert(String sql, [List<Object?>? arguments]) async {
+    rawInserts.add((sql: sql, args: arguments));
+    if (sql.contains(Tables.portfolioSnapshots) && arguments != null) {
+      final int portfolioId = arguments[0] as int;
+      final String snapshotDate = arguments[1] as String;
+      final PortfolioSnapshotEntity incoming = PortfolioSnapshotEntity(
+        id: _nextSnapshotId,
+        portfolioId: portfolioId,
+        snapshotDate: snapshotDate,
+        totalAssets: (arguments[2] as num).toDouble(),
+        totalLiabilities: (arguments[3] as num).toDouble(),
+        netWorth: (arguments[4] as num).toDouble(),
+        baseCurrency: arguments[5] as String,
+        updatedAt: arguments[6] as int,
+      );
+      final int existingIdx = snapshots.indexWhere(
+        (PortfolioSnapshotEntity s) =>
+            s.portfolioId == portfolioId && s.snapshotDate == snapshotDate,
+      );
+      if (existingIdx >= 0) {
+        snapshots[existingIdx] = incoming.copyWith(id: snapshots[existingIdx].id);
+        return snapshots[existingIdx].id;
+      }
+      _nextSnapshotId++;
+      snapshots.add(incoming);
+      return incoming.id;
+    }
+    return 0;
+  }
+
+  @override
+  Future<int> delete(
+    String table, {
+    String? where,
+    List<Object?>? whereArgs,
+  }) async {
+    if (table == Tables.portfolios && where == 'id = ?' && whereArgs != null) {
+      final int id = whereArgs.first as int;
+      portfolios.removeWhere((PortfolioEntity p) => p.id == id);
+      assets.removeWhere((AssetEntity a) => a.portfolioId == id);
+      liabilities.removeWhere((LiabilityEntity l) => l.portfolioId == id);
+      snapshots.removeWhere((PortfolioSnapshotEntity s) => s.portfolioId == id);
+      return 1;
+    }
+    return 0;
+  }
+
+  @override
+  Future<int> rawUpdate(String sql, [List<Object?>? arguments]) async => 1;
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  Future<T> transaction<T>(
+    Future<T> Function(Transaction txn) action, {
+    bool? exclusive,
+  }) => action(_RecordingTxn(this));
+}
+
+class _RecordingTxn extends Fake implements Transaction {
+  _RecordingTxn(this._db);
+
+  final _RecordingDb _db;
+
+  @override
+  Future<void> execute(String sql, [List<Object?>? arguments]) =>
+      _db.execute(sql, arguments);
+
+  @override
+  Future<List<Map<String, Object?>>> query(
+    String table, {
+    bool? distinct,
+    List<String>? columns,
+    String? where,
+    List<Object?>? whereArgs,
+    String? groupBy,
+    String? having,
+    String? orderBy,
+    int? limit,
+    int? offset,
+  }) => _db.query(
+    table,
+    distinct: distinct,
+    columns: columns,
+    where: where,
+    whereArgs: whereArgs,
+    groupBy: groupBy,
+    having: having,
+    orderBy: orderBy,
+    limit: limit,
+    offset: offset,
+  );
+
+  @override
+  Future<int> insert(
+    String table,
+    Map<String, Object?> values, {
+    String? nullColumnHack,
+    ConflictAlgorithm? conflictAlgorithm,
+  }) => _db.insert(
+    table,
+    values,
+    nullColumnHack: nullColumnHack,
+    conflictAlgorithm: conflictAlgorithm,
+  );
+
+  @override
+  Future<int> rawInsert(String sql, [List<Object?>? arguments]) =>
+      _db.rawInsert(sql, arguments);
+
+  @override
+  Future<int> rawUpdate(String sql, [List<Object?>? arguments]) =>
+      _db.rawUpdate(sql, arguments);
+}
+
+class _InMemoryPortfolioDao extends Fake implements PortfolioDao {
+  _InMemoryPortfolioDao(this.items);
+  final List<PortfolioEntity> items;
+
+  @override
+  Future<List<PortfolioEntity>> getAll() async =>
+      List<PortfolioEntity>.unmodifiable(items);
+
+  @override
+  Future<PortfolioEntity?> getById(int id) async {
+    for (final PortfolioEntity p in items) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+}
+
+class _InMemoryAssetDao extends Fake implements AssetDao {
+  final List<AssetEntity> items = <AssetEntity>[];
+  int _nextId = 1;
+
+  @override
+  Future<List<AssetEntity>> getForPortfolio(int portfolioId) async => items
+      .where((AssetEntity a) => a.portfolioId == portfolioId)
+      .toList(growable: false);
+
+  @override
+  Future<AssetEntity?> getById(int id) async {
+    for (final AssetEntity a in items) {
+      if (a.id == id) return a;
+    }
+    return null;
+  }
+
+  @override
+  Future<int> maxPosition(int portfolioId, AssetType type) async => -1;
+
+  @override
+  Future<int> insert(AssetEntity asset) async {
+    final int id = asset.id == 0 ? _nextId++ : asset.id;
+    items.add(asset.copyWith(id: id));
+    return id;
+  }
+
+  @override
+  Future<void> update(AssetEntity asset) async {
+    final int idx = items.indexWhere((AssetEntity a) => a.id == asset.id);
+    if (idx >= 0) items[idx] = asset;
+  }
+
+  @override
+  Future<void> deleteById(int id) async {
+    items.removeWhere((AssetEntity a) => a.id == id);
+  }
+}
+
+class _InMemoryLiabilityDao extends Fake implements LiabilityDao {
+  final List<LiabilityEntity> items = <LiabilityEntity>[];
+  int _nextId = 1;
+
+  @override
+  Future<List<LiabilityEntity>> getForPortfolio(int portfolioId) async => items
+      .where((LiabilityEntity l) => l.portfolioId == portfolioId)
+      .toList(growable: false);
+
+  @override
+  Future<LiabilityEntity?> getById(int id) async {
+    for (final LiabilityEntity l in items) {
+      if (l.id == id) return l;
+    }
+    return null;
+  }
+
+  @override
+  Future<int> maxPosition(int portfolioId, LiabilityType type) async => -1;
+
+  @override
+  Future<int> insert(LiabilityEntity liability) async {
+    final int id = liability.id == 0 ? _nextId++ : liability.id;
+    items.add(liability.copyWith(id: id));
+    return id;
+  }
+
+  @override
+  Future<void> update(LiabilityEntity liability) async {
+    final int idx = items.indexWhere(
+      (LiabilityEntity l) => l.id == liability.id,
+    );
+    if (idx >= 0) items[idx] = liability;
+  }
+
+  @override
+  Future<void> deleteById(int id) async {
+    items.removeWhere((LiabilityEntity l) => l.id == id);
+  }
+}
+
+class _InMemorySnapshotDao extends Fake implements PortfolioSnapshotDao {
+  final List<PortfolioSnapshotEntity> rows = <PortfolioSnapshotEntity>[];
+  int upsertCalls = 0;
+
+  @override
+  Future<List<PortfolioSnapshotEntity>> getForPortfolio(int portfolioId) async {
+    final List<PortfolioSnapshotEntity> list = rows
+        .where((PortfolioSnapshotEntity s) => s.portfolioId == portfolioId)
+        .toList();
+    list.sort((a, b) => a.snapshotDate.compareTo(b.snapshotDate));
+    return list;
+  }
+
+  @override
+  Future<PortfolioSnapshotEntity?> getForPortfolioOnDate(
+    int portfolioId,
+    String snapshotDate,
+  ) async {
+    for (final PortfolioSnapshotEntity s in rows) {
+      if (s.portfolioId == portfolioId && s.snapshotDate == snapshotDate) {
+        return s;
+      }
+    }
+    return null;
+  }
+
+  @override
+  Future<bool> hasAnyForPortfolio(int portfolioId) async =>
+      rows.any((PortfolioSnapshotEntity s) => s.portfolioId == portfolioId);
+
+  @override
+  Future<void> upsert(PortfolioSnapshotEntity snapshot) async {
+    upsertCalls++;
+    final int idx = rows.indexWhere(
+      (PortfolioSnapshotEntity s) =>
+          s.portfolioId == snapshot.portfolioId &&
+          s.snapshotDate == snapshot.snapshotDate,
+    );
+    if (idx >= 0) {
+      rows[idx] = snapshot.copyWith(id: rows[idx].id);
+    } else {
+      rows.add(snapshot.copyWith(id: rows.length + 1));
+    }
+  }
+}
+
+class _ShellPortfolios extends Fake implements PortfolioRepository {
+  @override
+  Stream<List<PortfolioEntity>> observeAll() =>
+      Stream<List<PortfolioEntity>>.value(const <PortfolioEntity>[
+        PortfolioEntity(
+          id: 1,
+          name: 'Personal',
+          isDefault: true,
+          createdAt: 0,
+          updatedAt: 0,
+        ),
+      ]);
+
+  @override
+  Future<int> ensureDefaultPortfolio([
+    String defaultName = 'My Portfolio',
+  ]) async => 1;
+}
+
+class _ShellAssets extends Fake implements AssetRepository {
+  @override
+  Stream<List<AssetEntity>> observeForPortfolio(int portfolioId) =>
+      Stream<List<AssetEntity>>.value(const <AssetEntity>[
+        AssetEntity(
+          id: 1,
+          portfolioId: 1,
+          type: AssetType.cash,
+          name: 'Reserve',
+          currency: 'INR',
+          manualValue: 600000,
+          createdAt: 0,
+          updatedAt: 0,
+        ),
+      ]);
+}
+
+class _ShellLiabilities extends Fake implements LiabilityRepository {
+  @override
+  Stream<List<LiabilityEntity>> observeForPortfolio(int portfolioId) =>
+      Stream<List<LiabilityEntity>>.value(const <LiabilityEntity>[
+        LiabilityEntity(
+          id: 1,
+          portfolioId: 1,
+          type: LiabilityType.loan,
+          name: 'Car loan',
+          currency: 'INR',
+          amount: 100000,
+          createdAt: 0,
+          updatedAt: 0,
+        ),
+      ]);
+}
+
+class _ShellFx extends Fake implements FxRepository {
+  @override
+  Stream<CurrencyConverter> get converter => Stream<CurrencyConverter>.value(
+    const CurrencyConverter(<String, double>{'INR': 80.0}),
+  );
+
+  @override
+  Future<Result<void>> ensureFreshRates([int maxAgeMillis = 0]) async =>
+      Result<void>.success(null);
+}
+
+class _ShellBackup extends Fake implements BackupRepository {}
+
+class _ShellContainer extends Fake implements AppContainer {
+  _ShellContainer({
+    required this.settingsRepository,
+    required this.snapshotRepository,
+  });
+
+  @override
+  final SettingsRepository settingsRepository;
+  @override
+  final FakeSnapshotRepository snapshotRepository;
+  @override
+  final PortfolioRepository portfolioRepository = _ShellPortfolios();
+  @override
+  final AssetRepository assetRepository = _ShellAssets();
+  @override
+  final LiabilityRepository liabilityRepository = _ShellLiabilities();
+  @override
+  final FxRepository fxRepository = _ShellFx();
+  @override
+  final BackupRepository backupRepository = _ShellBackup();
+  @override
+  final AppLockCoordinator appLock = AppLockCoordinator(
+    authenticator: FakeBiometricAuthenticator(),
+  );
+  @override
+  BiometricAuthenticator get biometricAuthenticator =>
+      FakeBiometricAuthenticator();
+}
+
+List<PortfolioSnapshotEntity> _sampleSnapshots({
+  int portfolioId = 1,
+  String currency = 'INR',
+  bool mixedFx = false,
+  bool crossesZero = false,
+}) {
+  if (crossesZero) {
+    return <PortfolioSnapshotEntity>[
+      PortfolioSnapshotEntity(
+        id: 1,
+        portfolioId: portfolioId,
+        snapshotDate: '2026-10-01',
+        totalAssets: 250000,
+        totalLiabilities: 350000,
+        netWorth: -100000,
+        baseCurrency: currency,
+        updatedAt: 1,
+      ),
+      PortfolioSnapshotEntity(
+        id: 2,
+        portfolioId: portfolioId,
+        snapshotDate: '2026-11-10',
+        totalAssets: 420000,
+        totalLiabilities: 300000,
+        netWorth: 120000,
+        baseCurrency: currency,
+        updatedAt: 2,
+      ),
+      PortfolioSnapshotEntity(
+        id: 3,
+        portfolioId: portfolioId,
+        snapshotDate: '2026-12-09',
+        totalAssets: 600000,
+        totalLiabilities: 100000,
+        netWorth: 500000,
+        baseCurrency: currency,
+        updatedAt: 3,
+      ),
+    ];
+  }
+  return <PortfolioSnapshotEntity>[
+    PortfolioSnapshotEntity(
+      id: 1,
+      portfolioId: portfolioId,
+      snapshotDate: '2026-09-15',
+      totalAssets: mixedFx ? 5000 : 400000,
+      totalLiabilities: mixedFx ? 1250 : 100000,
+      netWorth: mixedFx ? 3750 : 300000,
+      baseCurrency: mixedFx ? 'USD' : currency,
+      updatedAt: 1,
+    ),
+    PortfolioSnapshotEntity(
+      id: 2,
+      portfolioId: portfolioId,
+      snapshotDate: '2026-10-20',
+      totalAssets: 500000,
+      totalLiabilities: 120000,
+      netWorth: 380000,
+      baseCurrency: currency,
+      updatedAt: 2,
+    ),
+    PortfolioSnapshotEntity(
+      id: 3,
+      portfolioId: portfolioId,
+      snapshotDate: '2026-11-25',
+      totalAssets: 540000,
+      totalLiabilities: 110000,
+      netWorth: 430000,
+      baseCurrency: currency,
+      updatedAt: 3,
+    ),
+    PortfolioSnapshotEntity(
+      id: 4,
+      portfolioId: portfolioId,
+      snapshotDate: '2026-12-09',
+      totalAssets: 600000,
+      totalLiabilities: 100000,
+      netWorth: 500000,
+      baseCurrency: currency,
+      updatedAt: 4,
+    ),
+  ];
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('Schema v6 & PortfolioSnapshotEntity', () {
+    test('in-place migration from v5 to v6 creates portfolio_snapshots with cascade FK & unique index', () async {
+      final _RecordingDb db = _RecordingDb(userVersion: 5);
+      await AppDatabase.prepareOpen(db);
+
+      expect(db.userVersion, AppDatabase.schemaVersion);
+      expect(AppDatabase.schemaVersion, 6);
+      expect(
+        db.executed.any(
+          (String sql) =>
+              sql.contains('CREATE TABLE IF NOT EXISTS portfolio_snapshots') &&
+              sql.contains('ON DELETE CASCADE'),
+        ),
+        isTrue,
+      );
+      expect(
+        db.executed.any(
+          (String sql) => sql.contains(
+            'CREATE UNIQUE INDEX IF NOT EXISTS index_portfolio_snapshots_portfolioId_date',
+          ),
+        ),
+        isTrue,
+      );
+    });
+
+    test('local day parsing validates real calendar dates and DST-safe span math', () {
+      expect(
+        PortfolioSnapshotEntity.formatLocalDay(DateTime(2026, 3, 5, 23, 59)),
+        '2026-03-05',
+      );
+      expect(
+        PortfolioSnapshotEntity.parseLocalDay('2024-02-29'),
+        DateTime(2024, 2, 29),
+      );
+      expect(PortfolioSnapshotEntity.parseLocalDay('2026-02-29'), isNull);
+      expect(PortfolioSnapshotEntity.parseLocalDay('2026-13-01'), isNull);
+      expect(PortfolioSnapshotEntity.parseLocalDay('not-a-date'), isNull);
+
+      // Spans across both spring-forward and fall-back DST dates cleanly.
+      expect(
+        PortfolioSnapshotEntity.calendarDaysBetween(
+          DateTime(2026, 3, 1),
+          DateTime(2026, 11, 15),
+        ),
+        259,
+      );
+      expect(
+        PortfolioSnapshotEntity.addCalendarDays(DateTime(2026, 3, 7), 3),
+        DateTime(2026, 3, 10),
+      );
+    });
+
+    test('PortfolioDao.deleteById notifies portfolioSnapshots table for cascade deletes', () async {
+      final _RecordingDb raw = _RecordingDb(userVersion: 6);
+      final AppDatabase appDb = AppDatabase(raw);
+      addTearDown(appDb.close);
+      raw.portfolios.add(
+        const PortfolioEntity(
+          id: 7,
+          name: 'Temp',
+          isDefault: false,
+          createdAt: 0,
+          updatedAt: 0,
+        ),
+      );
+
+      final List<Set<String>> notifications = <Set<String>>[];
+      final StreamSubscription<Set<String>> sub = appDb.changes.listen(
+        notifications.add,
+      );
+      addTearDown(sub.cancel);
+
+      await PortfolioDao(appDb).deleteById(7);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(notifications, isNotEmpty);
+      expect(notifications.last, contains(Tables.portfolioSnapshots));
+    });
+  });
+
+  group('PortfolioSnapshotRepository automatic recording & daily upsert', () {
+    test('skips empty/unpriced portfolios, upserts same-day edits without duplicates, and appends on a new day', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'base_currency': 'USD',
+      });
+      final SettingsRepository settings = SettingsRepository(
+        await SharedPreferences.getInstance(),
+      );
+      addTearDown(settings.dispose);
+
+      final _InMemoryPortfolioDao portfolioDao = _InMemoryPortfolioDao(
+        const <PortfolioEntity>[
+          PortfolioEntity(
+            id: 1,
+            name: 'Main',
+            isDefault: true,
+            createdAt: 0,
+            updatedAt: 0,
+          ),
+        ],
+      );
+      final _InMemoryAssetDao assetDao = _InMemoryAssetDao();
+      final _InMemoryLiabilityDao liabilityDao = _InMemoryLiabilityDao();
+      final _InMemorySnapshotDao snapshotDao = _InMemorySnapshotDao();
+      final FxRepository fx = fxRepositoryForTest(
+        rates: const <String, double>{'EUR': 0.8},
+      );
+
+      DateTime now = DateTime(2026, 12, 9, 9, 0);
+      final PortfolioSnapshotRepository snapshots = PortfolioSnapshotRepository(
+        snapshotDao: snapshotDao,
+        portfolioDao: portfolioDao,
+        assetDao: assetDao,
+        liabilityDao: liabilityDao,
+        fxRepository: fx,
+        settingsRepository: settings,
+        clock: () => now,
+      );
+
+      final AssetRepository assetRepo = AssetRepository(
+        assetDao,
+        StockPriceService(
+          StockApi(
+            client: ApiClient(
+              inner: MockClient((_) async => http.Response('{}', 200)),
+            ),
+          ),
+        ),
+        fx,
+        onPortfolioChanged: snapshots.recordForPortfolio,
+      );
+      final LiabilityRepository liabilityRepo = LiabilityRepository(
+        liabilityDao,
+        onPortfolioChanged: snapshots.recordForPortfolio,
+      );
+
+      // Empty portfolio should not create a synthetic 0 snapshot.
+      await snapshots.recordAllPortfolios();
+      expect(snapshotDao.rows, isEmpty);
+
+      // Unpriced offline stock alone should also not record a 0 snapshot yet.
+      await assetRepo.save(
+        const AssetEntity(
+          portfolioId: 1,
+          type: AssetType.stock,
+          name: 'AAPL',
+          currency: 'USD',
+          quantity: 10,
+          symbol: 'AAPL',
+          createdAt: 0,
+          updatedAt: 0,
+        ),
+      );
+      expect(snapshotDao.rows, isEmpty);
+
+      // Adding a valued cash asset records today's snapshot.
+      final int cashId = await assetRepo.save(
+        const AssetEntity(
+          portfolioId: 1,
+          type: AssetType.cash,
+          name: 'Checking',
+          currency: 'USD',
+          manualValue: 10000,
+          createdAt: 0,
+          updatedAt: 0,
+        ),
+      );
+      expect(snapshotDao.rows, hasLength(1));
+      expect(snapshotDao.rows.single.snapshotDate, '2026-12-09');
+      expect(snapshotDao.rows.single.totalAssets, 10000);
+      expect(snapshotDao.rows.single.netWorth, 10000);
+      final int writesAfterFirst = snapshotDao.upsertCalls;
+
+      // Repeated app open on the same day with identical values skips DB write.
+      await snapshots.recordAllPortfolios();
+      expect(snapshotDao.upsertCalls, writesAfterFirst);
+
+      // Adding a liability on the same day upserts the SAME day bucket cleanly.
+      await liabilityRepo.save(
+        const LiabilityEntity(
+          portfolioId: 1,
+          type: LiabilityType.creditCard,
+          name: 'Card',
+          currency: 'USD',
+          amount: 2500,
+          createdAt: 0,
+          updatedAt: 0,
+        ),
+      );
+      expect(snapshotDao.rows, hasLength(1));
+      expect(snapshotDao.rows.single.totalAssets, 10000);
+      expect(snapshotDao.rows.single.totalLiabilities, 2500);
+      expect(snapshotDao.rows.single.netWorth, 7500);
+
+      // Advancing to the next local day creates a new snapshot row.
+      now = DateTime(2026, 12, 10, 8, 30);
+      await assetRepo.save(
+        AssetEntity(
+          id: cashId,
+          portfolioId: 1,
+          type: AssetType.cash,
+          name: 'Checking',
+          currency: 'USD',
+          manualValue: 12000,
+          createdAt: 0,
+          updatedAt: 0,
+        ),
+      );
+      expect(snapshotDao.rows, hasLength(2));
+      expect(snapshotDao.rows.last.snapshotDate, '2026-12-10');
+      expect(snapshotDao.rows.last.netWorth, 9500);
+    });
+
+    test('FxRepository.refreshRates invokes onRatesUpdated to capture updated FX totals', () async {
+      bool called = false;
+      final FxRepository fx = FxRepository(
+        FakeFxRateDao(const <String, double>{}),
+        FxApi(
+          client: ApiClient(
+            inner: MockClient(
+              (_) async => http.Response(
+                jsonEncode(<String, Object?>{
+                  'result': 'success',
+                  'rates': <String, double>{'USD': 1.0, 'INR': 84.0},
+                }),
+                200,
+              ),
+            ),
+          ),
+        ),
+        onRatesUpdated: () async {
+          called = true;
+        },
+      );
+      final Result<void> result = await fx.refreshRates();
+      expect(result.isSuccess, isTrue);
+      expect(called, isTrue);
+    });
+  });
+
+  group('Encrypted .okanzo backup & restore with snapshots', () {
+    test('round-trips snapshot history in encrypted .okanzo export/import and stays backward-compatible with legacy backups', () async {
+      final _RecordingDb raw = _RecordingDb(userVersion: 6);
+      final AppDatabase appDb = AppDatabase(raw);
+      addTearDown(appDb.close);
+
+      raw.portfolios.add(
+        const PortfolioEntity(
+          id: 1,
+          name: 'Personal',
+          isDefault: true,
+          createdAt: 10,
+          updatedAt: 10,
+        ),
+      );
+      raw.assets.add(
+        const AssetEntity(
+          id: 1,
+          portfolioId: 1,
+          type: AssetType.cash,
+          name: 'Cash',
+          currency: 'USD',
+          manualValue: 5000,
+          createdAt: 10,
+          updatedAt: 10,
+        ),
+      );
+      raw.snapshots.addAll(<PortfolioSnapshotEntity>[
+        const PortfolioSnapshotEntity(
+          id: 1,
+          portfolioId: 1,
+          snapshotDate: '2026-11-01',
+          totalAssets: 4200,
+          totalLiabilities: 200,
+          netWorth: 4000,
+          baseCurrency: 'USD',
+          updatedAt: 100,
+        ),
+        const PortfolioSnapshotEntity(
+          id: 2,
+          portfolioId: 1,
+          snapshotDate: '2026-12-09',
+          totalAssets: 5000,
+          totalLiabilities: 0,
+          netWorth: 5000,
+          baseCurrency: 'USD',
+          updatedAt: 200,
+        ),
+      ]);
+
+      final BackupRepository repo = BackupRepository(
+        PortfolioDao(appDb),
+        AssetDao(appDb),
+        LiabilityDao(appDb),
+        PortfolioSnapshotDao(appDb),
+      );
+
+      final Uint8List encrypted = await repo.export(<int>[1], 'secret-pass');
+      final ImportResult restored = await repo.import(encrypted, 'secret-pass');
+
+      expect(restored.portfolios, 1);
+      expect(restored.assets, 1);
+      expect(restored.snapshots, 2);
+      // Newly created portfolio gets id 2 with its own re-parented snapshots.
+      final List<PortfolioSnapshotEntity> importedSnaps = raw.snapshots
+          .where((PortfolioSnapshotEntity s) => s.portfolioId == 2)
+          .toList();
+      expect(importedSnaps, hasLength(2));
+      expect(importedSnaps.first.snapshotDate, '2026-11-01');
+      expect(importedSnaps.last.netWorth, 5000);
+
+      // Legacy backup without a "snapshots" key restores cleanly with 0 snapshots.
+      final Uint8List legacyJson = Uint8List.fromList(
+        utf8.encode(
+          jsonEncode(<String, Object?>{
+            'schema': 1,
+            'app': 'Okanzo',
+            'exportedAt': 1700000000000,
+            'portfolios': <Object?>[
+              <String, Object?>{
+                'name': 'Legacy Portfolio',
+                'isDefault': false,
+                'assets': <Object?>[
+                  <String, Object?>{
+                    'type': 'CASH',
+                    'name': 'Wallet',
+                    'currency': 'USD',
+                    'manualValue': 100.0,
+                    'position': 0,
+                  },
+                ],
+                'liabilities': const <Object?>[],
+              },
+            ],
+          }),
+        ),
+      );
+      final Uint8List legacyEncrypted = await BackupCrypto.encryptAsync(
+        legacyJson,
+        'legacy-pass',
+      );
+      final ImportResult legacyResult = await repo.import(
+        legacyEncrypted,
+        'legacy-pass',
+      );
+      expect(legacyResult.portfolios, 1);
+      expect(legacyResult.assets, 1);
+      expect(legacyResult.snapshots, 0);
+    });
+
+    test('backupToSnapshot rejects malformed dates and non-finite amounts', () {
+      expect(
+        backupToSnapshot(
+          const BackupSnapshot(
+            snapshotDate: '2026-02-30',
+            totalAssets: 100,
+            totalLiabilities: 0,
+            netWorth: 100,
+            baseCurrency: 'USD',
+          ),
+          1,
+          1000,
+        ),
+        isNull,
+      );
+      expect(
+        backupToSnapshot(
+          const BackupSnapshot(
+            snapshotDate: '2026-12-09',
+            totalAssets: double.nan,
+            totalLiabilities: 0,
+            netWorth: 100,
+            baseCurrency: 'USD',
+          ),
+          1,
+          1000,
+        ),
+        isNull,
+      );
+    });
+  });
+
+  group('TrendSeries & monotone cubic spline', () {
+    test('converts mixed base-currency points with cached FX and filters ranges cleanly', () {
+      final TrendSeries series = buildTrendSeries(
+        snapshots: _sampleSnapshots(mixedFx: true),
+        displayCurrency: 'INR',
+        converter: const CurrencyConverter(<String, double>{'INR': 80.0}),
+        range: TrendRange.threeMonths,
+      );
+
+      expect(series.hasCurve, isTrue);
+      expect(series.hasConvertedPoints, isTrue);
+      expect(series.hasApproximateConversions, isFalse);
+      // 3750 USD * 80 = 300,000 INR.
+      expect(series.visiblePoints.first.netWorth, closeTo(300000, 0.01));
+      expect(series.visiblePoints.first.sourceCurrency, 'USD');
+      expect(series.visiblePoints.first.isConverted, isTrue);
+      expect(series.visiblePoints.last.isConverted, isFalse);
+
+      // 1M range includes a leading anchor point before cutoff so the curve stays continuous.
+      final TrendSeries oneMonth = buildTrendSeries(
+        snapshots: _sampleSnapshots(mixedFx: true),
+        displayCurrency: 'INR',
+        converter: const CurrencyConverter(<String, double>{'INR': 80.0}),
+        range: TrendRange.oneMonth,
+      );
+      expect(oneMonth.visiblePoints.length, 3);
+      expect(oneMonth.visiblePoints.first.snapshotDate, '2026-10-20');
+      expect(oneMonth.isShorterThanRange, isFalse);
+    });
+
+    test('delta omits percentage when starting below zero and computes monotonicity without overshoot', () {
+      final TrendSeries negSeries = buildTrendSeries(
+        snapshots: _sampleSnapshots(crossesZero: true),
+        displayCurrency: 'INR',
+        converter: const CurrencyConverter.empty(),
+        range: TrendRange.threeMonths,
+      );
+      final TrendDelta delta = negSeries.overallDelta!;
+      expect(delta.direction, TrendDirection.up);
+      expect(delta.amountChange, 600000);
+      expect(delta.percentChange, isNull);
+      expect(delta.startValue, -100000);
+
+      // Sharp step data: Fritsch-Carlson must never overshoot above max or below min.
+      final List<({double x, double y})> stepPts = <({double x, double y})>[
+        (x: 0, y: 100),
+        (x: 50, y: 100),
+        (x: 100, y: 10),
+        (x: 150, y: 10),
+        (x: 200, y: 80),
+      ];
+      final List<CubicCurveSegment> segs = computeMonotoneCubicSegments(stepPts);
+      expect(segs, hasLength(4));
+      for (int i = 0; i < segs.length; i++) {
+        final double y0 = stepPts[i].y;
+        final double y1 = stepPts[i + 1].y;
+        final double lo = y0 < y1 ? y0 : y1;
+        final double hi = y0 > y1 ? y0 : y1;
+        expect(segs[i].c1y, inInclusiveRange(lo - 1e-6, hi + 1e-6));
+        expect(segs[i].c2y, inInclusiveRange(lo - 1e-6, hi + 1e-6));
+      }
+    });
+  });
+
+  group('Hybrid Home sparkline & Statistics scrubbable trend UI', () {
+    test('FinanceColors expose exact issue #68 sage line colors', () {
+      expect(FinanceColors.light.trendLine, const Color(0xFF3D6249));
+      expect(FinanceColors.dark.trendLine, const Color(0xFFC1E1BD));
+      expect(trendSageLight, const Color(0xFF3D6249));
+      expect(trendSageDark, const Color(0xFFC1E1BD));
+    });
+
+    testWidgets('Home sparkline strip respects currency toggle, Hide balances, Simple net worth, and opens Statistics on tap', (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'base_currency': 'INR',
+        'simple_net_worth': true,
+        'last_seen_version': AppReleaseNotes.currentVersion,
+      });
+      final SettingsRepository settings = SettingsRepository(
+        await SharedPreferences.getInstance(),
+      );
+      addTearDown(settings.dispose);
+      final FakeSnapshotRepository snapshots = FakeSnapshotRepository(
+        <int, List<PortfolioSnapshotEntity>>{1: _sampleSnapshots()},
+      );
+      addTearDown(snapshots.dispose);
+
+      final _ShellContainer container = _ShellContainer(
+        settingsRepository: settings,
+        snapshotRepository: snapshots,
+      );
+
+      await tester.pumpWidget(
+        AppScope(
+          container: container,
+          child: MaterialApp(
+            theme: buildTheme(brightness: Brightness.light),
+            darkTheme: buildTheme(
+              brightness: Brightness.dark,
+              appTheme: AppTheme.midnight,
+            ),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: const AppShell(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Hybrid sparkline strip appears inside NetWorthCard on Home.
+      expect(find.byKey(const ValueKey<String>('net-worth-trend-strip')), findsOneWidget);
+      expect(find.text('3M trend'), findsOneWidget);
+      expect(find.text('4 local snapshots'), findsOneWidget);
+      expect(find.textContaining('+66.7%'), findsOneWidget);
+
+      // Toggling INR -> USD pill updates the sparkline strip delta currency too.
+      await tester.tap(find.text('USD'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(r'$2.5K (+66.7%)'), findsOneWidget);
+
+      // Hide balances masks monetary amount in delta pill while keeping % change.
+      await settings.setHideBalances(true);
+      await tester.pumpAndSettle();
+      final Text hiddenDelta = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('net-worth-trend-strip-delta')),
+          matching: find.byType(Text),
+        ),
+      );
+      expect(hiddenDelta.data, '↗ +66.7%');
+      await settings.setHideBalances(false);
+      await tester.pumpAndSettle();
+
+      // Tapping the sparkline strip opens Statistics with NetWorthTrendCard at the top.
+      await tester.tap(find.byKey(const ValueKey<String>('net-worth-trend-strip')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey<String>('net-worth-trend-card')), findsOneWidget);
+      expect(find.text('Net worth over time'), findsOneWidget);
+      expect(find.text('Overview'), findsOneWidget);
+    });
+
+    testWidgets('NetWorthTrendCard supports tap/drag scrubbing, keyboard navigation, A&L overlay, Hide balances, Simple net worth, Day-1, and FX provenance', (WidgetTester tester) async {
+      TrendRange activeRange = TrendRange.threeMonths;
+      bool showBreakdown = false;
+      bool hideBalances = false;
+      bool simpleNetWorth = true;
+      List<PortfolioSnapshotEntity> rawSnaps = _sampleSnapshots(mixedFx: true);
+      int? pinned;
+
+      await tester.pumpWidget(
+        StatefulBuilder(
+          builder: (BuildContext context, StateSetter setState) {
+            final TrendSeries series = buildTrendSeries(
+              snapshots: rawSnaps,
+              displayCurrency: 'INR',
+              converter: const CurrencyConverter(<String, double>{'INR': 80.0}),
+              range: activeRange,
+            );
+            return MaterialApp(
+              theme: buildTheme(brightness: Brightness.dark),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: <Widget>[
+                      NetWorthTrendCard(
+                        series: series,
+                        hideBalances: hideBalances,
+                        simpleNetWorth: simpleNetWorth,
+                        showBreakdownSeries: showBreakdown,
+                        pinnedIndex: pinned,
+                        onPinnedIndexChanged: (int? idx) =>
+                            setState(() => pinned = idx),
+                        onRangeChanged: (TrendRange r) => setState(() {
+                          activeRange = r;
+                          pinned = null;
+                        }),
+                        onToggleBreakdownSeries: () =>
+                            setState(() => showBreakdown = !showBreakdown),
+                        now: DateTime(2026, 12, 9),
+                      ),
+                      TextButton(
+                        key: const ValueKey<String>('toggle-hide'),
+                        onPressed: () =>
+                            setState(() => hideBalances = !hideBalances),
+                        child: const Text('Toggle hide'),
+                      ),
+                      TextButton(
+                        key: const ValueKey<String>('toggle-simple'),
+                        onPressed: () =>
+                            setState(() => simpleNetWorth = !simpleNetWorth),
+                        child: const Text('Toggle simple'),
+                      ),
+                      TextButton(
+                        key: const ValueKey<String>('set-day1'),
+                        onPressed: () => setState(() {
+                          rawSnaps = <PortfolioSnapshotEntity>[rawSnaps.last];
+                          pinned = null;
+                        }),
+                        child: const Text('Day 1'),
+                      ),
+                      TextButton(
+                        key: const ValueKey<String>('set-empty'),
+                        onPressed: () => setState(() {
+                          rawSnaps = const <PortfolioSnapshotEntity>[];
+                          pinned = null;
+                        }),
+                        child: const Text('Empty'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Verify initial readout & FX provenance badge.
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey<String>('trend-headline-value')))
+            .data,
+        CurrencyUtil.formatCompact(500000, 'INR'),
+      );
+      expect(
+        find.byKey(const ValueKey<String>('trend-fx-provenance')),
+        findsOneWidget,
+      );
+
+      // Tap near the left edge of the chart to pin the earliest snapshot (converted from USD).
+      final Offset leftEdge =
+          tester.getTopLeft(find.byKey(const ValueKey<String>('trend-chart-canvas'))) +
+          const Offset(12, 80);
+      await tester.tapAt(leftEdge);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('trend-inspect-date-pill')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('from USD'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey<String>('trend-headline-value')))
+            .data,
+        CurrencyUtil.formatCompact(300000, 'INR'),
+      );
+
+      // Keyboard navigation steps forward & Escape clears pin.
+      final Focus focus = tester.widget<Focus>(
+        find
+            .ancestor(
+              of: find.byKey(const ValueKey<String>('trend-chart-canvas')),
+              matching: find.byType(Focus),
+            )
+            .first,
+      );
+      final Element canvasEl = tester.element(
+        find.byKey(const ValueKey<String>('trend-chart-canvas')),
+      );
+      Focus.of(canvasEl).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey<String>('trend-headline-value')))
+            .data,
+        CurrencyUtil.formatCompact(380000, 'INR'),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('trend-inspect-date-pill')),
+        findsNothing,
+      );
+      expect(focus.onKeyEvent, isNotNull);
+
+      // Toggle A & L overlay.
+      await tester.tap(find.byKey(const ValueKey<String>('trend-series-toggle')));
+      await tester.pumpAndSettle();
+      expect(showBreakdown, isTrue);
+
+      // Switch range to 1M and verify range callback.
+      await tester.tap(find.byKey(const ValueKey<String>('trend-range-1M')));
+      await tester.pumpAndSettle();
+      expect(activeRange, TrendRange.oneMonth);
+
+      // Toggle Simple net worth off -> full formatted amount.
+      await tester.tap(find.byKey(const ValueKey<String>('toggle-simple')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey<String>('trend-headline-value')))
+            .data,
+        CurrencyUtil.format(500000, 'INR'),
+      );
+
+      // Toggle Hide balances -> headline & breakdown masked.
+      await tester.tap(find.byKey(const ValueKey<String>('toggle-hide')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey<String>('trend-headline-value')))
+            .data,
+        CurrencyUtil.masked('INR'),
+      );
+      expect(find.text(CurrencyUtil.maskShort), findsNWidgets(2));
+
+      // Horizontal drag scrubbing updates headline live and snaps back on release.
+      final Offset dragStart =
+          tester.getTopLeft(find.byKey(const ValueKey<String>('trend-chart-canvas'))) +
+          const Offset(20, 80);
+      final TestGesture drag = await tester.startGesture(dragStart);
+      await tester.pump();
+      await drag.moveBy(const Offset(36, 0));
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('trend-inspect-date-pill')),
+        findsOneWidget,
+      );
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('trend-inspect-date-pill')),
+        findsNothing,
+      );
+
+      // Day-1 single snapshot clean state.
+      await tester.tap(find.byKey(const ValueKey<String>('set-day1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey<String>('trend-empty-state')), findsOneWidget);
+      expect(find.text('Tracking started'), findsOneWidget);
+
+      // Empty (0 snapshots) clean state.
+      await tester.tap(find.byKey(const ValueKey<String>('set-empty')));
+      await tester.pumpAndSettle();
+      expect(find.text('No trend history yet'), findsOneWidget);
+
+      // Crosses-zero series shows "From -..." sub-note instead of misleading negative %.
+      final TrendSeries zeroCrossSeries = buildTrendSeries(
+        snapshots: _sampleSnapshots(crossesZero: true),
+        displayCurrency: 'INR',
+        converter: const CurrencyConverter.empty(),
+        range: TrendRange.threeMonths,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(brightness: Brightness.light),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: NetWorthTrendCard(
+                series: zeroCrossSeries,
+                hideBalances: false,
+                simpleNetWorth: true,
+                showBreakdownSeries: false,
+                onRangeChanged: (_) {},
+                onToggleBreakdownSeries: () {},
+                now: DateTime(2026, 12, 9),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('trend-delta-subnote')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('From -'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(
+              find.descendant(
+                of: find.byKey(const ValueKey<String>('trend-delta-pill')),
+                matching: find.byType(Text),
+              ),
+            )
+            .data,
+        isNot(contains('%')),
+      );
+    });
+
+    test('all new trend localization keys are translated across all 20 non-English locales', () {
+      const List<String> keys = <String>[
+        'Net worth over time',
+        '{range} trend',
+        'Tracking started',
+        'Day 1',
+        'Day 1 snapshot saved',
+        '{count} local snapshots',
+        '1 snapshot saved on device',
+        'Local snapshot history',
+        'Past {range} · {count} snapshots',
+        'All recorded history · {count} snapshots',
+        'Latest',
+        'All',
+        'Today',
+        'No change',
+        'Up',
+        'Down',
+        'From {amount}',
+        'Started below zero',
+        'from {currency}',
+        'Showing all {days} days recorded so far',
+        'Drag or tap curve to inspect',
+        'Converted via cached FX',
+        'Some historical values are approximate',
+        'Snapshot saved · {date}',
+        'Okanzo saves one daily snapshot privately on this device. Your trend curve appears after a second day is recorded.',
+        'No trend history yet',
+        'Add a holding to capture your first local snapshot on this device.',
+        'Open full net worth trend in Statistics',
+        'Show assets and liabilities lines',
+        'Net worth trend chart',
+        'Balances hidden',
+        'Imported {portfolios} portfolio(s), {assets} assets, {liabilities} liabilities, {snapshots} snapshots',
+      ];
+      for (final Locale locale in AppLocalizations.supportedLocales.skip(1)) {
+        final AppLocalizations l10n = AppLocalizations(locale);
+        for (final String key in keys) {
+          final String translated = l10n.text(key);
+          expect(translated.trim(), isNotEmpty, reason: '$locale: $key');
+          expect(translated, isNot(key), reason: '$locale: $key');
+        }
+      }
+    });
+  });
+}

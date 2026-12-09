@@ -155,11 +155,14 @@ final ColorScheme glassDarkColors = _withSurfaceTones(
   ),
 );
 
-// Semantic colors for positive (assets) and non-alarmist warm terracotta liabilities.
+// Semantic colors for positive (assets), non-alarmist warm terracotta
+// liabilities, and the calm sage net-worth trend curve.
 const Color positiveGreen = Color(0xFF3B674A);
 const Color positiveGreenDark = Color(0xFFA8D4AE);
 const Color negativeTerracotta = Color(0xFF8B492D);
 const Color negativeTerracottaDark = Color(0xFFF1B594);
+const Color trendSageLight = Color(0xFF3D6249);
+const Color trendSageDark = Color(0xFFC1E1BD);
 const Color negativeRed = Color(0xFFBA1A1A);
 const Color negativeRedDark = Color(0xFFFFB4AB);
 

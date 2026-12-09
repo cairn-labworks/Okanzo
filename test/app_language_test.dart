@@ -12,6 +12,7 @@ import 'package:okanzo/data/repository/currency_converter.dart';
 import 'package:okanzo/data/repository/fx_repository.dart';
 import 'package:okanzo/data/repository/liability_repository.dart';
 import 'package:okanzo/data/repository/portfolio_repository.dart';
+import 'package:okanzo/data/repository/portfolio_snapshot_repository.dart';
 import 'package:okanzo/data/repository/settings_repository.dart';
 import 'package:okanzo/di/app_container.dart';
 import 'package:okanzo/domain/model/app_language.dart';
@@ -24,6 +25,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:okanzo/util/app_lock_coordinator.dart';
 
 import 'helpers/fake_biometric_authenticator.dart';
+import 'helpers/fake_snapshot_repository.dart';
 
 class _PortfolioRepository extends Fake implements PortfolioRepository {
   @override
@@ -87,6 +89,10 @@ class _Container extends Fake implements AppContainer {
 
   @override
   final FxRepository fxRepository = _FxRepository();
+
+  @override
+  final PortfolioSnapshotRepository snapshotRepository =
+      FakeSnapshotRepository();
 
   @override
   final AssetRepository assetRepository = _AssetRepository();

@@ -71,6 +71,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       portfolioRepository: container.portfolioRepository,
       fxRepository: container.fxRepository,
       backupRepository: container.backupRepository,
+      snapshotRepository: container.snapshotRepository,
     )..addListener(_onChanged);
   }
 
@@ -637,16 +638,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (password == null || !mounted) return;
       final Uint8List bytes = await file.readAsBytes();
       final ImportResult result = await viewModel.importBackup(bytes, password);
-      viewModel.postMessage(
-        localizations
-            .text(
-              'Imported {portfolios} portfolio(s), {assets} assets, '
-              '{liabilities} liabilities',
-            )
-            .replaceAll('{portfolios}', '${result.portfolios}')
-            .replaceAll('{assets}', '${result.assets}')
-            .replaceAll('{liabilities}', '${result.liabilities}'),
-      );
+      final String importSummary = result.snapshots > 0
+          ? localizations
+                .text(
+                  'Imported {portfolios} portfolio(s), {assets} assets, '
+                  '{liabilities} liabilities, {snapshots} snapshots',
+                )
+                .replaceAll('{portfolios}', '${result.portfolios}')
+                .replaceAll('{assets}', '${result.assets}')
+                .replaceAll('{liabilities}', '${result.liabilities}')
+                .replaceAll('{snapshots}', '${result.snapshots}')
+          : localizations
+                .text(
+                  'Imported {portfolios} portfolio(s), {assets} assets, '
+                  '{liabilities} liabilities',
+                )
+                .replaceAll('{portfolios}', '${result.portfolios}')
+                .replaceAll('{assets}', '${result.assets}')
+                .replaceAll('{liabilities}', '${result.liabilities}');
+      viewModel.postMessage(importSummary);
     } catch (error) {
       viewModel.postMessage(
         localizations

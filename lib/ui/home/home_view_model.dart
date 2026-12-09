@@ -5,16 +5,19 @@ import 'package:flutter/foundation.dart';
 import '../../data/local/entity/asset_entity.dart';
 import '../../data/local/entity/liability_entity.dart';
 import '../../data/local/entity/portfolio_entity.dart';
+import '../../data/local/entity/portfolio_snapshot_entity.dart';
 import '../../data/repository/asset_repository.dart';
 import '../../data/repository/currency_converter.dart';
 import '../../data/repository/fx_repository.dart';
 import '../../data/repository/liability_repository.dart';
 import '../../data/repository/net_worth_calculator.dart';
 import '../../data/repository/portfolio_repository.dart';
+import '../../data/repository/portfolio_snapshot_repository.dart';
 import '../../data/repository/settings_repository.dart';
 import '../../domain/model/asset_type.dart';
 import '../../domain/model/liability_type.dart';
 import '../../domain/model/net_worth_summary.dart';
+import '../../domain/model/net_worth_trend.dart';
 import '../../util/category_order.dart';
 import '../../util/collections.dart';
 import '../../util/result.dart';
@@ -29,6 +32,7 @@ class HomeState {
     this.baseCurrency = 'USD',
     this.displayInUsd = false,
     NetWorthSummary? summary,
+    this.trendSeries,
     this.assetGroups = const <AssetCategoryGroup>[],
     this.liabilityGroups = const <LiabilityCategoryGroup>[],
     this.isRefreshing = false,
@@ -42,6 +46,7 @@ class HomeState {
   final String baseCurrency;
   final bool displayInUsd;
   final NetWorthSummary? _summary;
+  final TrendSeries? trendSeries;
   final List<AssetCategoryGroup> assetGroups;
   final List<LiabilityCategoryGroup> liabilityGroups;
   final bool isRefreshing;
@@ -78,11 +83,13 @@ class HomeViewModel extends ChangeNotifier {
     required AssetRepository assetRepository,
     required LiabilityRepository liabilityRepository,
     required FxRepository fxRepository,
+    PortfolioSnapshotRepository? snapshotRepository,
   }) : _settingsRepository = settingsRepository,
        _portfolioRepository = portfolioRepository,
        _assetRepository = assetRepository,
        _liabilityRepository = liabilityRepository,
-       _fxRepository = fxRepository {
+       _fxRepository = fxRepository,
+       _snapshotRepository = snapshotRepository {
     _start();
   }
 
@@ -91,6 +98,7 @@ class HomeViewModel extends ChangeNotifier {
   final AssetRepository _assetRepository;
   final LiabilityRepository _liabilityRepository;
   final FxRepository _fxRepository;
+  final PortfolioSnapshotRepository? _snapshotRepository;
 
   static const NetWorthCalculator _calculator = NetWorthCalculator();
 
@@ -99,12 +107,14 @@ class HomeViewModel extends ChangeNotifier {
   StreamSubscription<CurrencyConverter>? _converterSub;
   StreamSubscription<List<AssetEntity>>? _assetSub;
   StreamSubscription<List<LiabilityEntity>>? _liabilitySub;
+  StreamSubscription<List<PortfolioSnapshotEntity>>? _snapshotSub;
 
   AppSettings? _settings;
   List<PortfolioEntity> _portfolios = const <PortfolioEntity>[];
   CurrencyConverter _converter = const CurrencyConverter.empty();
   List<AssetEntity> _assets = const <AssetEntity>[];
   List<LiabilityEntity> _liabilities = const <LiabilityEntity>[];
+  List<PortfolioSnapshotEntity> _snapshots = const <PortfolioSnapshotEntity>[];
   int? _defaultPortfolioId;
   int? _watchedPortfolioId;
   bool _refreshing = false;
@@ -114,6 +124,7 @@ class HomeViewModel extends ChangeNotifier {
   bool _loadedLiabilities = false;
   bool _ensuringDefaultPortfolio = false;
   bool _startedBackgroundFxCheck = false;
+  bool _recordedOpenSnapshot = false;
   bool _disposed = false;
 
   HomeState _state = const HomeState();
@@ -215,6 +226,11 @@ class HomeViewModel extends ChangeNotifier {
     final PriceRefreshResult result = await _assetRepository.refreshAllPrices(
       active.id,
     );
+    try {
+      await _snapshotRepository?.recordForPortfolio(active.id);
+    } on Object {
+      // Snapshot capture must never block completing a refresh.
+    }
     _refreshing = false;
     _message = result.total == 0
         ? (fxResult.isOffline ? Result.offlineMessage : 'Prices up to date')
@@ -325,6 +341,7 @@ class HomeViewModel extends ChangeNotifier {
     }
 
     _scheduleBackgroundFxCheck();
+    _scheduleOpenSnapshot();
 
     final NetWorthSummary summary = _calculator.calculate(
       assets: _assets,
@@ -332,6 +349,14 @@ class HomeViewModel extends ChangeNotifier {
       baseCurrency: effectiveCurrency,
       converter: _converter,
     );
+    final TrendSeries? trendSeries = _snapshotRepository == null
+        ? null
+        : buildTrendSeries(
+            snapshots: _snapshots,
+            displayCurrency: effectiveCurrency,
+            converter: _converter,
+            range: TrendRange.threeMonths,
+          );
 
     _state = HomeState(
       loading: false,
@@ -340,6 +365,7 @@ class HomeViewModel extends ChangeNotifier {
       baseCurrency: settings.baseCurrency,
       displayInUsd: effectiveDisplayUsd,
       summary: summary,
+      trendSeries: trendSeries,
       assetGroups: _buildAssetGroups(active.id, effectiveCurrency),
       liabilityGroups: _buildLiabilityGroups(active.id, effectiveCurrency),
       isRefreshing: _refreshing,
@@ -355,13 +381,23 @@ class HomeViewModel extends ChangeNotifier {
     unawaited(_fxRepository.ensureFreshRates());
   }
 
+  void _scheduleOpenSnapshot() {
+    if (_recordedOpenSnapshot || _snapshotRepository == null) return;
+    _recordedOpenSnapshot = true;
+    unawaited(
+      _snapshotRepository.recordAllPortfolios().catchError((Object _) {}),
+    );
+  }
+
   void _watchPortfolio(int? portfolioId) {
     if (portfolioId == _watchedPortfolioId) return;
     _watchedPortfolioId = portfolioId;
     _assetSub?.cancel();
     _liabilitySub?.cancel();
+    _snapshotSub?.cancel();
     _assets = const <AssetEntity>[];
     _liabilities = const <LiabilityEntity>[];
+    _snapshots = const <PortfolioSnapshotEntity>[];
     _loadedAssets = false;
     _loadedLiabilities = false;
     if (portfolioId == null) return;
@@ -377,6 +413,12 @@ class HomeViewModel extends ChangeNotifier {
         .listen((List<LiabilityEntity> liabilities) {
           _liabilities = liabilities;
           _loadedLiabilities = true;
+          _rebuild();
+        });
+    _snapshotSub = _snapshotRepository
+        ?.observeForPortfolio(portfolioId)
+        .listen((List<PortfolioSnapshotEntity> snapshots) {
+          _snapshots = snapshots;
           _rebuild();
         });
   }
@@ -463,6 +505,7 @@ class HomeViewModel extends ChangeNotifier {
     _converterSub?.cancel();
     _assetSub?.cancel();
     _liabilitySub?.cancel();
+    _snapshotSub?.cancel();
     super.dispose();
   }
 }

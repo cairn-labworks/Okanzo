@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../data/local/entity/portfolio_entity.dart';
 import '../../di/app_container.dart';
+import '../../domain/model/net_worth_trend.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/currency_util.dart';
 import '../components/donut_chart.dart';
+import '../components/net_worth_trend_card.dart';
 import '../components/ui_components.dart';
 import '../theme/colors.dart';
 import '../theme/motion.dart';
@@ -25,6 +27,7 @@ class StatisticsScreen extends StatefulWidget {
 
 class _StatisticsScreenState extends State<StatisticsScreen> {
   StatisticsViewModel? _viewModel;
+  int? _trendSelection;
   int? _overviewSelection;
   int? _assetsSelection;
   int? _liabilitiesSelection;
@@ -40,6 +43,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       assetRepository: container.assetRepository,
       liabilityRepository: container.liabilityRepository,
       fxRepository: container.fxRepository,
+      snapshotRepository: container.snapshotRepository,
     );
   }
 
@@ -51,6 +55,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
   void _clearAllSelections() {
     setState(() {
+      _trendSelection = null;
       _overviewSelection = null;
       _assetsSelection = null;
       _liabilitiesSelection = null;
@@ -113,31 +118,48 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                       right: 24,
                     ),
                     children: <Widget>[
-                      _ChartCard(
-                        title: 'Overview'.tr(context),
-                        subtitle: 'Assets vs. liabilities'.tr(context),
-                        slices: <PieSlice>[
-                          if (state.totalAssets > 0)
-                            PieSlice(
-                              'Assets'.tr(context),
-                              state.totalAssets,
-                              finance.positive,
-                            ),
-                          if (state.totalLiabilities > 0)
-                            PieSlice(
-                              'Liabilities'.tr(context),
-                              state.totalLiabilities,
-                              finance.negative,
-                            ),
-                        ],
-                        defaultCenterLabel: 'Net worth'.tr(context),
-                        defaultCenterValue: state.netWorth,
-                        baseCurrency: state.baseCurrency,
+                      NetWorthTrendCard(
+                        series: state.trendSeries,
                         hideBalances: state.hideBalances,
-                        selectedIndex: _overviewSelection,
-                        onSelectedChange: (int? index) =>
-                            setState(() => _overviewSelection = index),
+                        simpleNetWorth: state.simpleNetWorth,
+                        showBreakdownSeries: state.showTrendBreakdown,
+                        pinnedIndex: _trendSelection,
+                        onPinnedIndexChanged: (int? index) =>
+                            setState(() => _trendSelection = index),
+                        onRangeChanged: (TrendRange range) {
+                          setState(() => _trendSelection = null);
+                          viewModel.setTrendRange(range);
+                        },
+                        onToggleBreakdownSeries: viewModel.toggleTrendBreakdown,
                       ),
+                      if (state.hasHoldings) ...<Widget>[
+                        const SizedBox(height: 16),
+                        _ChartCard(
+                          title: 'Overview'.tr(context),
+                          subtitle: 'Assets vs. liabilities'.tr(context),
+                          slices: <PieSlice>[
+                            if (state.totalAssets > 0)
+                              PieSlice(
+                                'Assets'.tr(context),
+                                state.totalAssets,
+                                finance.positive,
+                              ),
+                            if (state.totalLiabilities > 0)
+                              PieSlice(
+                                'Liabilities'.tr(context),
+                                state.totalLiabilities,
+                                finance.negative,
+                              ),
+                          ],
+                          defaultCenterLabel: 'Net worth'.tr(context),
+                          defaultCenterValue: state.netWorth,
+                          baseCurrency: state.baseCurrency,
+                          hideBalances: state.hideBalances,
+                          selectedIndex: _overviewSelection,
+                          onSelectedChange: (int? index) =>
+                              setState(() => _overviewSelection = index),
+                        ),
+                      ],
                       if (state.hasAssets) ...<Widget>[
                         const SizedBox(height: 16),
                         _ChartCard(

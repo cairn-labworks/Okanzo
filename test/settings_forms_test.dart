@@ -16,6 +16,7 @@ import 'package:okanzo/data/repository/currency_converter.dart';
 import 'package:okanzo/data/repository/fx_repository.dart';
 import 'package:okanzo/data/repository/liability_repository.dart';
 import 'package:okanzo/data/repository/portfolio_repository.dart';
+import 'package:okanzo/data/repository/portfolio_snapshot_repository.dart';
 import 'package:okanzo/data/repository/settings_repository.dart';
 import 'package:okanzo/di/app_container.dart';
 import 'package:okanzo/domain/model/app_language.dart';
@@ -66,6 +67,7 @@ import 'package:okanzo/util/backup_file_picker.dart';
 import 'package:okanzo/util/biometric_authenticator.dart';
 
 import 'helpers/fake_biometric_authenticator.dart';
+import 'helpers/fake_snapshot_repository.dart';
 
 class _Assets extends Fake implements AssetRepository {
   AssetEntity? existing;
@@ -325,6 +327,9 @@ class _Container extends Fake implements AppContainer {
   final _Portfolios portfolioRepository = _Portfolios();
   @override
   final _Rates fxRepository = _Rates();
+  @override
+  final PortfolioSnapshotRepository snapshotRepository =
+      FakeSnapshotRepository();
   @override
   final _Backups backupRepository = _Backups();
   @override
@@ -1597,6 +1602,13 @@ void main() {
         seedHoldings();
         await open(tester, const StatisticsScreen());
         final Finder row = find.widgetWithText(InkWell, 'Liabilities').first;
+        await tester.scrollUntilVisible(
+          row,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(row);
+        await tester.pumpAndSettle();
         final Finder highlight = find.descendant(
           of: row,
           matching: find.byWidgetPredicate(
@@ -4648,6 +4660,12 @@ void main() {
         }
 
         final Finder overviewDonut = find.byType(DonutChart).first;
+        await tester.scrollUntilVisible(
+          overviewDonut,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
         final Finder centerNetWorth = find.descendant(
           of: overviewDonut,
           matching: find.text('₹6,873.17 Cr'),
@@ -4670,7 +4688,10 @@ void main() {
         expectInsideFirstDonutHole(centerNetWorth);
 
         // Exact unrounded values remain visible in the Overview legend rows.
-        final Finder overviewCard = find.byType(Card).first;
+        final Finder overviewCard = find.ancestor(
+          of: overviewDonut,
+          matching: find.byType(Card),
+        );
         expect(
           find.descendant(
             of: overviewCard,
@@ -4687,7 +4708,12 @@ void main() {
         );
 
         // Selecting the small Liabilities row displays exact digits inside the hole.
-        await tester.tap(find.text('Liabilities').first);
+        final Finder overviewLiabilities = find.descendant(
+          of: overviewCard,
+          matching: find.text('Liabilities'),
+        );
+        await tester.ensureVisible(overviewLiabilities);
+        await tester.tap(overviewLiabilities);
         await tester.pumpAndSettle();
         final Finder selectedSmallAmount = find.descendant(
           of: overviewDonut,
@@ -4700,6 +4726,8 @@ void main() {
         );
 
         // Tapping the donut hole clears the slice selection back to Net worth.
+        await tester.ensureVisible(overviewDonut);
+        await tester.pumpAndSettle();
         await tester.tapAt(tester.getCenter(overviewDonut));
         await tester.pumpAndSettle();
         expect(
@@ -4775,6 +4803,12 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
 
+      await tester.scrollUntilVisible(
+        find.byType(DonutChart),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       final Finder overviewDonut = find.byType(DonutChart).first;
       final DonutChart donut = tester.widget<DonutChart>(overviewDonut);
       final Offset center = tester.getCenter(overviewDonut);

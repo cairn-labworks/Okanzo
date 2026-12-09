@@ -34,6 +34,7 @@ class HomeScreen extends StatefulWidget {
     required this.onOpenLiabilityEditor,
     required this.onManagePortfolios,
     required this.onOpenSettings,
+    this.onOpenStatistics,
     this.showBrandMark = true,
     super.key,
   });
@@ -42,6 +43,7 @@ class HomeScreen extends StatefulWidget {
   final void Function(int portfolioId, int liabilityId) onOpenLiabilityEditor;
   final VoidCallback onManagePortfolios;
   final VoidCallback onOpenSettings;
+  final VoidCallback? onOpenStatistics;
   final bool showBrandMark;
 
   @override
@@ -73,6 +75,7 @@ class _HomeScreenState extends State<HomeScreen> {
       assetRepository: container.assetRepository,
       liabilityRepository: container.liabilityRepository,
       fxRepository: container.fxRepository,
+      snapshotRepository: container.snapshotRepository,
     )..addListener(_onViewModelChanged);
   }
 
@@ -237,6 +240,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   onClearFilter: _clearFilter,
                   onOpenAsset: _openAsset,
                   onOpenLiability: _openLiability,
+                  onOpenStatistics: widget.onOpenStatistics,
                   sorts: _sorts,
                   onSort: (String key, HoldingSort sort) =>
                       setState(() => _sorts[key] = sort),
@@ -424,6 +428,7 @@ class _HomeContent extends StatelessWidget {
     required this.onClearFilter,
     required this.onOpenAsset,
     required this.onOpenLiability,
+    this.onOpenStatistics,
     required this.viewModel,
     required this.showAssets,
     required this.onSectionSelected,
@@ -445,6 +450,7 @@ class _HomeContent extends StatelessWidget {
   final VoidCallback onClearFilter;
   final ValueChanged<AssetLine> onOpenAsset;
   final ValueChanged<LiabilityLine> onOpenLiability;
+  final VoidCallback? onOpenStatistics;
   final HomeViewModel viewModel;
   final bool showAssets;
   final ValueChanged<bool> onSectionSelected;
@@ -693,6 +699,8 @@ class _HomeContent extends StatelessWidget {
               configuredBaseCurrency: state.baseCurrency,
               showingUsd: state.displayInUsd,
               onToggleCurrency: viewModel.toggleDisplayCurrency,
+              trendSeries: state.trendSeries,
+              onOpenTrend: onOpenStatistics,
             ),
             const SizedBox(height: 24),
             _HoldingSectionTabs(

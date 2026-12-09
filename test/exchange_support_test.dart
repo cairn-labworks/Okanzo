@@ -19,6 +19,7 @@ import 'package:okanzo/data/remote/stock/stock_search_service.dart';
 import 'package:okanzo/data/repository/asset_repository.dart';
 import 'package:okanzo/data/repository/settings_repository.dart';
 import 'package:okanzo/data/repository/portfolio_repository.dart';
+import 'package:okanzo/data/repository/portfolio_snapshot_repository.dart';
 import 'package:okanzo/data/repository/liability_repository.dart';
 import 'package:okanzo/data/repository/fx_repository.dart';
 import 'package:okanzo/di/app_container.dart';
@@ -36,6 +37,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import 'helpers/fx_test_helpers.dart';
+import 'helpers/fake_snapshot_repository.dart';
 import 'helpers/picker_helpers.dart';
 
 class _AssetDao extends Fake implements AssetDao {
@@ -226,6 +228,9 @@ class _Container extends Fake implements AppContainer {
   final LiabilityRepository liabilityRepository = _Liabilities();
   @override
   final FxRepository fxRepository = fxRepositoryForTest();
+  @override
+  final PortfolioSnapshotRepository snapshotRepository =
+      FakeSnapshotRepository();
 
   @override
   final SettingsRepository settingsRepository;

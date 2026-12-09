@@ -6,12 +6,17 @@ import '../remote/fx/fx_api.dart';
 import 'currency_converter.dart';
 
 class FxRepository {
-  FxRepository(this._dao, this._api);
+  FxRepository(
+    this._dao,
+    this._api, {
+    Future<void> Function()? onRatesUpdated,
+  }) : _onRatesUpdated = onRatesUpdated;
 
   static const int _defaultMaxAgeMillis = 12 * 60 * 60 * 1000; // 12 hours
 
   final FxRateDao _dao;
   final FxApi _api;
+  final Future<void> Function()? _onRatesUpdated;
   CurrencyConverter? _cachedConverter;
   Future<Result<void>>? _inFlightRefresh;
 
@@ -86,6 +91,13 @@ class FxRepository {
       _cachedConverter = null;
       await _dao.upsertAll(entities);
       _cachedConverter = _toConverter(entities);
+      if (_onRatesUpdated != null) {
+        try {
+          await _onRatesUpdated();
+        } on Object {
+          // Snapshot recording must never fail an FX refresh.
+        }
+      }
       return Result<void>.success(null);
     } on Object catch (error) {
       if (isOfflineError(error)) return Result<void>.offline();

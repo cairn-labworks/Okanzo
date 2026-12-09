@@ -12,6 +12,7 @@ import 'package:okanzo/data/repository/currency_converter.dart';
 import 'package:okanzo/data/repository/fx_repository.dart';
 import 'package:okanzo/data/repository/liability_repository.dart';
 import 'package:okanzo/data/repository/portfolio_repository.dart';
+import 'package:okanzo/data/repository/portfolio_snapshot_repository.dart';
 import 'package:okanzo/data/repository/settings_repository.dart';
 import 'package:okanzo/di/app_container.dart';
 import 'package:okanzo/domain/model/asset_type.dart';
@@ -28,6 +29,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import 'helpers/fake_biometric_authenticator.dart';
+import 'helpers/fake_snapshot_repository.dart';
 
 class _RecordingDatabase extends Fake implements Database {
   _RecordingDatabase({required this.userVersion});
@@ -221,6 +223,9 @@ class _FakeContainer extends Fake implements AppContainer {
   final LiabilityRepository liabilityRepository;
   @override
   final FxRepository fxRepository;
+  @override
+  final PortfolioSnapshotRepository snapshotRepository =
+      FakeSnapshotRepository();
   @override
   final BackupRepository backupRepository = _NoopBackupRepository();
   @override
