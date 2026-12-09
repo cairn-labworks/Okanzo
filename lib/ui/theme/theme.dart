@@ -148,24 +148,32 @@ const double shapeExtraLarge = 28;
 
 /// Builds the app theme for the selected [appTheme]. [AppTheme.classic] adapts
 /// to [brightness], while [AppTheme.midnight] keeps the fixed deep-green palette.
+/// [oledDark] applies true-black surfaces to the style's dark palette.
 ThemeData buildTheme({
   required Brightness brightness,
   AppTheme appTheme = AppTheme.classic,
+  bool oledDark = false,
 }) {
   final bool midnight = appTheme == AppTheme.midnight;
-  final bool dark = midnight || brightness == Brightness.dark;
-  final AppStyle appStyle = switch (appTheme) {
+  final bool dark = oledDark || midnight || brightness == Brightness.dark;
+  final AppStyle baseStyle = switch (appTheme) {
     AppTheme.classic => AppStyle.classic,
     AppTheme.midnight => AppStyle.midnight,
     AppTheme.sculpted => AppStyle.sculpted,
     AppTheme.liquidGlass => AppStyle.liquidGlass,
   };
-  final ColorScheme scheme = switch (appTheme) {
+  final ColorScheme baseScheme = switch (appTheme) {
     AppTheme.classic => dark ? darkColors : lightColors,
     AppTheme.midnight => midnightColors,
     AppTheme.sculpted => dark ? sculptedDarkColors : sculptedLightColors,
     AppTheme.liquidGlass => dark ? glassDarkColors : glassLightColors,
   };
+  final AppStyle appStyle = oledDark
+      ? baseStyle.copyWith(isOledDark: true)
+      : baseStyle;
+  final ColorScheme scheme = oledDark
+      ? oledDarkColors(baseScheme, glass: appStyle.isGlass)
+      : baseScheme;
   final Typography typography = Typography.material2021(
     platform: defaultTargetPlatform,
   );
@@ -176,7 +184,7 @@ ThemeData buildTheme({
     useMaterial3: true,
     brightness: dark ? Brightness.dark : Brightness.light,
     colorScheme: scheme,
-    scaffoldBackgroundColor: appStyle.isGlass
+    scaffoldBackgroundColor: appStyle.isGlass && !oledDark
         ? scheme.surface.withValues(alpha: 0)
         : scheme.surface,
     pageTransitionsTheme: AppPageTransitionsTheme(
@@ -251,7 +259,7 @@ ThemeData buildTheme({
       errorMaxLines: 3,
     ),
     appBarTheme: AppBarTheme(
-      backgroundColor: appStyle.isGlass
+      backgroundColor: appStyle.isGlass && !oledDark
           ? scheme.surface.withValues(alpha: .76)
           : scheme.surface,
       foregroundColor: scheme.onSurface,
@@ -313,7 +321,7 @@ ThemeData buildTheme({
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: appStyle.isEnhanced
+      backgroundColor: appStyle.isEnhanced && !oledDark
           ? Colors.transparent
           : scheme.surface,
       surfaceTintColor: Colors.transparent,
@@ -321,7 +329,7 @@ ThemeData buildTheme({
       elevation: 0,
     ),
     navigationRailTheme: NavigationRailThemeData(
-      backgroundColor: appStyle.isEnhanced
+      backgroundColor: appStyle.isEnhanced && !oledDark
           ? Colors.transparent
           : scheme.surface,
       indicatorColor: scheme.secondaryContainer,

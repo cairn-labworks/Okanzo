@@ -75,12 +75,20 @@ void main() {
         AnimationStatus.completed,
         reason: 'Capture $name after its route has finished entering.',
       );
+      final AppThemeMode mode = settings.current.appearanceMode;
+      final bool oled = mode == AppThemeMode.oledDark;
       final AppTheme expected =
           settings.current.themeStyle == AppTheme.classic &&
-              settings.current.appearanceMode == AppThemeMode.dark
+              (mode == AppThemeMode.dark || oled)
           ? AppTheme.midnight
           : settings.current.themeStyle;
       expect(AppStyle.of(page).appTheme, expected, reason: name);
+      if (oled) {
+        final ThemeData theme = Theme.of(page);
+        expect(theme.brightness, Brightness.dark, reason: name);
+        expect(theme.scaffoldBackgroundColor, Colors.black, reason: name);
+        expect(theme.colorScheme.surface, Colors.black, reason: name);
+      }
       expect(tester.takeException(), isNull);
       await binding.takeScreenshot(name);
     }
@@ -164,6 +172,14 @@ void main() {
       await capture('original-light');
       await settings.setAppearanceMode(AppThemeMode.dark);
       await capture('original-dark');
+      await openAppearance();
+      await tap(
+        find.byKey(const ValueKey<AppThemeMode>(AppThemeMode.oledDark)),
+      );
+      expect(settings.current.appearanceMode, AppThemeMode.oledDark);
+      await capture('original-oled-settings');
+      await returnHome();
+      await capture('original-oled-home');
 
       for (final AppTheme style in <AppTheme>[
         AppTheme.sculpted,
@@ -186,33 +202,37 @@ void main() {
         for (final AppThemeMode mode in <AppThemeMode>[
           AppThemeMode.light,
           AppThemeMode.dark,
+          AppThemeMode.oledDark,
         ]) {
           await openAppearance();
           await tap(find.byKey(ValueKey<AppThemeMode>(mode)));
           expect(settings.current.themeStyle, style);
           expect(settings.current.appearanceMode, mode);
+          final String appearance = mode == AppThemeMode.oledDark
+              ? 'oled'
+              : mode.name;
           if (style == AppTheme.liquidGlass) {
-            await capture('$prefix-${mode.name}-settings');
+            await capture('$prefix-$appearance-settings');
           }
           await returnHome();
           final BuildContext home = tester.element(find.byType(HomeScreen));
           expect(AppStyle.of(home).appTheme, style);
           expect(
             Theme.of(home).brightness,
-            mode == AppThemeMode.dark ? Brightness.dark : Brightness.light,
+            mode == AppThemeMode.light ? Brightness.light : Brightness.dark,
           );
           if (find.text('Cash reserve').evaluate().isNotEmpty) {
             await tap(find.text('Cash'));
           }
           await resetHomeScroll();
-          await capture('$prefix-${mode.name}-home');
+          await capture('$prefix-$appearance-home');
 
           if (style == AppTheme.liquidGlass) {
             await tap(find.text('Cash'));
             await tap(find.text('Cash reserve'));
-            await capture('$prefix-${mode.name}-details');
+            await capture('$prefix-$appearance-details');
             await tap(find.text('Edit asset'));
-            await capture('$prefix-${mode.name}-form');
+            await capture('$prefix-$appearance-form');
             await tester.pageBack();
             await settle();
           }

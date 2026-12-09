@@ -2,7 +2,7 @@
 <!--
   Okanzo — Canonical Living UX Prototype (docs/prototypes/okanzo.prototype.html)
   Kept in sync with cairn-labworks/Okanzo main (v1.7.1) + active UX work:
-  - Theme styles: Sage Polish (classic), Sculpted, and Liquid Glass across Light, Dark, and System
+  - Theme styles: Sage Polish (classic), Sculpted, and Liquid Glass across Light, Dark, OLED Dark, and System
   - Standardized Okanzo branding: Phone Home mark, Wide NavigationRail mark, clean 56dp/24dp AppBars,
     Settings colophon, OkanzoAboutDialog, WhatsNewDialog (1.7.1), and LockScreen OkanzoVaultMark
   - Quiet Overview Home (currency pill toggle, Simple net worth, coverage bar, Quick-Find, Expand/Collapse all,
@@ -296,6 +296,20 @@ body[data-style="liquid-glass"][data-resolved-theme="dark"] .app-dialog {
   --card-border: 1px solid rgba(210, 240, 224, 0.16);
   --card-backdrop: blur(16px) saturate(140%);
 }
+/* OLED Dark keeps the selected style's dark accents and removes light from the canvas. */
+body[data-mode="oled-dark"][data-resolved-theme="dark"] :is(.device, .app-dialog) {
+  --bg: #000000;
+  --surface: #0F1110;
+  --soft: #151817;
+  --panel: #222724;
+  --highest: #2D332F;
+  --line: #303732;
+}
+body[data-style="liquid-glass"][data-mode="oled-dark"] :is(.device, .app-dialog) {
+  --surface: rgba(24, 34, 31, 0.74);
+  --soft: rgba(28, 39, 35, 0.68);
+  --panel: rgba(41, 52, 46, 0.76);
+}
 /* Device Frame & Adaptive Portrait (<600dp) / Wide Rail (>=600dp) */
 .device-wrap { justify-self: center; display: flex; flex-direction: column; align-items: center; }
 .device {
@@ -311,7 +325,7 @@ body[data-style="liquid-glass"][data-resolved-theme="dark"] .app-dialog {
 }
 .device[data-large="true"],
 body:has(.device[data-large="true"]) .app-dialog { font-size: 20px; }
-body[data-style="liquid-glass"] .device::before {
+body[data-style="liquid-glass"]:not([data-mode="oled-dark"]) .device::before {
   content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
   background:
     radial-gradient(circle at 18% 12%, rgba(92, 168, 126, 0.20), transparent 46%),
@@ -577,6 +591,12 @@ body[data-style="liquid-glass"] .section-tabs { border: var(--card-border); }
 }
 .segmented button svg { width: 15px; height: 15px; }
 .segmented button[aria-pressed="true"] { background: var(--panel); color: var(--ink); font-weight: 600; }
+.appearance-modes {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0;
+}
+.device[data-orient="landscape"] .appearance-modes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.appearance-modes button { min-height: 44px; }
+.appearance-modes button:focus-visible { outline-color: var(--box-line); }
 .mini-pill-btn {
   padding: 7px 10px; border-radius: 11px; background: var(--soft); border: var(--card-border);
   font-size: 0.69em; font-weight: 600; color: var(--muted); white-space: nowrap;
@@ -919,6 +939,8 @@ body[data-resolved-theme="dark"] [data-metal="jewellery"] { --metal-tone: #E4B7C
   backdrop-filter: var(--card-backdrop);
 }
 .app-dialog::backdrop { background: rgba(16, 35, 27, 0.62); backdrop-filter: blur(3px); }
+body[data-mode="oled-dark"] .app-dialog { background: var(--surface); }
+body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.62); }
 .app-dialog h2 { font-size: 1.32em; font-weight: 600; letter-spacing: -0.02em; margin: 4px 0 8px; }
 .dialog-choice {
   width: 100%; display: flex; align-items: center; gap: 12px;
@@ -1011,6 +1033,7 @@ body[data-resolved-theme="dark"] [data-metal="jewellery"] { --metal-tone: #E4B7C
   <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h4a5 5 0 0 0 5-5c0-2.2-4-4-9-4Z"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="11" cy="7.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></symbol>
+  <symbol id="i-oled-dark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8a4 4 0 0 1 1 7.9H7Z"/><path d="M12 12v8m-3-3 3-3 3 3"/></symbol>
   <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3ZM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9L12 3Z"/></symbol>
@@ -1122,6 +1145,7 @@ body[data-resolved-theme="dark"] [data-metal="jewellery"] { --metal-tone: #E4B7C
         <select id="appearance" class="lab-select">
           <option value="light">Light</option>
           <option value="dark">Dark (Midnight)</option>
+          <option value="oled-dark">OLED Dark</option>
           <option value="system">System default</option>
         </select>
       </label>
@@ -1164,6 +1188,7 @@ body[data-resolved-theme="dark"] [data-metal="jewellery"] { --metal-tone: #E4B7C
         <p style="margin-top:8px"><strong>Threshold &amp; Shell Anchor:</strong> Phone widths (&lt;600dp) anchor a 26dp <code>OkanzoMark</code> beside the portfolio pill on Home only; wide windows (&ge;600dp) lift a 32dp <code>OkanzoMark</code> into <code>NavigationRail.leading</code>. Statistics, Portfolios, Settings, and Holding Editors use clean 56dp/24dp AppBars with zero wandering all-caps <code>OKANZO</code> strings.</p>
         <p><strong>Identity &amp; Gates:</strong> Settings ends with a quiet <code>OkanzoSettingsColophon</code>; About opens <code>OkanzoAboutDialog</code> (48dp mark); What's New shows 24dp mark + <code>Okanzo &middot; v1.7.1</code>; App Lock uses <code>OkanzoVaultMark</code> (72dp mark + corner lock badge).</p>
         <p><strong>Recent main UX:</strong> Sage Polish / Sculpted / Liquid Glass styles independent of Light / Dark / System; NSE (<code>.NS</code>) + BSE (<code>.BO</code>) + Euronext; Quiet Overview Home with currency toggle pill, Simple net worth, Quick-Find, Expand/Collapse all, and custom arrangement preservation; interactive Donut Statistics; quiet multi-portfolio Export backup.</p>
+        <p><strong>OLED Dark preview (#79):</strong> A true black background with near-black cards and the selected style's existing dark accents. Switch between Dark and OLED Dark in the Appearance menu to compare them. System default still follows your device's light or regular dark appearance.</p>
       </details>
     </div>
 
@@ -1280,7 +1305,13 @@ const CONCEPTS = {
   B:{name:'The guide',question:'Would a little guidance make the first holding feel easier?',tradeoff:'Choose a type, enter details, review. Lower initial density; extra transitions for experienced users.'}
 };
 const THEME_STYLE_LABELS = {classic:'Sage Polish',sculpted:'Sculpted','liquid-glass':'Liquid Glass'};
-const MODE_LABELS = {light:'Light',dark:'Dark',system:'System'};
+const APPEARANCE_MODES = [
+  ['light','Light','sun'],
+  ['dark','Dark','moon'],
+  ['oled-dark','OLED Dark','oled-dark'],
+  ['system','System','sparkles']
+];
+const MODE_LABELS = Object.fromEntries(APPEARANCE_MODES.map(([id,label])=>[id,label]));
 const params = new URLSearchParams(location.search);
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const icon = (name,cls='') => `<svg${cls?` class="${cls}"`:''} aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -1377,7 +1408,7 @@ const seedHoldings = () => [
 const state = {
   variant:Object.hasOwn(CONCEPTS,params.get('variant'))?params.get('variant'):'A',
   style:['classic','sculpted','liquid-glass'].includes(params.get('style'))?params.get('style'):'classic',
-  mode:['light','dark','system'].includes(params.get('mode'))?params.get('mode'):'light',
+  mode:Object.hasOwn(MODE_LABELS,params.get('mode'))?params.get('mode'):'light',
   orient:params.get('orient')==='landscape'?'landscape':'portrait',
   screen:params.get('window')||'home',
   settingsSection:null,
@@ -1430,7 +1461,7 @@ let dialogOnDismiss = null;
 
 function resolvedTheme() {
   if(state.mode==='system') return window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
-  return state.mode;
+  return state.mode==='oled-dark'?'dark':state.mode;
 }
 function syncThemeAttributes() {
   const resolved=resolvedTheme();
@@ -1922,8 +1953,8 @@ function settingsView() {
     body=`<div class="app-card settings-list">
       <div style="padding:16px;border-bottom:1px solid var(--line)">
         <strong style="display:block;font-size:0.84em;margin-bottom:10px">Theme</strong>
-        <div class="segmented" style="margin:0" role="group" aria-label="Appearance mode">
-          ${[['light','Light','sun'],['dark','Dark','moon'],['system','System','sparkles']].map(([m,lbl,ic])=>`<button data-action="set-mode" data-value="${m}" aria-pressed="${state.mode===m}">${icon(ic)}<span>${lbl}</span></button>`).join('')}
+        <div class="segmented appearance-modes" role="group" aria-label="Appearance mode">
+          ${APPEARANCE_MODES.map(([m,lbl,ic])=>`<button data-action="set-mode" data-value="${m}" aria-pressed="${state.mode===m}">${icon(ic)}<span>${lbl}</span></button>`).join('')}
         </div>
       </div>
       <button class="settings-row" data-action="theme-style-picker">
@@ -2815,7 +2846,10 @@ document.addEventListener('click',event=>{
   else if(action==='previous-variant'||action==='next-variant'){const k=Object.keys(CONCEPTS),i=k.indexOf(state.variant);switchVariant(k[(i+(action==='next-variant'?1:k.length-1))%k.length]);}
   else if(action==='toggle-orient'){state.orient=state.orient==='landscape'?'portrait':'landscape';syncUrl();render(true);}
   else if(action==='cycle-style'){const s=['classic','sculpted','liquid-glass'];state.style=s[(s.indexOf(state.style)+1)%s.length];syncUrl();render(true);}
-  else if(action==='cycle-mode'){const m=['light','dark','system'];state.mode=m[(m.indexOf(state.mode)+1)%m.length];syncUrl();render(true);}
+  else if(action==='cycle-mode'){
+    const index=APPEARANCE_MODES.findIndex(([id])=>id===state.mode);
+    state.mode=APPEARANCE_MODES[(index+1)%APPEARANCE_MODES.length][0];syncUrl();render(true);
+  }
   else if(action==='toggle-rtl'){state.language=state.language==='ar'?'system':'ar';render(true);}
   else if(action==='toggle-motion'){state.reducedMotion=!state.reducedMotion;render(true);}
   else if(action==='jump'){closeDialog();state.addOpen=false;state.portfolioMenuOpen=false;state.portfolioCardMenu=null;state.settingsSection=null;state.screen=value;render();}
@@ -2825,7 +2859,10 @@ document.addEventListener('click',event=>{
   else if(action==='open-settings-sec'){state.settingsSection=value;render();}
   else if(action==='settings-back'){if(state.settingsSection){state.settingsSection=null;render();}else goHome();}
   else if(action==='focus-picker-search'){document.getElementById('picker-query')?.focus();}
-  else if(action==='set-mode'){state.mode=value;syncUrl();render(true);}
+  else if(action==='set-mode'){
+    state.mode=value;syncUrl();render(true);
+    document.querySelector('#app [data-action="set-mode"][aria-pressed="true"]')?.focus({preventScroll:true});
+  }
   else if(action==='theme-style-picker')themeStylePicker();
   else if(action==='pick-theme-style'){state.style=value;closeDialog();syncUrl();render(true);}
   else if(action==='language-picker')languagePicker();

@@ -9,6 +9,24 @@ ColorScheme _withSurfaceTones(ColorScheme colors) => colors.copyWith(
   surfaceTint: colors.primary,
 );
 
+ColorScheme oledDarkColors(ColorScheme darkScheme, {required bool glass}) =>
+    _withSurfaceTones(
+      darkScheme.copyWith(
+        surface: Colors.black,
+        surfaceContainerLowest: glass
+            ? const Color(0xFF18221F)
+            : const Color(0xFF0F1110),
+        surfaceContainerLow: glass
+            ? const Color(0xFF1C2723)
+            : const Color(0xFF151817),
+        surfaceContainerHigh: glass
+            ? const Color(0xFF29342E)
+            : const Color(0xFF222724),
+        surfaceContainerHighest: const Color(0xFF2D332F),
+        outlineVariant: const Color(0xFF303732),
+      ),
+    );
+
 final ColorScheme lightColors = _withSurfaceTones(
   const ColorScheme(
     brightness: Brightness.light,

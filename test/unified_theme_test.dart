@@ -74,6 +74,24 @@ class _Preferences extends Fake implements SharedPreferences {
 }
 
 void main() {
+  test('OLED appearance survives loading and switching theme styles', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'app_theme': 'CLASSIC',
+      'theme_mode': 'OLED_DARK',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final repository = SettingsRepository(prefs);
+    addTearDown(repository.dispose);
+    expect(repository.current.appearanceMode.displayName, 'OLED Dark');
+
+    await repository.setAppTheme(AppTheme.liquidGlass);
+    await prefs.reload();
+    final reopened = SettingsRepository(prefs);
+    addTearDown(reopened.dispose);
+    expect(reopened.current.themeStyle, AppTheme.liquidGlass);
+    expect(reopened.current.appearanceMode.displayName, 'OLED Dark');
+  });
+
   test('legacy Midnight remains dark despite an older light/system value', () {
     for (final AppThemeMode mode in AppThemeMode.values) {
       expect(

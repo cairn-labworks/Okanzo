@@ -16,6 +16,7 @@ import '../portfolio/portfolio_screen.dart';
 import '../settings/settings_screen.dart';
 import '../statistics/statistics_screen.dart';
 import '../theme/app_material.dart';
+import '../theme/app_style.dart';
 import '../theme/motion.dart';
 
 /// Top-level destinations shown in the bottom bar / navigation rail.
@@ -141,6 +142,10 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final bool useRail = MediaQuery.sizeOf(context).width >= 600;
+    Widget navigationSurface({required Widget child}) =>
+        AppStyle.of(context).isOledDark
+        ? child
+        : AppSurface(radius: 0, control: true, child: child);
     final Widget body = ClipRect(
       child: MotionEntrance(
         trigger: _index,
@@ -170,9 +175,7 @@ class _AppShellState extends State<AppShell> {
       body: Row(
         children: <Widget>[
           if (useRail) ...<Widget>[
-            AppSurface(
-              radius: 0,
-              control: true,
+            navigationSurface(
               child: NavigationRail(
                 selectedIndex: _index,
                 onDestinationSelected: _select,
@@ -217,9 +220,7 @@ class _AppShellState extends State<AppShell> {
       ),
       bottomNavigationBar: useRail
           ? null
-          : AppSurface(
-              radius: 0,
-              control: true,
+          : navigationSurface(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   border: Border(
