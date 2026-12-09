@@ -36,12 +36,15 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
       Theme.of(context).extension<FinanceColors>() ?? light;
 
   @override
-  FinanceColors copyWith({Color? positive, Color? negative, Color? trendLine}) =>
-      FinanceColors(
-        positive: positive ?? this.positive,
-        negative: negative ?? this.negative,
-        trendLine: trendLine ?? this.trendLine,
-      );
+  FinanceColors copyWith({
+    Color? positive,
+    Color? negative,
+    Color? trendLine,
+  }) => FinanceColors(
+    positive: positive ?? this.positive,
+    negative: negative ?? this.negative,
+    trendLine: trendLine ?? this.trendLine,
+  );
 
   @override
   FinanceColors lerp(ThemeExtension<FinanceColors>? other, double t) {

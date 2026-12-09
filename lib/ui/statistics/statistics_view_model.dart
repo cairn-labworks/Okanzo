@@ -206,9 +206,9 @@ class StatisticsViewModel extends ChangeNotifier {
     if (!_recordedInitialSnapshot && _snapshotRepository != null) {
       _recordedInitialSnapshot = true;
       unawaited(
-        _snapshotRepository.recordForPortfolio(active.id).catchError((
-          Object _,
-        ) {}),
+        _snapshotRepository
+            .recordForPortfolio(active.id)
+            .catchError((Object _) {}),
       );
     }
 
@@ -312,12 +312,12 @@ class StatisticsViewModel extends ChangeNotifier {
           _liabilities = liabilities;
           _rebuild();
         });
-    _snapshotSub = _snapshotRepository
-        ?.observeForPortfolio(portfolioId)
-        .listen((List<PortfolioSnapshotEntity> snapshots) {
-          _snapshots = snapshots;
-          _rebuild();
-        });
+    _snapshotSub = _snapshotRepository?.observeForPortfolio(portfolioId).listen(
+      (List<PortfolioSnapshotEntity> snapshots) {
+        _snapshots = snapshots;
+        _rebuild();
+      },
+    );
   }
 
   @override

@@ -148,10 +148,9 @@ class TrendSeries {
 
   bool get hasCurve => visiblePoints.length >= 2;
 
-  TrendPoint? get latestPoint =>
-      visiblePoints.isNotEmpty
-          ? visiblePoints.last
-          : (allPoints.isNotEmpty ? allPoints.last : null);
+  TrendPoint? get latestPoint => visiblePoints.isNotEmpty
+      ? visiblePoints.last
+      : (allPoints.isNotEmpty ? allPoints.last : null);
 
   /// Computes the delta from the start of [visiblePoints] to [point].
   TrendDelta? deltaFor(TrendPoint point) {

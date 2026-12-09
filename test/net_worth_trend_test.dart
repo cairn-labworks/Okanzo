@@ -215,7 +215,9 @@ class _RecordingDb extends Fake implements Database {
             s.portfolioId == portfolioId && s.snapshotDate == snapshotDate,
       );
       if (existingIdx >= 0) {
-        snapshots[existingIdx] = incoming.copyWith(id: snapshots[existingIdx].id);
+        snapshots[existingIdx] = incoming.copyWith(
+          id: snapshots[existingIdx].id,
+        );
         return snapshots[existingIdx].id;
       }
       _nextSnapshotId++;
@@ -661,32 +663,35 @@ void main() {
       );
     });
 
-    test('local day parsing validates real calendar dates and DST-safe span math', () {
-      expect(
-        PortfolioSnapshotEntity.formatLocalDay(DateTime(2026, 3, 5, 23, 59)),
-        '2026-03-05',
-      );
-      expect(
-        PortfolioSnapshotEntity.parseLocalDay('2024-02-29'),
-        DateTime(2024, 2, 29),
-      );
-      expect(PortfolioSnapshotEntity.parseLocalDay('2026-02-29'), isNull);
-      expect(PortfolioSnapshotEntity.parseLocalDay('2026-13-01'), isNull);
-      expect(PortfolioSnapshotEntity.parseLocalDay('not-a-date'), isNull);
+    test(
+      'local day parsing validates real calendar dates and DST-safe span math',
+      () {
+        expect(
+          PortfolioSnapshotEntity.formatLocalDay(DateTime(2026, 3, 5, 23, 59)),
+          '2026-03-05',
+        );
+        expect(
+          PortfolioSnapshotEntity.parseLocalDay('2024-02-29'),
+          DateTime(2024, 2, 29),
+        );
+        expect(PortfolioSnapshotEntity.parseLocalDay('2026-02-29'), isNull);
+        expect(PortfolioSnapshotEntity.parseLocalDay('2026-13-01'), isNull);
+        expect(PortfolioSnapshotEntity.parseLocalDay('not-a-date'), isNull);
 
-      // Spans across both spring-forward and fall-back DST dates cleanly.
-      expect(
-        PortfolioSnapshotEntity.calendarDaysBetween(
-          DateTime(2026, 3, 1),
-          DateTime(2026, 11, 15),
-        ),
-        259,
-      );
-      expect(
-        PortfolioSnapshotEntity.addCalendarDays(DateTime(2026, 3, 7), 3),
-        DateTime(2026, 3, 10),
-      );
-    });
+        // Spans across both spring-forward and fall-back DST dates cleanly.
+        expect(
+          PortfolioSnapshotEntity.calendarDaysBetween(
+            DateTime(2026, 3, 1),
+            DateTime(2026, 11, 15),
+          ),
+          259,
+        );
+        expect(
+          PortfolioSnapshotEntity.addCalendarDays(DateTime(2026, 3, 7), 3),
+          DateTime(2026, 3, 10),
+        );
+      },
+    );
 
     test('PortfolioDao.deleteById notifies portfolioSnapshots table for cascade deletes', () async {
       final _RecordingDb raw = _RecordingDb(userVersion: 6);
@@ -877,114 +882,135 @@ void main() {
   });
 
   group('Encrypted .okanzo backup & restore with snapshots', () {
-    test('round-trips snapshot history in encrypted .okanzo export/import and stays backward-compatible with legacy backups', () async {
-      final _RecordingDb raw = _RecordingDb(userVersion: 6);
-      final AppDatabase appDb = AppDatabase(raw);
-      addTearDown(appDb.close);
+    test(
+      'round-trips snapshot history in encrypted .okanzo export/import',
+      () async {
+        final _RecordingDb raw = _RecordingDb(userVersion: 6);
+        final AppDatabase appDb = AppDatabase(raw);
+        addTearDown(appDb.close);
 
-      raw.portfolios.add(
-        const PortfolioEntity(
-          id: 1,
-          name: 'Personal',
-          isDefault: true,
-          createdAt: 10,
-          updatedAt: 10,
-        ),
-      );
-      raw.assets.add(
-        const AssetEntity(
-          id: 1,
-          portfolioId: 1,
-          type: AssetType.cash,
-          name: 'Cash',
-          currency: 'USD',
-          manualValue: 5000,
-          createdAt: 10,
-          updatedAt: 10,
-        ),
-      );
-      raw.snapshots.addAll(<PortfolioSnapshotEntity>[
-        const PortfolioSnapshotEntity(
-          id: 1,
-          portfolioId: 1,
-          snapshotDate: '2026-11-01',
-          totalAssets: 4200,
-          totalLiabilities: 200,
-          netWorth: 4000,
-          baseCurrency: 'USD',
-          updatedAt: 100,
-        ),
-        const PortfolioSnapshotEntity(
-          id: 2,
-          portfolioId: 1,
-          snapshotDate: '2026-12-09',
-          totalAssets: 5000,
-          totalLiabilities: 0,
-          netWorth: 5000,
-          baseCurrency: 'USD',
-          updatedAt: 200,
-        ),
-      ]);
+        raw.portfolios.add(
+          const PortfolioEntity(
+            id: 1,
+            name: 'Personal',
+            isDefault: true,
+            createdAt: 10,
+            updatedAt: 10,
+          ),
+        );
+        raw.assets.add(
+          const AssetEntity(
+            id: 1,
+            portfolioId: 1,
+            type: AssetType.cash,
+            name: 'Cash',
+            currency: 'USD',
+            manualValue: 5000,
+            createdAt: 10,
+            updatedAt: 10,
+          ),
+        );
+        raw.snapshots.addAll(<PortfolioSnapshotEntity>[
+          const PortfolioSnapshotEntity(
+            id: 1,
+            portfolioId: 1,
+            snapshotDate: '2026-11-01',
+            totalAssets: 4200,
+            totalLiabilities: 200,
+            netWorth: 4000,
+            baseCurrency: 'USD',
+            updatedAt: 100,
+          ),
+          const PortfolioSnapshotEntity(
+            id: 2,
+            portfolioId: 1,
+            snapshotDate: '2026-12-09',
+            totalAssets: 5000,
+            totalLiabilities: 0,
+            netWorth: 5000,
+            baseCurrency: 'USD',
+            updatedAt: 200,
+          ),
+        ]);
 
-      final BackupRepository repo = BackupRepository(
-        PortfolioDao(appDb),
-        AssetDao(appDb),
-        LiabilityDao(appDb),
-        PortfolioSnapshotDao(appDb),
-      );
+        final BackupRepository repo = BackupRepository(
+          PortfolioDao(appDb),
+          AssetDao(appDb),
+          LiabilityDao(appDb),
+          PortfolioSnapshotDao(appDb),
+        );
 
-      final Uint8List encrypted = await repo.export(<int>[1], 'secret-pass');
-      final ImportResult restored = await repo.import(encrypted, 'secret-pass');
+        final Uint8List encrypted = await repo.export(<int>[1], 'secret-pass');
+        final ImportResult restored = await repo.import(
+          encrypted,
+          'secret-pass',
+        );
 
-      expect(restored.portfolios, 1);
-      expect(restored.assets, 1);
-      expect(restored.snapshots, 2);
-      // Newly created portfolio gets id 2 with its own re-parented snapshots.
-      final List<PortfolioSnapshotEntity> importedSnaps = raw.snapshots
-          .where((PortfolioSnapshotEntity s) => s.portfolioId == 2)
-          .toList();
-      expect(importedSnaps, hasLength(2));
-      expect(importedSnaps.first.snapshotDate, '2026-11-01');
-      expect(importedSnaps.last.netWorth, 5000);
+        expect(restored.portfolios, 1);
+        expect(restored.assets, 1);
+        expect(restored.snapshots, 2);
+        // Newly created portfolio gets id 2 with its own re-parented snapshots.
+        final List<PortfolioSnapshotEntity> importedSnaps = raw.snapshots
+            .where((PortfolioSnapshotEntity s) => s.portfolioId == 2)
+            .toList();
+        expect(importedSnaps, hasLength(2));
+        expect(importedSnaps.first.snapshotDate, '2026-11-01');
+        expect(importedSnaps.last.netWorth, 5000);
+      },
+    );
 
-      // Legacy backup without a "snapshots" key restores cleanly with 0 snapshots.
-      final Uint8List legacyJson = Uint8List.fromList(
-        utf8.encode(
-          jsonEncode(<String, Object?>{
-            'schema': 1,
-            'app': 'Okanzo',
-            'exportedAt': 1700000000000,
-            'portfolios': <Object?>[
-              <String, Object?>{
-                'name': 'Legacy Portfolio',
-                'isDefault': false,
-                'assets': <Object?>[
-                  <String, Object?>{
-                    'type': 'CASH',
-                    'name': 'Wallet',
-                    'currency': 'USD',
-                    'manualValue': 100.0,
-                    'position': 0,
-                  },
-                ],
-                'liabilities': const <Object?>[],
-              },
-            ],
-          }),
-        ),
-      );
-      final Uint8List legacyEncrypted = await BackupCrypto.encryptAsync(
-        legacyJson,
-        'legacy-pass',
-      );
-      final ImportResult legacyResult = await repo.import(
-        legacyEncrypted,
-        'legacy-pass',
-      );
-      expect(legacyResult.portfolios, 1);
-      expect(legacyResult.assets, 1);
-      expect(legacyResult.snapshots, 0);
-    });
+    test(
+      'imports legacy .okanzo backup without snapshots key cleanly',
+      () async {
+        final _RecordingDb raw = _RecordingDb(userVersion: 6);
+        final AppDatabase appDb = AppDatabase(raw);
+        addTearDown(appDb.close);
+
+        final BackupRepository repo = BackupRepository(
+          PortfolioDao(appDb),
+          AssetDao(appDb),
+          LiabilityDao(appDb),
+          PortfolioSnapshotDao(appDb),
+        );
+
+        final Uint8List legacyJson = Uint8List.fromList(
+          utf8.encode(
+            jsonEncode(<String, Object?>{
+              'schema': 1,
+              'app': 'Okanzo',
+              'exportedAt': 1700000000000,
+              'portfolios': <Object?>[
+                <String, Object?>{
+                  'name': 'Legacy Portfolio',
+                  'isDefault': false,
+                  'assets': <Object?>[
+                    <String, Object?>{
+                      'type': 'CASH',
+                      'name': 'Wallet',
+                      'currency': 'USD',
+                      'manualValue': 100.0,
+                      'position': 0,
+                    },
+                  ],
+                  'liabilities': const <Object?>[],
+                },
+              ],
+            }),
+          ),
+        );
+        final Uint8List legacyEncrypted = await BackupCrypto.encryptAsync(
+          legacyJson,
+          'legacy-pass',
+        );
+        final ImportResult legacyResult = await repo.import(
+          legacyEncrypted,
+          'legacy-pass',
+        );
+        expect(legacyResult.portfolios, 1);
+        expect(legacyResult.assets, 1);
+        expect(legacyResult.snapshots, 0);
+      },
+    );
 
     test('backupToSnapshot rejects malformed dates and non-finite amounts', () {
       expect(
@@ -1069,7 +1095,9 @@ void main() {
         (x: 150, y: 10),
         (x: 200, y: 80),
       ];
-      final List<CubicCurveSegment> segs = computeMonotoneCubicSegments(stepPts);
+      final List<CubicCurveSegment> segs = computeMonotoneCubicSegments(
+        stepPts,
+      );
       expect(segs, hasLength(4));
       for (int i = 0; i < segs.length; i++) {
         final double y0 = stepPts[i].y;
@@ -1090,99 +1118,37 @@ void main() {
       expect(trendSageDark, const Color(0xFFC1E1BD));
     });
 
-    testWidgets('Home sparkline strip respects currency toggle, Hide balances, Simple net worth, and opens Statistics on tap', (WidgetTester tester) async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        'base_currency': 'INR',
-        'simple_net_worth': true,
-        'last_seen_version': AppReleaseNotes.currentVersion,
-      });
-      final SettingsRepository settings = SettingsRepository(
-        await SharedPreferences.getInstance(),
-      );
-      addTearDown(settings.dispose);
-      final FakeSnapshotRepository snapshots = FakeSnapshotRepository(
-        <int, List<PortfolioSnapshotEntity>>{1: _sampleSnapshots()},
-      );
-      addTearDown(snapshots.dispose);
+    testWidgets(
+      'Home sparkline strip respects currency toggle, Hide balances, Simple net worth, and opens Statistics on tap',
+      (WidgetTester tester) async {
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'base_currency': 'INR',
+          'simple_net_worth': true,
+          'last_seen_version': AppReleaseNotes.currentVersion,
+        });
+        final SettingsRepository settings = SettingsRepository(
+          await SharedPreferences.getInstance(),
+        );
+        addTearDown(settings.dispose);
+        final FakeSnapshotRepository snapshots = FakeSnapshotRepository(
+          <int, List<PortfolioSnapshotEntity>>{1: _sampleSnapshots()},
+        );
+        addTearDown(snapshots.dispose);
 
-      final _ShellContainer container = _ShellContainer(
-        settingsRepository: settings,
-        snapshotRepository: snapshots,
-      );
+        final _ShellContainer container = _ShellContainer(
+          settingsRepository: settings,
+          snapshotRepository: snapshots,
+        );
 
-      await tester.pumpWidget(
-        AppScope(
-          container: container,
-          child: MaterialApp(
-            theme: buildTheme(brightness: Brightness.light),
-            darkTheme: buildTheme(
-              brightness: Brightness.dark,
-              appTheme: AppTheme.midnight,
-            ),
-            supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-              AppLocalizations.delegate,
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            home: const AppShell(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Hybrid sparkline strip appears inside NetWorthCard on Home.
-      expect(find.byKey(const ValueKey<String>('net-worth-trend-strip')), findsOneWidget);
-      expect(find.text('3M trend'), findsOneWidget);
-      expect(find.text('4 local snapshots'), findsOneWidget);
-      expect(find.textContaining('+66.7%'), findsOneWidget);
-
-      // Toggling INR -> USD pill updates the sparkline strip delta currency too.
-      await tester.tap(find.text('USD'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining(r'$2.5K (+66.7%)'), findsOneWidget);
-
-      // Hide balances masks monetary amount in delta pill while keeping % change.
-      await settings.setHideBalances(true);
-      await tester.pumpAndSettle();
-      final Text hiddenDelta = tester.widget<Text>(
-        find.descendant(
-          of: find.byKey(const ValueKey<String>('net-worth-trend-strip-delta')),
-          matching: find.byType(Text),
-        ),
-      );
-      expect(hiddenDelta.data, '↗ +66.7%');
-      await settings.setHideBalances(false);
-      await tester.pumpAndSettle();
-
-      // Tapping the sparkline strip opens Statistics with NetWorthTrendCard at the top.
-      await tester.tap(find.byKey(const ValueKey<String>('net-worth-trend-strip')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey<String>('net-worth-trend-card')), findsOneWidget);
-      expect(find.text('Net worth over time'), findsOneWidget);
-      expect(find.text('Overview'), findsOneWidget);
-    });
-
-    testWidgets('NetWorthTrendCard supports tap/drag scrubbing, keyboard navigation, A&L overlay, Hide balances, Simple net worth, Day-1, and FX provenance', (WidgetTester tester) async {
-      TrendRange activeRange = TrendRange.threeMonths;
-      bool showBreakdown = false;
-      bool hideBalances = false;
-      bool simpleNetWorth = true;
-      List<PortfolioSnapshotEntity> rawSnaps = _sampleSnapshots(mixedFx: true);
-      int? pinned;
-
-      await tester.pumpWidget(
-        StatefulBuilder(
-          builder: (BuildContext context, StateSetter setState) {
-            final TrendSeries series = buildTrendSeries(
-              snapshots: rawSnaps,
-              displayCurrency: 'INR',
-              converter: const CurrencyConverter(<String, double>{'INR': 80.0}),
-              range: activeRange,
-            );
-            return MaterialApp(
-              theme: buildTheme(brightness: Brightness.dark),
+        await tester.pumpWidget(
+          AppScope(
+            container: container,
+            child: MaterialApp(
+              theme: buildTheme(brightness: Brightness.light),
+              darkTheme: buildTheme(
+                brightness: Brightness.dark,
+                appTheme: AppTheme.midnight,
+              ),
               supportedLocales: AppLocalizations.supportedLocales,
               localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
                 AppLocalizations.delegate,
@@ -1190,237 +1156,338 @@ void main() {
                 GlobalWidgetsLocalizations.delegate,
                 GlobalCupertinoLocalizations.delegate,
               ],
-              home: Scaffold(
-                body: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: <Widget>[
-                      NetWorthTrendCard(
-                        series: series,
-                        hideBalances: hideBalances,
-                        simpleNetWorth: simpleNetWorth,
-                        showBreakdownSeries: showBreakdown,
-                        pinnedIndex: pinned,
-                        onPinnedIndexChanged: (int? idx) =>
-                            setState(() => pinned = idx),
-                        onRangeChanged: (TrendRange r) => setState(() {
-                          activeRange = r;
-                          pinned = null;
-                        }),
-                        onToggleBreakdownSeries: () =>
-                            setState(() => showBreakdown = !showBreakdown),
-                        now: DateTime(2026, 12, 9),
-                      ),
-                      TextButton(
-                        key: const ValueKey<String>('toggle-hide'),
-                        onPressed: () =>
-                            setState(() => hideBalances = !hideBalances),
-                        child: const Text('Toggle hide'),
-                      ),
-                      TextButton(
-                        key: const ValueKey<String>('toggle-simple'),
-                        onPressed: () =>
-                            setState(() => simpleNetWorth = !simpleNetWorth),
-                        child: const Text('Toggle simple'),
-                      ),
-                      TextButton(
-                        key: const ValueKey<String>('set-day1'),
-                        onPressed: () => setState(() {
-                          rawSnaps = <PortfolioSnapshotEntity>[rawSnaps.last];
-                          pinned = null;
-                        }),
-                        child: const Text('Day 1'),
-                      ),
-                      TextButton(
-                        key: const ValueKey<String>('set-empty'),
-                        onPressed: () => setState(() {
-                          rawSnaps = const <PortfolioSnapshotEntity>[];
-                          pinned = null;
-                        }),
-                        child: const Text('Empty'),
-                      ),
-                    ],
+              home: const AppShell(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Hybrid sparkline strip appears inside NetWorthCard on Home.
+        expect(
+          find.byKey(const ValueKey<String>('net-worth-trend-strip')),
+          findsOneWidget,
+        );
+        expect(find.text('3M trend'), findsOneWidget);
+        expect(find.text('4 local snapshots'), findsOneWidget);
+        expect(find.textContaining('+66.7%'), findsOneWidget);
+
+        // Toggling INR -> USD pill updates the sparkline strip delta currency too.
+        await tester.tap(find.text('USD'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining(r'$2.5K (+66.7%)'), findsOneWidget);
+
+        // Hide balances masks monetary amount in delta pill while keeping % change.
+        await settings.setHideBalances(true);
+        await tester.pumpAndSettle();
+        final Text hiddenDelta = tester.widget<Text>(
+          find.descendant(
+            of: find.byKey(
+              const ValueKey<String>('net-worth-trend-strip-delta'),
+            ),
+            matching: find.byType(Text),
+          ),
+        );
+        expect(hiddenDelta.data, '↗ +66.7%');
+        await settings.setHideBalances(false);
+        await tester.pumpAndSettle();
+
+        // Tapping the sparkline strip opens Statistics with NetWorthTrendCard at the top.
+        await tester.tap(
+          find.byKey(const ValueKey<String>('net-worth-trend-strip')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('net-worth-trend-card')),
+          findsOneWidget,
+        );
+        expect(find.text('Net worth over time'), findsOneWidget);
+        expect(find.text('Overview'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'NetWorthTrendCard supports tap/drag scrubbing, keyboard navigation, A&L overlay, Hide balances, Simple net worth, Day-1, and FX provenance',
+      (WidgetTester tester) async {
+        TrendRange activeRange = TrendRange.threeMonths;
+        bool showBreakdown = false;
+        bool hideBalances = false;
+        bool simpleNetWorth = true;
+        List<PortfolioSnapshotEntity> rawSnaps = _sampleSnapshots(
+          mixedFx: true,
+        );
+        int? pinned;
+
+        await tester.pumpWidget(
+          StatefulBuilder(
+            builder: (BuildContext context, StateSetter setState) {
+              final TrendSeries series = buildTrendSeries(
+                snapshots: rawSnaps,
+                displayCurrency: 'INR',
+                converter: const CurrencyConverter(<String, double>{
+                  'INR': 80.0,
+                }),
+                range: activeRange,
+              );
+              return MaterialApp(
+                theme: buildTheme(brightness: Brightness.dark),
+                supportedLocales: AppLocalizations.supportedLocales,
+                localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                  AppLocalizations.delegate,
+                  GlobalMaterialLocalizations.delegate,
+                  GlobalWidgetsLocalizations.delegate,
+                  GlobalCupertinoLocalizations.delegate,
+                ],
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: <Widget>[
+                        NetWorthTrendCard(
+                          series: series,
+                          hideBalances: hideBalances,
+                          simpleNetWorth: simpleNetWorth,
+                          showBreakdownSeries: showBreakdown,
+                          pinnedIndex: pinned,
+                          onPinnedIndexChanged: (int? idx) =>
+                              setState(() => pinned = idx),
+                          onRangeChanged: (TrendRange r) => setState(() {
+                            activeRange = r;
+                            pinned = null;
+                          }),
+                          onToggleBreakdownSeries: () =>
+                              setState(() => showBreakdown = !showBreakdown),
+                          now: DateTime(2026, 12, 9),
+                        ),
+                        TextButton(
+                          key: const ValueKey<String>('toggle-hide'),
+                          onPressed: () =>
+                              setState(() => hideBalances = !hideBalances),
+                          child: const Text('Toggle hide'),
+                        ),
+                        TextButton(
+                          key: const ValueKey<String>('toggle-simple'),
+                          onPressed: () =>
+                              setState(() => simpleNetWorth = !simpleNetWorth),
+                          child: const Text('Toggle simple'),
+                        ),
+                        TextButton(
+                          key: const ValueKey<String>('set-day1'),
+                          onPressed: () => setState(() {
+                            rawSnaps = <PortfolioSnapshotEntity>[rawSnaps.last];
+                            pinned = null;
+                          }),
+                          child: const Text('Day 1'),
+                        ),
+                        TextButton(
+                          key: const ValueKey<String>('set-empty'),
+                          onPressed: () => setState(() {
+                            rawSnaps = const <PortfolioSnapshotEntity>[];
+                            pinned = null;
+                          }),
+                          child: const Text('Empty'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
-        ),
-      );
-      await tester.pumpAndSettle();
+              );
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Verify initial readout & FX provenance badge.
-      expect(
-        tester
-            .widget<Text>(find.byKey(const ValueKey<String>('trend-headline-value')))
-            .data,
-        CurrencyUtil.formatCompact(500000, 'INR'),
-      );
-      expect(
-        find.byKey(const ValueKey<String>('trend-fx-provenance')),
-        findsOneWidget,
-      );
+        // Verify initial readout & FX provenance badge.
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const ValueKey<String>('trend-headline-value')),
+              )
+              .data,
+          CurrencyUtil.formatCompact(500000, 'INR'),
+        );
+        expect(
+          find.byKey(const ValueKey<String>('trend-fx-provenance')),
+          findsOneWidget,
+        );
 
-      // Tap near the left edge of the chart to pin the earliest snapshot (converted from USD).
-      final Offset leftEdge =
-          tester.getTopLeft(find.byKey(const ValueKey<String>('trend-chart-canvas'))) +
-          const Offset(12, 80);
-      await tester.tapAt(leftEdge);
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey<String>('trend-inspect-date-pill')),
-        findsOneWidget,
-      );
-      expect(find.textContaining('from USD'), findsOneWidget);
-      expect(
-        tester
-            .widget<Text>(find.byKey(const ValueKey<String>('trend-headline-value')))
-            .data,
-        CurrencyUtil.formatCompact(300000, 'INR'),
-      );
+        // Tap near the left edge of the chart to pin the earliest snapshot (converted from USD).
+        final Offset leftEdge =
+            tester.getTopLeft(
+              find.byKey(const ValueKey<String>('trend-chart-canvas')),
+            ) +
+            const Offset(12, 80);
+        await tester.tapAt(leftEdge);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('trend-inspect-date-pill')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('from USD'), findsOneWidget);
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const ValueKey<String>('trend-headline-value')),
+              )
+              .data,
+          CurrencyUtil.formatCompact(300000, 'INR'),
+        );
 
-      // Keyboard navigation steps forward & Escape clears pin.
-      final Focus focus = tester.widget<Focus>(
-        find
-            .ancestor(
-              of: find.byKey(const ValueKey<String>('trend-chart-canvas')),
-              matching: find.byType(Focus),
-            )
-            .first,
-      );
-      final Element canvasEl = tester.element(
-        find.byKey(const ValueKey<String>('trend-chart-canvas')),
-      );
-      Focus.of(canvasEl).requestFocus();
-      await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<Text>(find.byKey(const ValueKey<String>('trend-headline-value')))
-            .data,
-        CurrencyUtil.formatCompact(380000, 'INR'),
-      );
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey<String>('trend-inspect-date-pill')),
-        findsNothing,
-      );
-      expect(focus.onKeyEvent, isNotNull);
+        // Keyboard navigation steps forward & Escape clears pin.
+        final Focus focus = tester.widget<Focus>(
+          find
+              .ancestor(
+                of: find.byKey(const ValueKey<String>('trend-chart-canvas')),
+                matching: find.byType(Focus),
+              )
+              .first,
+        );
+        final Element canvasEl = tester.element(
+          find.byKey(const ValueKey<String>('trend-chart-canvas')),
+        );
+        Focus.of(canvasEl).requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const ValueKey<String>('trend-headline-value')),
+              )
+              .data,
+          CurrencyUtil.formatCompact(380000, 'INR'),
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('trend-inspect-date-pill')),
+          findsNothing,
+        );
+        expect(focus.onKeyEvent, isNotNull);
 
-      // Toggle A & L overlay.
-      await tester.tap(find.byKey(const ValueKey<String>('trend-series-toggle')));
-      await tester.pumpAndSettle();
-      expect(showBreakdown, isTrue);
+        // Toggle A & L overlay.
+        await tester.tap(
+          find.byKey(const ValueKey<String>('trend-series-toggle')),
+        );
+        await tester.pumpAndSettle();
+        expect(showBreakdown, isTrue);
 
-      // Switch range to 1M and verify range callback.
-      await tester.tap(find.byKey(const ValueKey<String>('trend-range-1M')));
-      await tester.pumpAndSettle();
-      expect(activeRange, TrendRange.oneMonth);
+        // Switch range to 1M and verify range callback.
+        await tester.tap(find.byKey(const ValueKey<String>('trend-range-1M')));
+        await tester.pumpAndSettle();
+        expect(activeRange, TrendRange.oneMonth);
 
-      // Toggle Simple net worth off -> full formatted amount.
-      await tester.tap(find.byKey(const ValueKey<String>('toggle-simple')));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<Text>(find.byKey(const ValueKey<String>('trend-headline-value')))
-            .data,
-        CurrencyUtil.format(500000, 'INR'),
-      );
+        // Toggle Simple net worth off -> full formatted amount.
+        await tester.tap(find.byKey(const ValueKey<String>('toggle-simple')));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const ValueKey<String>('trend-headline-value')),
+              )
+              .data,
+          CurrencyUtil.format(500000, 'INR'),
+        );
 
-      // Toggle Hide balances -> headline & breakdown masked.
-      await tester.tap(find.byKey(const ValueKey<String>('toggle-hide')));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<Text>(find.byKey(const ValueKey<String>('trend-headline-value')))
-            .data,
-        CurrencyUtil.masked('INR'),
-      );
-      expect(find.text(CurrencyUtil.maskShort), findsNWidgets(2));
+        // Toggle Hide balances -> headline & breakdown masked.
+        await tester.tap(find.byKey(const ValueKey<String>('toggle-hide')));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const ValueKey<String>('trend-headline-value')),
+              )
+              .data,
+          CurrencyUtil.masked('INR'),
+        );
+        expect(find.text(CurrencyUtil.maskShort), findsNWidgets(2));
 
-      // Horizontal drag scrubbing updates headline live and snaps back on release.
-      final Offset dragStart =
-          tester.getTopLeft(find.byKey(const ValueKey<String>('trend-chart-canvas'))) +
-          const Offset(20, 80);
-      final TestGesture drag = await tester.startGesture(dragStart);
-      await tester.pump();
-      await drag.moveBy(const Offset(36, 0));
-      await tester.pump();
-      expect(
-        find.byKey(const ValueKey<String>('trend-inspect-date-pill')),
-        findsOneWidget,
-      );
-      await drag.up();
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey<String>('trend-inspect-date-pill')),
-        findsNothing,
-      );
+        // Horizontal drag scrubbing updates headline live and snaps back on release.
+        final Offset dragStart =
+            tester.getTopLeft(
+              find.byKey(const ValueKey<String>('trend-chart-canvas')),
+            ) +
+            const Offset(20, 80);
+        final TestGesture drag = await tester.startGesture(dragStart);
+        await tester.pump();
+        await drag.moveBy(const Offset(36, 0));
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey<String>('trend-inspect-date-pill')),
+          findsOneWidget,
+        );
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('trend-inspect-date-pill')),
+          findsNothing,
+        );
 
-      // Day-1 single snapshot clean state.
-      await tester.tap(find.byKey(const ValueKey<String>('set-day1')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey<String>('trend-empty-state')), findsOneWidget);
-      expect(find.text('Tracking started'), findsOneWidget);
+        // Day-1 single snapshot clean state.
+        await tester.tap(find.byKey(const ValueKey<String>('set-day1')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('trend-empty-state')),
+          findsOneWidget,
+        );
+        expect(find.text('Tracking started'), findsOneWidget);
 
-      // Empty (0 snapshots) clean state.
-      await tester.tap(find.byKey(const ValueKey<String>('set-empty')));
-      await tester.pumpAndSettle();
-      expect(find.text('No trend history yet'), findsOneWidget);
+        // Empty (0 snapshots) clean state.
+        await tester.tap(find.byKey(const ValueKey<String>('set-empty')));
+        await tester.pumpAndSettle();
+        expect(find.text('No trend history yet'), findsOneWidget);
 
-      // Crosses-zero series shows "From -..." sub-note instead of misleading negative %.
-      final TrendSeries zeroCrossSeries = buildTrendSeries(
-        snapshots: _sampleSnapshots(crossesZero: true),
-        displayCurrency: 'INR',
-        converter: const CurrencyConverter.empty(),
-        range: TrendRange.threeMonths,
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildTheme(brightness: Brightness.light),
-          supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-            AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          home: Scaffold(
-            body: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: NetWorthTrendCard(
-                series: zeroCrossSeries,
-                hideBalances: false,
-                simpleNetWorth: true,
-                showBreakdownSeries: false,
-                onRangeChanged: (_) {},
-                onToggleBreakdownSeries: () {},
-                now: DateTime(2026, 12, 9),
+        // Crosses-zero series shows "From -..." sub-note instead of misleading negative %.
+        final TrendSeries zeroCrossSeries = buildTrendSeries(
+          snapshots: _sampleSnapshots(crossesZero: true),
+          displayCurrency: 'INR',
+          converter: const CurrencyConverter.empty(),
+          range: TrendRange.threeMonths,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildTheme(brightness: Brightness.light),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: NetWorthTrendCard(
+                  series: zeroCrossSeries,
+                  hideBalances: false,
+                  simpleNetWorth: true,
+                  showBreakdownSeries: false,
+                  onRangeChanged: (_) {},
+                  onToggleBreakdownSeries: () {},
+                  now: DateTime(2026, 12, 9),
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey<String>('trend-delta-subnote')),
-        findsOneWidget,
-      );
-      expect(find.textContaining('From -'), findsOneWidget);
-      expect(
-        tester
-            .widget<Text>(
-              find.descendant(
-                of: find.byKey(const ValueKey<String>('trend-delta-pill')),
-                matching: find.byType(Text),
-              ),
-            )
-            .data,
-        isNot(contains('%')),
-      );
-    });
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('trend-delta-subnote')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('From -'), findsOneWidget);
+        expect(
+          tester
+              .widget<Text>(
+                find.descendant(
+                  of: find.byKey(const ValueKey<String>('trend-delta-pill')),
+                  matching: find.byType(Text),
+                ),
+              )
+              .data,
+          isNot(contains('%')),
+        );
+      },
+    );
 
     test('all new trend localization keys are translated across all 20 non-English locales', () {
       const List<String> keys = <String>[

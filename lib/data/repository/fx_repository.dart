@@ -6,11 +6,8 @@ import '../remote/fx/fx_api.dart';
 import 'currency_converter.dart';
 
 class FxRepository {
-  FxRepository(
-    this._dao,
-    this._api, {
-    Future<void> Function()? onRatesUpdated,
-  }) : _onRatesUpdated = onRatesUpdated;
+  FxRepository(this._dao, this._api, {Future<void> Function()? onRatesUpdated})
+    : _onRatesUpdated = onRatesUpdated;
 
   static const int _defaultMaxAgeMillis = 12 * 60 * 60 * 1000; // 12 hours
 

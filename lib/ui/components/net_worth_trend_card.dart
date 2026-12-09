@@ -1540,7 +1540,11 @@ class _TrendLinePainter extends CustomPainter {
     ];
     for (final double tick in ticks) {
       final double y = mapY(tick);
-      canvas.drawLine(Offset(padLeft, y), Offset(padLeft + plotW, y), gridPaint);
+      canvas.drawLine(
+        Offset(padLeft, y),
+        Offset(padLeft + plotW, y),
+        gridPaint,
+      );
       if (!hideBalances) {
         final TextPainter tp = TextPainter(
           text: TextSpan(
@@ -1642,18 +1646,12 @@ class _TrendLinePainter extends CustomPainter {
         gap: 3,
       );
       if (showBreakdownSeries) {
-        for (final (({double x, double y}) pt, Color color) in <(
-          ({double x, double y}),
-          Color,
-        )>[
-          (assetCoords[idx], positiveColor),
-          (liabCoords[idx], negativeColor),
-        ]) {
-          canvas.drawCircle(
-            Offset(pt.x, pt.y),
-            3.6,
-            Paint()..color = color,
-          );
+        for (final (({double x, double y}) pt, Color color)
+            in <(({double x, double y}), Color)>[
+              (assetCoords[idx], positiveColor),
+              (liabCoords[idx], negativeColor),
+            ]) {
+          canvas.drawCircle(Offset(pt.x, pt.y), 3.6, Paint()..color = color);
           canvas.drawCircle(
             Offset(pt.x, pt.y),
             3.6,

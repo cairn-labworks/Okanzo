@@ -415,12 +415,12 @@ class HomeViewModel extends ChangeNotifier {
           _loadedLiabilities = true;
           _rebuild();
         });
-    _snapshotSub = _snapshotRepository
-        ?.observeForPortfolio(portfolioId)
-        .listen((List<PortfolioSnapshotEntity> snapshots) {
-          _snapshots = snapshots;
-          _rebuild();
-        });
+    _snapshotSub = _snapshotRepository?.observeForPortfolio(portfolioId).listen(
+      (List<PortfolioSnapshotEntity> snapshots) {
+        _snapshots = snapshots;
+        _rebuild();
+      },
+    );
   }
 
   List<AssetCategoryGroup> _buildAssetGroups(

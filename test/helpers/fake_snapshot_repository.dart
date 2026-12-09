@@ -27,10 +27,9 @@ class FakeSnapshotRepository extends Fake
   }
 
   List<PortfolioSnapshotEntity> _sorted(int portfolioId) {
-    final List<PortfolioSnapshotEntity> list =
-        List<PortfolioSnapshotEntity>.of(
-          _byPortfolio[portfolioId] ?? const <PortfolioSnapshotEntity>[],
-        );
+    final List<PortfolioSnapshotEntity> list = List<PortfolioSnapshotEntity>.of(
+      _byPortfolio[portfolioId] ?? const <PortfolioSnapshotEntity>[],
+    );
     list.sort(
       (PortfolioSnapshotEntity a, PortfolioSnapshotEntity b) =>
           a.snapshotDate.compareTo(b.snapshotDate),

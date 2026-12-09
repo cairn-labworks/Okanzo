@@ -64,10 +64,11 @@ class PortfolioSnapshotEntity {
   }
 
   /// Exact calendar days from [start] to [end], immune to DST transitions.
-  static int calendarDaysBetween(DateTime start, DateTime end) =>
-      DateTime.utc(end.year, end.month, end.day)
-          .difference(DateTime.utc(start.year, start.month, start.day))
-          .inDays;
+  static int calendarDaysBetween(DateTime start, DateTime end) => DateTime.utc(
+    end.year,
+    end.month,
+    end.day,
+  ).difference(DateTime.utc(start.year, start.month, start.day)).inDays;
 
   /// Adds [days] calendar days to [date] without DST hour drift.
   static DateTime addCalendarDays(DateTime date, int days) {
