@@ -11,6 +11,7 @@ import '../../data/repository/portfolio_snapshot_repository.dart';
 import '../../data/repository/settings_repository.dart';
 import '../../domain/model/app_language.dart';
 import '../../domain/model/app_theme.dart';
+import '../../domain/model/snapshot_cadence.dart';
 import '../../domain/model/theme_mode.dart';
 import '../../util/result.dart';
 
@@ -82,6 +83,15 @@ class SettingsViewModel extends ChangeNotifier {
 
   Future<void> setLanguage(AppLanguage language) =>
       _settingsRepository.setLanguage(language);
+
+  Future<void> setSnapshotCadence(SnapshotCadence cadence) async {
+    await _settingsRepository.setSnapshotCadence(cadence);
+    try {
+      await _snapshotRepository?.recordAllPortfolios();
+    } on Object {
+      // Snapshot recording is non-fatal when changing snapshot cadence.
+    }
+  }
 
   Future<void> markWhatsNewSeen(String version) =>
       _settingsRepository.setLastSeenVersion(version);

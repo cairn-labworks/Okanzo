@@ -37,9 +37,11 @@ import 'package:okanzo/domain/model/asset_type.dart';
 import 'package:okanzo/domain/model/liability_type.dart';
 import 'package:okanzo/domain/model/net_worth_trend.dart';
 import 'package:okanzo/domain/model/release_notes.dart';
+import 'package:okanzo/domain/model/snapshot_cadence.dart';
 import 'package:okanzo/l10n/app_localizations.dart';
 import 'package:okanzo/ui/components/net_worth_trend_card.dart';
 import 'package:okanzo/ui/navigation/app_shell.dart';
+import 'package:okanzo/ui/settings/settings_screen.dart';
 import 'package:okanzo/ui/theme/colors.dart';
 import 'package:okanzo/ui/theme/theme.dart';
 import 'package:okanzo/util/app_lock_coordinator.dart';
@@ -148,10 +150,13 @@ class _RecordingDb extends Fake implements Database {
               s.portfolioId == whereArgs[0] && s.snapshotDate == whereArgs[1],
         );
       }
+      final bool descending =
+          orderBy != null && orderBy.toUpperCase().contains('DESC');
       final List<PortfolioSnapshotEntity> sorted = rows.toList()
         ..sort(
-          (PortfolioSnapshotEntity a, PortfolioSnapshotEntity b) =>
-              a.snapshotDate.compareTo(b.snapshotDate),
+          (PortfolioSnapshotEntity a, PortfolioSnapshotEntity b) => descending
+              ? b.snapshotDate.compareTo(a.snapshotDate)
+              : a.snapshotDate.compareTo(b.snapshotDate),
         );
       final Iterable<PortfolioSnapshotEntity> bounded = limit == null
           ? sorted
@@ -437,6 +442,16 @@ class _InMemorySnapshotDao extends Fake implements PortfolioSnapshotDao {
   }
 
   @override
+  Future<PortfolioSnapshotEntity?> getLatestForPortfolio(
+    int portfolioId,
+  ) async {
+    final List<PortfolioSnapshotEntity> list = await getForPortfolio(
+      portfolioId,
+    );
+    return list.isEmpty ? null : list.last;
+  }
+
+  @override
   Future<bool> hasAnyForPortfolio(int portfolioId) async =>
       rows.any((PortfolioSnapshotEntity s) => s.portfolioId == portfolioId);
 
@@ -518,6 +533,9 @@ class _ShellFx extends Fake implements FxRepository {
   @override
   Future<Result<void>> ensureFreshRates([int maxAgeMillis = 0]) async =>
       Result<void>.success(null);
+
+  @override
+  Future<int?> latestTimestamp() async => null;
 }
 
 class _ShellBackup extends Fake implements BackupRepository {}
@@ -1523,6 +1541,13 @@ void main() {
         'Net worth trend chart',
         'Balances hidden',
         'Imported {portfolios} portfolio(s), {assets} assets, {liabilities} liabilities, {snapshots} snapshots',
+        'Snapshots, rates, export & import',
+        'Snapshot frequency',
+        'How often local net worth snapshots are saved',
+        'Daily',
+        'Weekly',
+        'Monthly',
+        "Couldn't save snapshot frequency: {error}",
       ];
       for (final Locale locale in AppLocalizations.supportedLocales.skip(1)) {
         final AppLocalizations l10n = AppLocalizations(locale);
@@ -1533,5 +1558,192 @@ void main() {
         }
       }
     });
+  });
+
+  group('Snapshot cadence setting and recording enforcement', () {
+    test('SnapshotCadence.isSamePeriod handles daily, weekly, and monthly boundaries', () {
+      // Monday Dec 7, 2026 .. Sunday Dec 13, 2026 are the same ISO week;
+      // Monday Dec 14, 2026 starts the next week.
+      final DateTime mon = DateTime(2026, 12, 7);
+      final DateTime thu = DateTime(2026, 12, 10);
+      final DateTime sun = DateTime(2026, 12, 13);
+      final DateTime nextMon = DateTime(2026, 12, 14);
+      final DateTime nextMonth = DateTime(2027, 1, 1);
+
+      expect(SnapshotCadence.daily.isSamePeriod(mon, mon), isTrue);
+      expect(SnapshotCadence.daily.isSamePeriod(mon, thu), isFalse);
+
+      expect(SnapshotCadence.weekly.isSamePeriod(mon, thu), isTrue);
+      expect(SnapshotCadence.weekly.isSamePeriod(mon, sun), isTrue);
+      expect(SnapshotCadence.weekly.isSamePeriod(sun, nextMon), isFalse);
+
+      expect(SnapshotCadence.monthly.isSamePeriod(mon, nextMon), isTrue);
+      expect(SnapshotCadence.monthly.isSamePeriod(mon, nextMonth), isFalse);
+    });
+
+    test(
+      'PortfolioSnapshotRepository respects weekly and monthly cadences',
+      () async {
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'base_currency': 'USD',
+        });
+        final SettingsRepository settings = SettingsRepository(
+          await SharedPreferences.getInstance(),
+        );
+        addTearDown(settings.dispose);
+
+        final _InMemoryPortfolioDao portfolioDao = _InMemoryPortfolioDao(
+          const <PortfolioEntity>[
+            PortfolioEntity(
+              id: 1,
+              name: 'Main',
+              isDefault: true,
+              createdAt: 1,
+              updatedAt: 1,
+            ),
+          ],
+        );
+        final _InMemoryAssetDao assetDao = _InMemoryAssetDao();
+        final _InMemoryLiabilityDao liabilityDao = _InMemoryLiabilityDao();
+        final _InMemorySnapshotDao snapshotDao = _InMemorySnapshotDao();
+        final FxRepository fxRepo = fxRepositoryForTest();
+
+        DateTime now = DateTime(2026, 12, 7, 9, 0); // Monday
+        final PortfolioSnapshotRepository repo = PortfolioSnapshotRepository(
+          snapshotDao: snapshotDao,
+          portfolioDao: portfolioDao,
+          assetDao: assetDao,
+          liabilityDao: liabilityDao,
+          fxRepository: fxRepo,
+          settingsRepository: settings,
+          clock: () => now,
+        );
+
+        const int portfolioId = 1;
+        await assetDao.insert(
+          const AssetEntity(
+            portfolioId: portfolioId,
+            type: AssetType.cash,
+            name: 'Cash',
+            currency: 'USD',
+            manualValue: 10000,
+            createdAt: 1,
+            updatedAt: 1,
+          ),
+        );
+
+        // Weekly: records Monday, skips Thursday in same week, records next Monday.
+        await settings.setSnapshotCadence(SnapshotCadence.weekly);
+        await repo.recordForPortfolio(portfolioId);
+        expect(
+          snapshotDao.rows.map((PortfolioSnapshotEntity s) => s.snapshotDate),
+          <String>['2026-12-07'],
+        );
+
+        // Later on Thursday in the same week -> skipped.
+        now = DateTime(2026, 12, 10, 14, 0);
+        await repo.recordForPortfolio(portfolioId);
+        expect(
+          snapshotDao.rows.map((PortfolioSnapshotEntity s) => s.snapshotDate),
+          <String>['2026-12-07'],
+        );
+
+        // Next week (Monday Dec 14) -> recorded.
+        now = DateTime(2026, 12, 14, 10, 0);
+        await repo.recordForPortfolio(portfolioId);
+        expect(
+          snapshotDao.rows.map((PortfolioSnapshotEntity s) => s.snapshotDate),
+          <String>['2026-12-07', '2026-12-14'],
+        );
+
+        // Monthly: skips Dec 28 (same month), records Jan 2 (next month).
+        await settings.setSnapshotCadence(SnapshotCadence.monthly);
+        now = DateTime(2026, 12, 28, 10, 0);
+        await repo.recordForPortfolio(portfolioId);
+        expect(
+          snapshotDao.rows.map((PortfolioSnapshotEntity s) => s.snapshotDate),
+          <String>['2026-12-07', '2026-12-14'],
+        );
+
+        now = DateTime(2027, 1, 2, 10, 0);
+        await repo.recordForPortfolio(portfolioId);
+        expect(
+          snapshotDao.rows.map((PortfolioSnapshotEntity s) => s.snapshotDate),
+          <String>['2026-12-07', '2026-12-14', '2027-01-02'],
+        );
+
+        // Switching back to daily allows recording on Jan 3.
+        await settings.setSnapshotCadence(SnapshotCadence.daily);
+        now = DateTime(2027, 1, 3, 10, 0);
+        await repo.recordForPortfolio(portfolioId);
+        expect(
+          snapshotDao.rows.map((PortfolioSnapshotEntity s) => s.snapshotDate),
+          <String>['2026-12-07', '2026-12-14', '2027-01-02', '2027-01-03'],
+        );
+      },
+    );
+
+    testWidgets(
+      'Settings Data section lets user configure snapshot cadence and persists it',
+      (WidgetTester tester) async {
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'base_currency': 'USD',
+          'last_seen_version': AppReleaseNotes.currentVersion,
+        });
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        final SettingsRepository settings = SettingsRepository(prefs);
+        addTearDown(settings.dispose);
+        final FakeSnapshotRepository snapshots = FakeSnapshotRepository();
+        addTearDown(snapshots.dispose);
+        final _ShellContainer container = _ShellContainer(
+          settingsRepository: settings,
+          snapshotRepository: snapshots,
+        );
+
+        await tester.pumpWidget(
+          AppScope(
+            container: container,
+            child: MaterialApp(
+              theme: buildTheme(brightness: Brightness.light),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: SettingsScreen(onClose: () {}),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(settings.current.snapshotCadence, SnapshotCadence.daily);
+        await tester.tap(find.text('Data'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(
+            const ValueKey<String>('settings-snapshot-cadence-segmented'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Snapshot frequency'), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(const ValueKey<SnapshotCadence>(SnapshotCadence.weekly)),
+        );
+        await tester.pumpAndSettle();
+        expect(settings.current.snapshotCadence, SnapshotCadence.weekly);
+        expect(prefs.getString('snapshot_cadence'), 'WEEKLY');
+
+        await tester.tap(
+          find.byKey(const ValueKey<SnapshotCadence>(SnapshotCadence.monthly)),
+        );
+        await tester.pumpAndSettle();
+        expect(settings.current.snapshotCadence, SnapshotCadence.monthly);
+        expect(prefs.getString('snapshot_cadence'), 'MONTHLY');
+      },
+    );
   });
 }

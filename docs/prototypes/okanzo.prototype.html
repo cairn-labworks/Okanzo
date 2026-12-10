@@ -1626,6 +1626,7 @@ const state = {
   language:'system',
   reducedMotion:window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   fxUpdatedLabel:'Updated 6m ago',
+  snapshotCadence:'daily',
   homeTab:'asset',
   filterOpen:false,
   quickFind:'',
@@ -2758,7 +2759,7 @@ function settingsView() {
       ['appearance','Appearance','Language, theme & colour','palette',MODE_LABELS[state.mode]],
       ['currency','Currency','Base currency & number display','coin',state.baseCurrency],
       ['security','Security','App lock & screenshot protection','lock',''],
-      ['data','Data','Exchange rates, export & import','cloud',''],
+      ['data','Data','Snapshots, rates, export & import','cloud',({daily:'Daily',weekly:'Weekly',monthly:'Monthly'})[state.snapshotCadence]||'Daily'],
       ['about','About','Release notes & privacy','info','v'+APP_VERSION]
     ];
     return `${settingsAppBar()}<div class="app-scroll"><div class="page">
@@ -2822,6 +2823,13 @@ function settingsView() {
   }else if(sec==='data'){
     title='Data';
     body=`<div class="app-card settings-list">
+      <div style="padding:16px;border-bottom:1px solid var(--line)">
+        <strong style="display:block;font-size:0.84em;margin-bottom:2px">Snapshot frequency</strong>
+        <small style="display:block;color:var(--muted);font-size:0.74em;margin-bottom:10px">How often local net worth snapshots are saved</small>
+        <div class="segmented" style="margin:0" role="group" aria-label="Snapshot frequency">
+          ${[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']].map(([c,lbl])=>`<button data-action="set-snapshot-cadence" data-value="${c}" aria-pressed="${state.snapshotCadence===c}"><span>${lbl}</span></button>`).join('')}
+        </div>
+      </div>
       <div class="settings-row">
         <span class="grow"><strong>Exchange rates</strong><small>${escapeHTML(state.fxUpdatedLabel)}</small></span>
         <button class="icon-button" data-action="refresh-fx" aria-label="Refresh rates">${icon('refresh')}</button>
@@ -3730,6 +3738,7 @@ document.addEventListener('click',event=>{
   else if(action==='toggle-screenshots'){state.blockScreenshots=!state.blockScreenshots;render(true);}
   else if(action==='unlock-gate'){state.screen='home';render();announce('Okanzo unlocked.');}
   else if(action==='refresh-fx'){state.fxUpdatedLabel='Updated just now';render(true);announce('Exchange rates updated.');}
+  else if(action==='set-snapshot-cadence'){state.snapshotCadence=value;render(true);announce(`Snapshot frequency set to ${value}.`);}
   else if(action==='open-about')showOkanzoAboutDialog();
   else if(action==='open-licenses'){showDialog(`<p class="app-eyebrow">Open source</p><h2 id="dialog-title">Software licenses</h2><p class="app-copy">Flutter, Drift / SQLCipher, Cryptography (Argon2id + AES-GCM), Intl, and Material Symbols — all permissive open-source licenses.</p><button class="primary" data-action="open-about">Back to About</button>`);}
   else if(action==='open-whats-new')showWhatsNewDialog();

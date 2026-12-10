@@ -1,4 +1,5 @@
 import '../../domain/model/net_worth_summary.dart';
+import '../../domain/model/snapshot_cadence.dart';
 import '../local/dao/asset_dao.dart';
 import '../local/dao/liability_dao.dart';
 import '../local/dao/portfolio_dao.dart';
@@ -90,6 +91,24 @@ class PortfolioSnapshotRepository {
       if (!hasHistory) return;
     }
 
+    final DateTime now = _clock();
+    final String today = PortfolioSnapshotEntity.formatLocalDay(now);
+    final SnapshotCadence cadence = _settingsRepository.current.snapshotCadence;
+    final PortfolioSnapshotEntity? existing = await _snapshotDao
+        .getForPortfolioOnDate(portfolioId, today);
+    if (existing == null && cadence != SnapshotCadence.daily) {
+      final PortfolioSnapshotEntity? latest = await _snapshotDao
+          .getLatestForPortfolio(portfolioId);
+      if (latest != null) {
+        final DateTime? latestDate = PortfolioSnapshotEntity.parseLocalDay(
+          latest.snapshotDate,
+        );
+        if (latestDate != null && cadence.isSamePeriod(latestDate, now)) {
+          return;
+        }
+      }
+    }
+
     final String baseCurrency = _settingsRepository.current.baseCurrency;
     final CurrencyConverter converter = await _fxRepository.currentConverter();
     final NetWorthSummary summary = _calculator.calculate(
@@ -105,10 +124,6 @@ class PortfolioSnapshotRepository {
       return;
     }
 
-    final DateTime now = _clock();
-    final String today = PortfolioSnapshotEntity.formatLocalDay(now);
-    final PortfolioSnapshotEntity? existing = await _snapshotDao
-        .getForPortfolioOnDate(portfolioId, today);
     if (existing != null &&
         existing.baseCurrency == baseCurrency &&
         (existing.totalAssets - summary.totalAssets).abs() < _equalityEpsilon &&

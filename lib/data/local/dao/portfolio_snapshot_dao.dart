@@ -38,6 +38,19 @@ class PortfolioSnapshotDao {
     return rows.isEmpty ? null : PortfolioSnapshotEntity.fromMap(rows.first);
   }
 
+  Future<PortfolioSnapshotEntity?> getLatestForPortfolio(
+    int portfolioId,
+  ) async {
+    final List<Map<String, Object?>> rows = await _db.query(
+      Tables.portfolioSnapshots,
+      where: 'portfolioId = ?',
+      whereArgs: <Object?>[portfolioId],
+      orderBy: 'snapshotDate DESC',
+      limit: 1,
+    );
+    return rows.isEmpty ? null : PortfolioSnapshotEntity.fromMap(rows.first);
+  }
+
   Future<bool> hasAnyForPortfolio(int portfolioId) async {
     final List<Map<String, Object?>> rows = await _db.query(
       Tables.portfolioSnapshots,
