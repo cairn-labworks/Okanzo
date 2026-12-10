@@ -97,15 +97,13 @@ class PortfolioSnapshotRepository {
     final PortfolioSnapshotEntity? existing = await _snapshotDao
         .getForPortfolioOnDate(portfolioId, today);
     if (existing == null && cadence != SnapshotCadence.daily) {
-      final PortfolioSnapshotEntity? latest = await _snapshotDao
-          .getLatestForPortfolio(portfolioId);
-      if (latest != null) {
-        final DateTime? latestDate = PortfolioSnapshotEntity.parseLocalDay(
-          latest.snapshotDate,
-        );
-        if (latestDate != null && cadence.isSamePeriod(latestDate, now)) {
-          return;
-        }
+      final ({String start, String end}) bounds = cadence.periodBounds(now);
+      if (await _snapshotDao.hasInDateRange(
+        portfolioId,
+        bounds.start,
+        bounds.end,
+      )) {
+        return;
       }
     }
 
@@ -118,7 +116,8 @@ class PortfolioSnapshotRepository {
       converter: converter,
     );
 
-    if (!summary.totalAssets.isFinite ||
+    if (summary.hasApproximateConversions ||
+        !summary.totalAssets.isFinite ||
         !summary.totalLiabilities.isFinite ||
         !summary.netWorth.isFinite) {
       return;

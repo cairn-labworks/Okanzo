@@ -79,7 +79,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               portfolios: state.portfolios,
               activeName:
                   state.activePortfolio?.name ?? 'Statistics'.tr(context),
-              onSelect: viewModel.selectPortfolio,
+              onSelect: (int id) {
+                _clearAllSelections();
+                viewModel.selectPortfolio(id);
+              },
             ),
             actions: <Widget>[
               HideBalancesButton(
@@ -123,6 +126,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                         hideBalances: state.hideBalances,
                         simpleNetWorth: state.simpleNetWorth,
                         showBreakdownSeries: state.showTrendBreakdown,
+                        snapshotCadence: state.snapshotCadence,
                         pinnedIndex: _trendSelection,
                         onPinnedIndexChanged: (int? index) =>
                             setState(() => _trendSelection = index),

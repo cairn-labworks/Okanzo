@@ -13,27 +13,39 @@ enum SnapshotCadence {
 
   /// Returns true when [a] and [b] fall inside the same local snapshot period.
   bool isSamePeriod(DateTime a, DateTime b) {
-    final DateTime localA = a.isUtc ? a.toLocal() : a;
-    final DateTime localB = b.isUtc ? b.toLocal() : b;
+    final ({String start, String end}) boundsA = periodBounds(a);
+    final ({String start, String end}) boundsB = periodBounds(b);
+    return boundsA.start == boundsB.start && boundsA.end == boundsB.end;
+  }
+
+  /// Inclusive local calendar date bounds (`YYYY-MM-DD`) for the snapshot
+  /// period containing [date].
+  ({String start, String end}) periodBounds(DateTime date) {
+    final DateTime local = date.isUtc ? date.toLocal() : date;
     switch (this) {
       case SnapshotCadence.daily:
-        return localA.year == localB.year &&
-            localA.month == localB.month &&
-            localA.day == localB.day;
+        final String day = PortfolioSnapshotEntity.formatLocalDay(local);
+        return (start: day, end: day);
       case SnapshotCadence.weekly:
-        final DateTime weekA = PortfolioSnapshotEntity.addCalendarDays(
-          localA,
-          -(localA.weekday - DateTime.monday),
+        final DateTime monday = PortfolioSnapshotEntity.addCalendarDays(
+          local,
+          -(local.weekday - DateTime.monday),
         );
-        final DateTime weekB = PortfolioSnapshotEntity.addCalendarDays(
-          localB,
-          -(localB.weekday - DateTime.monday),
+        final DateTime sunday = PortfolioSnapshotEntity.addCalendarDays(
+          monday,
+          6,
         );
-        return weekA.year == weekB.year &&
-            weekA.month == weekB.month &&
-            weekA.day == weekB.day;
+        return (
+          start: PortfolioSnapshotEntity.formatLocalDay(monday),
+          end: PortfolioSnapshotEntity.formatLocalDay(sunday),
+        );
       case SnapshotCadence.monthly:
-        return localA.year == localB.year && localA.month == localB.month;
+        final DateTime firstDay = DateTime(local.year, local.month, 1);
+        final DateTime lastDay = DateTime(local.year, local.month + 1, 0);
+        return (
+          start: PortfolioSnapshotEntity.formatLocalDay(firstDay),
+          end: PortfolioSnapshotEntity.formatLocalDay(lastDay),
+        );
     }
   }
 

@@ -18,6 +18,7 @@ import '../../domain/model/asset_type.dart';
 import '../../domain/model/liability_type.dart';
 import '../../domain/model/net_worth_summary.dart';
 import '../../domain/model/net_worth_trend.dart';
+import '../../domain/model/snapshot_cadence.dart';
 import '../../util/category_order.dart';
 import '../../util/collections.dart';
 import '../../util/result.dart';
@@ -38,6 +39,7 @@ class HomeState {
     this.isRefreshing = false,
     this.hideBalances = false,
     this.simpleNetWorth = false,
+    this.snapshotCadence = SnapshotCadence.daily,
   }) : _summary = summary;
 
   final bool loading;
@@ -52,6 +54,7 @@ class HomeState {
   final bool isRefreshing;
   final bool hideBalances;
   final bool simpleNetWorth;
+  final SnapshotCadence snapshotCadence;
 
   String get displayCurrency =>
       displayInUsd && baseCurrency != 'USD' ? 'USD' : baseCurrency;
@@ -125,6 +128,7 @@ class HomeViewModel extends ChangeNotifier {
   bool _ensuringDefaultPortfolio = false;
   bool _startedBackgroundFxCheck = false;
   bool _recordedOpenSnapshot = false;
+  final Set<int> _recordedPortfolioIds = <int>{};
   bool _disposed = false;
 
   HomeState _state = const HomeState();
@@ -147,6 +151,7 @@ class HomeViewModel extends ChangeNotifier {
           previous.baseCurrency == settings.baseCurrency &&
           previous.hideBalances == settings.hideBalances &&
           previous.simpleNetWorth == settings.simpleNetWorth &&
+          previous.snapshotCadence == settings.snapshotCadence &&
           !_categoryOrderChanged(settings.selectedPortfolioId)) {
         return;
       }
@@ -341,7 +346,7 @@ class HomeViewModel extends ChangeNotifier {
     }
 
     _scheduleBackgroundFxCheck();
-    _scheduleOpenSnapshot();
+    _scheduleOpenSnapshot(active.id);
 
     final NetWorthSummary summary = _calculator.calculate(
       assets: _assets,
@@ -371,6 +376,7 @@ class HomeViewModel extends ChangeNotifier {
       isRefreshing: _refreshing,
       hideBalances: settings.hideBalances,
       simpleNetWorth: settings.simpleNetWorth,
+      snapshotCadence: settings.snapshotCadence,
     );
     notifyListeners();
   }
@@ -381,12 +387,26 @@ class HomeViewModel extends ChangeNotifier {
     unawaited(_fxRepository.ensureFreshRates());
   }
 
-  void _scheduleOpenSnapshot() {
-    if (_recordedOpenSnapshot || _snapshotRepository == null) return;
-    _recordedOpenSnapshot = true;
-    unawaited(
-      _snapshotRepository.recordAllPortfolios().catchError((Object _) {}),
-    );
+  void _scheduleOpenSnapshot(int activePortfolioId) {
+    if (_snapshotRepository == null) return;
+    if (!_recordedOpenSnapshot) {
+      _recordedOpenSnapshot = true;
+      for (final PortfolioEntity p in _portfolios) {
+        _recordedPortfolioIds.add(p.id);
+      }
+      _recordedPortfolioIds.add(activePortfolioId);
+      unawaited(
+        _snapshotRepository.recordAllPortfolios().catchError((Object _) {}),
+      );
+      return;
+    }
+    if (_recordedPortfolioIds.add(activePortfolioId)) {
+      unawaited(
+        _snapshotRepository
+            .recordForPortfolio(activePortfolioId)
+            .catchError((Object _) {}),
+      );
+    }
   }
 
   void _watchPortfolio(int? portfolioId) {

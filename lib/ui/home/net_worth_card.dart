@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/model/net_worth_summary.dart';
 import '../../domain/model/net_worth_trend.dart';
+import '../../domain/model/snapshot_cadence.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/currency_util.dart';
 import '../components/form_components.dart' show canvasBoxBorderColor;
@@ -24,6 +25,7 @@ class NetWorthCard extends StatelessWidget {
     this.showingUsd = false,
     this.onToggleCurrency,
     this.trendSeries,
+    this.snapshotCadence = SnapshotCadence.daily,
     this.onOpenTrend,
     super.key,
   });
@@ -35,6 +37,7 @@ class NetWorthCard extends StatelessWidget {
   final bool showingUsd;
   final VoidCallback? onToggleCurrency;
   final TrendSeries? trendSeries;
+  final SnapshotCadence snapshotCadence;
   final VoidCallback? onOpenTrend;
 
   @override
@@ -235,6 +238,7 @@ class NetWorthCard extends StatelessWidget {
                         series: trendSeries!,
                         hideBalances: hideBalances,
                         simpleNetWorth: simpleNetWorth,
+                        snapshotCadence: snapshotCadence,
                         onTap: onOpenTrend,
                       ),
                   ],

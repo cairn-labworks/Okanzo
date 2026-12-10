@@ -8,6 +8,7 @@ import 'package:intl/intl.dart' show DateFormat;
 
 import '../../data/local/entity/portfolio_snapshot_entity.dart';
 import '../../domain/model/net_worth_trend.dart';
+import '../../domain/model/snapshot_cadence.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/currency_util.dart';
 import '../theme/app_material.dart';
@@ -139,6 +140,7 @@ class TrendSparklineStrip extends StatelessWidget {
     required this.series,
     required this.hideBalances,
     required this.simpleNetWorth,
+    this.snapshotCadence = SnapshotCadence.daily,
     this.onTap,
     super.key,
   });
@@ -146,6 +148,7 @@ class TrendSparklineStrip extends StatelessWidget {
   final TrendSeries series;
   final bool hideBalances;
   final bool simpleNetWorth;
+  final SnapshotCadence snapshotCadence;
   final VoidCallback? onTap;
 
   @override
@@ -174,8 +177,10 @@ class TrendSparklineStrip extends StatelessWidget {
     final String subtitleText = hasCurve
         ? l10n
               .text('{count} local snapshots')
-              .replaceAll('{count}', '${series.allPoints.length}')
-        : l10n.text('Day 1 snapshot saved');
+              .replaceAll('{count}', '${series.visiblePoints.length}')
+        : snapshotCadence == SnapshotCadence.daily
+        ? l10n.text('Day 1 snapshot saved')
+        : l10n.text('First snapshot saved');
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -267,7 +272,9 @@ class TrendSparklineStrip extends StatelessWidget {
                                   vertical: 3,
                                 ),
                                 child: Text(
-                                  'Day 1'.tr(context),
+                                  snapshotCadence == SnapshotCadence.daily
+                                      ? 'Day 1'.tr(context)
+                                      : '1 saved'.tr(context),
                                   style: theme.textTheme.labelSmall?.copyWith(
                                     color: colors.onSurfaceVariant,
                                     fontWeight: FontWeight.w600,
@@ -307,6 +314,7 @@ class NetWorthTrendCard extends StatefulWidget {
     required this.showBreakdownSeries,
     required this.onRangeChanged,
     required this.onToggleBreakdownSeries,
+    this.snapshotCadence = SnapshotCadence.daily,
     this.pinnedIndex,
     this.onPinnedIndexChanged,
     this.now,
@@ -319,6 +327,7 @@ class NetWorthTrendCard extends StatefulWidget {
   final bool showBreakdownSeries;
   final ValueChanged<TrendRange> onRangeChanged;
   final VoidCallback onToggleBreakdownSeries;
+  final SnapshotCadence snapshotCadence;
   final int? pinnedIndex;
   final ValueChanged<int?>? onPinnedIndexChanged;
   final DateTime? now;
@@ -353,8 +362,10 @@ class _NetWorthTrendCardState extends State<NetWorthTrendCard> {
   void didUpdateWidget(NetWorthTrendCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.series.range != widget.series.range ||
-        oldWidget.series.visiblePoints.length !=
-            widget.series.visiblePoints.length) {
+        !listEquals(
+          oldWidget.series.visiblePoints,
+          widget.series.visiblePoints,
+        )) {
       _dragIndex = null;
       _localPinnedIndex = null;
     }
@@ -712,7 +723,11 @@ class _NetWorthTrendCardState extends State<NetWorthTrendCard> {
               ),
             ] else ...<Widget>[
               const SizedBox(height: 12),
-              _TrendInitialState(series: series, today: today),
+              _TrendInitialState(
+                series: series,
+                today: today,
+                snapshotCadence: widget.snapshotCadence,
+              ),
             ],
           ],
         ),
@@ -1006,10 +1021,15 @@ class _RangeChip extends StatelessWidget {
 }
 
 class _TrendInitialState extends StatelessWidget {
-  const _TrendInitialState({required this.series, required this.today});
+  const _TrendInitialState({
+    required this.series,
+    required this.today,
+    required this.snapshotCadence,
+  });
 
   final TrendSeries series;
   final DateTime today;
+  final SnapshotCadence snapshotCadence;
 
   @override
   Widget build(BuildContext context) {
@@ -1099,10 +1119,23 @@ class _TrendInitialState extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 280),
             child: Text(
               only != null
-                  ? 'Okanzo saves one daily snapshot privately on this device. '
-                            'Your trend curve appears after a second day is '
-                            'recorded.'
-                        .tr(context)
+                  ? switch (snapshotCadence) {
+                      SnapshotCadence.daily =>
+                        'Okanzo saves one daily snapshot privately on this '
+                                'device. Your trend curve appears after a '
+                                'second day is recorded.'
+                            .tr(context),
+                      SnapshotCadence.weekly =>
+                        'Okanzo saves one weekly snapshot privately on this '
+                                'device. Your trend curve appears after a '
+                                'second week is recorded.'
+                            .tr(context),
+                      SnapshotCadence.monthly =>
+                        'Okanzo saves one monthly snapshot privately on this '
+                                'device. Your trend curve appears after a '
+                                'second month is recorded.'
+                            .tr(context),
+                    }
                   : 'Add a holding to capture your first local snapshot on '
                             'this device.'
                         .tr(context),
@@ -1332,6 +1365,9 @@ class _ScrubbableTrendPlot extends StatelessWidget {
                                             fontSize: 10,
                                             color: colors.onSurfaceVariant,
                                           ),
+                                      textScaler: MediaQuery.textScalerOf(
+                                        context,
+                                      ),
                                       padLeft: _padLeft,
                                       padRight: _padRight(),
                                       padTop: _padTop,
@@ -1344,12 +1380,7 @@ class _ScrubbableTrendPlot extends StatelessWidget {
                           },
                     ),
                     Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        _padLeft,
-                        4,
-                        hideBalances ? 8 : 10,
-                        0,
-                      ),
+                      padding: EdgeInsets.fromLTRB(_padLeft, 4, _padRight(), 0),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: <Widget>[
@@ -1450,6 +1481,7 @@ class _TrendLinePainter extends CustomPainter {
     required this.surfaceColor,
     required this.gridColor,
     required this.axisLabelStyle,
+    required this.textScaler,
     required this.padLeft,
     required this.padRight,
     required this.padTop,
@@ -1468,6 +1500,7 @@ class _TrendLinePainter extends CustomPainter {
   final Color surfaceColor;
   final Color gridColor;
   final TextStyle axisLabelStyle;
+  final TextScaler textScaler;
   final double padLeft;
   final double padRight;
   final double padTop;
@@ -1552,7 +1585,9 @@ class _TrendLinePainter extends CustomPainter {
             style: axisLabelStyle,
           ),
           textDirection: TextDirection.ltr,
+          textScaler: textScaler,
           maxLines: 1,
+          ellipsis: '…',
         )..layout(maxWidth: math.max(0, padRight - 4));
         tp.paint(canvas, Offset(size.width - tp.width - 2, y - tp.height / 2));
       }
@@ -1697,6 +1732,12 @@ class _TrendLinePainter extends CustomPainter {
       oldDelegate.negativeColor != negativeColor ||
       oldDelegate.surfaceColor != surfaceColor ||
       oldDelegate.gridColor != gridColor ||
+      oldDelegate.axisLabelStyle != axisLabelStyle ||
+      oldDelegate.textScaler != textScaler ||
+      oldDelegate.padLeft != padLeft ||
+      oldDelegate.padRight != padRight ||
+      oldDelegate.padTop != padTop ||
+      oldDelegate.padBottom != padBottom ||
       !listEquals(oldDelegate.points, points);
 }
 

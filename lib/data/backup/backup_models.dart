@@ -216,15 +216,24 @@ class BackupSnapshot {
     this.updatedAt,
   });
 
-  factory BackupSnapshot.fromJson(Map<String, Object?> json) => BackupSnapshot(
-    snapshotDate: json['snapshotDate'] as String? ?? '',
-    totalAssets: (json['totalAssets'] as num?)?.toDouble() ?? double.nan,
-    totalLiabilities:
-        (json['totalLiabilities'] as num?)?.toDouble() ?? double.nan,
-    netWorth: (json['netWorth'] as num?)?.toDouble() ?? double.nan,
-    baseCurrency: json['baseCurrency'] as String? ?? '',
-    updatedAt: (json['updatedAt'] as num?)?.toInt(),
-  );
+  factory BackupSnapshot.fromJson(Map<String, Object?> json) {
+    final Object? rawDate = json['snapshotDate'];
+    final Object? rawAssets = json['totalAssets'];
+    final Object? rawLiabilities = json['totalLiabilities'];
+    final Object? rawNetWorth = json['netWorth'];
+    final Object? rawCurrency = json['baseCurrency'];
+    final Object? rawUpdatedAt = json['updatedAt'];
+    return BackupSnapshot(
+      snapshotDate: rawDate is String ? rawDate : '',
+      totalAssets: rawAssets is num ? rawAssets.toDouble() : double.nan,
+      totalLiabilities: rawLiabilities is num
+          ? rawLiabilities.toDouble()
+          : double.nan,
+      netWorth: rawNetWorth is num ? rawNetWorth.toDouble() : double.nan,
+      baseCurrency: rawCurrency is String ? rawCurrency : '',
+      updatedAt: rawUpdatedAt is num ? rawUpdatedAt.toInt() : null,
+    );
+  }
 
   final String snapshotDate;
   final double totalAssets;

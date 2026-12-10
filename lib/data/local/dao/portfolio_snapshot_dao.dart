@@ -51,6 +51,21 @@ class PortfolioSnapshotDao {
     return rows.isEmpty ? null : PortfolioSnapshotEntity.fromMap(rows.first);
   }
 
+  Future<bool> hasInDateRange(
+    int portfolioId,
+    String startDate,
+    String endDate,
+  ) async {
+    final List<Map<String, Object?>> rows = await _db.query(
+      Tables.portfolioSnapshots,
+      columns: const <String>['id'],
+      where: 'portfolioId = ? AND snapshotDate >= ? AND snapshotDate <= ?',
+      whereArgs: <Object?>[portfolioId, startDate, endDate],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
   Future<bool> hasAnyForPortfolio(int portfolioId) async {
     final List<Map<String, Object?>> rows = await _db.query(
       Tables.portfolioSnapshots,

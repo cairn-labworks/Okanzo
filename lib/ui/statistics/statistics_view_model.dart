@@ -16,6 +16,7 @@ import '../../data/repository/settings_repository.dart';
 import '../../domain/model/asset_type.dart';
 import '../../domain/model/liability_type.dart';
 import '../../domain/model/net_worth_trend.dart';
+import '../../domain/model/snapshot_cadence.dart';
 import '../../util/category_order.dart';
 import '../../util/collections.dart';
 
@@ -46,6 +47,7 @@ class StatisticsState {
     this.liabilitiesByType = const <TypeAmount>[],
     TrendSeries? trendSeries,
     this.showTrendBreakdown = false,
+    this.snapshotCadence = SnapshotCadence.daily,
   }) : _trendSeries = trendSeries;
 
   final bool loading;
@@ -60,6 +62,7 @@ class StatisticsState {
   final List<TypeAmount> liabilitiesByType;
   final TrendSeries? _trendSeries;
   final bool showTrendBreakdown;
+  final SnapshotCadence snapshotCadence;
 
   TrendSeries get trendSeries =>
       _trendSeries ?? TrendSeries.empty(displayCurrency: baseCurrency);
@@ -117,7 +120,7 @@ class StatisticsViewModel extends ChangeNotifier {
   int? _defaultPortfolioId;
   int? _watchedPortfolioId;
   bool _loadedPortfolios = false;
-  bool _recordedInitialSnapshot = false;
+  final Set<int> _recordedPortfolioIds = <int>{};
   bool _disposed = false;
 
   StatisticsState _state = const StatisticsState();
@@ -132,7 +135,8 @@ class StatisticsViewModel extends ChangeNotifier {
           previous.selectedPortfolioId == settings.selectedPortfolioId &&
           previous.baseCurrency == settings.baseCurrency &&
           previous.hideBalances == settings.hideBalances &&
-          previous.simpleNetWorth == settings.simpleNetWorth) {
+          previous.simpleNetWorth == settings.simpleNetWorth &&
+          previous.snapshotCadence == settings.snapshotCadence) {
         return;
       }
       _rebuild();
@@ -198,13 +202,13 @@ class StatisticsViewModel extends ChangeNotifier {
         hideBalances: settings.hideBalances,
         simpleNetWorth: settings.simpleNetWorth,
         showTrendBreakdown: _showTrendBreakdown,
+        snapshotCadence: settings.snapshotCadence,
       );
       notifyListeners();
       return;
     }
 
-    if (!_recordedInitialSnapshot && _snapshotRepository != null) {
-      _recordedInitialSnapshot = true;
+    if (_snapshotRepository != null && _recordedPortfolioIds.add(active.id)) {
       unawaited(
         _snapshotRepository
             .recordForPortfolio(active.id)
@@ -248,6 +252,7 @@ class StatisticsViewModel extends ChangeNotifier {
       liabilitiesByType: liabilitiesByType,
       trendSeries: trendSeries,
       showTrendBreakdown: _showTrendBreakdown,
+      snapshotCadence: settings.snapshotCadence,
     );
     notifyListeners();
   }

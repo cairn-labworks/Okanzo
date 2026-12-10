@@ -452,6 +452,18 @@ class _InMemorySnapshotDao extends Fake implements PortfolioSnapshotDao {
   }
 
   @override
+  Future<bool> hasInDateRange(
+    int portfolioId,
+    String startDate,
+    String endDate,
+  ) async => rows.any(
+    (PortfolioSnapshotEntity s) =>
+        s.portfolioId == portfolioId &&
+        s.snapshotDate.compareTo(startDate) >= 0 &&
+        s.snapshotDate.compareTo(endDate) <= 0,
+  );
+
+  @override
   Future<bool> hasAnyForPortfolio(int portfolioId) async =>
       rows.any((PortfolioSnapshotEntity s) => s.portfolioId == portfolioId);
 
@@ -1548,6 +1560,10 @@ void main() {
         'Weekly',
         'Monthly',
         "Couldn't save snapshot frequency: {error}",
+        'First snapshot saved',
+        '1 saved',
+        'Okanzo saves one weekly snapshot privately on this device. Your trend curve appears after a second week is recorded.',
+        'Okanzo saves one monthly snapshot privately on this device. Your trend curve appears after a second month is recorded.',
       ];
       for (final Locale locale in AppLocalizations.supportedLocales.skip(1)) {
         final AppLocalizations l10n = AppLocalizations(locale);
@@ -1557,6 +1573,10 @@ void main() {
           expect(translated, isNot(key), reason: '$locale: $key');
         }
       }
+      expect(
+        const AppLocalizations(Locale('de')).text('No trend history yet'),
+        'Noch kein Verlauf vorhanden',
+      );
     });
   });
 
@@ -1743,6 +1763,231 @@ void main() {
         await tester.pumpAndSettle();
         expect(settings.current.snapshotCadence, SnapshotCadence.monthly);
         expect(prefs.getString('snapshot_cadence'), 'MONTHLY');
+      },
+    );
+
+    test('cadence check ignores future-dated snapshots and skips missing FX conversions', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'base_currency': 'USD',
+      });
+      final SettingsRepository settings = SettingsRepository(
+        await SharedPreferences.getInstance(),
+      );
+      addTearDown(settings.dispose);
+
+      final _InMemoryPortfolioDao portfolioDao = _InMemoryPortfolioDao(
+        const <PortfolioEntity>[
+          PortfolioEntity(
+            id: 1,
+            name: 'Main',
+            isDefault: true,
+            createdAt: 1,
+            updatedAt: 1,
+          ),
+        ],
+      );
+      final _InMemoryAssetDao assetDao = _InMemoryAssetDao();
+      final _InMemoryLiabilityDao liabilityDao = _InMemoryLiabilityDao();
+      final _InMemorySnapshotDao snapshotDao = _InMemorySnapshotDao();
+
+      // Start with empty FX rates so INR -> USD is an approximate 1:1 fallback.
+      final FxRepository emptyFx = fxRepositoryForTest(
+        rates: const <String, double>{},
+      );
+      DateTime now = DateTime(2026, 12, 7, 9, 0);
+      final PortfolioSnapshotRepository repoWithEmptyFx =
+          PortfolioSnapshotRepository(
+            snapshotDao: snapshotDao,
+            portfolioDao: portfolioDao,
+            assetDao: assetDao,
+            liabilityDao: liabilityDao,
+            fxRepository: emptyFx,
+            settingsRepository: settings,
+            clock: () => now,
+          );
+
+      await assetDao.insert(
+        const AssetEntity(
+          portfolioId: 1,
+          type: AssetType.cash,
+          name: 'INR Cash',
+          currency: 'INR',
+          manualValue: 80000,
+          createdAt: 1,
+          updatedAt: 1,
+        ),
+      );
+
+      await settings.setSnapshotCadence(SnapshotCadence.weekly);
+      await repoWithEmptyFx.recordForPortfolio(1);
+      expect(snapshotDao.rows, isEmpty);
+
+      // Once FX rates are available, snapshot is recorded accurately.
+      final FxRepository readyFx = fxRepositoryForTest(
+        rates: const <String, double>{'INR': 80.0},
+      );
+      final PortfolioSnapshotRepository repo = PortfolioSnapshotRepository(
+        snapshotDao: snapshotDao,
+        portfolioDao: portfolioDao,
+        assetDao: assetDao,
+        liabilityDao: liabilityDao,
+        fxRepository: readyFx,
+        settingsRepository: settings,
+        clock: () => now,
+      );
+      await repo.recordForPortfolio(1);
+      expect(snapshotDao.rows, hasLength(1));
+      expect(snapshotDao.rows.single.netWorth, closeTo(1000.0, 0.01));
+
+      // Seed a future-dated snapshot (e.g. from timezone ahead); Thursday in
+      // the same week must still be skipped rather than duplicating.
+      await snapshotDao.upsert(
+        const PortfolioSnapshotEntity(
+          portfolioId: 1,
+          snapshotDate: '2026-12-20',
+          totalAssets: 1200,
+          totalLiabilities: 0,
+          netWorth: 1200,
+          baseCurrency: 'USD',
+          updatedAt: 2,
+        ),
+      );
+      now = DateTime(2026, 12, 10, 12, 0);
+      await repo.recordForPortfolio(1);
+      expect(
+        snapshotDao.rows.map((PortfolioSnapshotEntity s) => s.snapshotDate),
+        <String>['2026-12-07', '2026-12-20'],
+      );
+    });
+
+    test('buildTrendSeries bounds pre-cutoff anchor and BackupSnapshot.fromJson tolerates bad types', () {
+      final TrendSeries series = buildTrendSeries(
+        snapshots: const <PortfolioSnapshotEntity>[
+          PortfolioSnapshotEntity(
+            id: 1,
+            portfolioId: 1,
+            snapshotDate: '2025-01-01',
+            totalAssets: 10000,
+            totalLiabilities: 0,
+            netWorth: 10000,
+            baseCurrency: 'USD',
+            updatedAt: 1,
+          ),
+          PortfolioSnapshotEntity(
+            id: 2,
+            portfolioId: 1,
+            snapshotDate: '2026-12-10',
+            totalAssets: 50000,
+            totalLiabilities: 0,
+            netWorth: 50000,
+            baseCurrency: 'USD',
+            updatedAt: 2,
+          ),
+        ],
+        displayCurrency: 'USD',
+        converter: const CurrencyConverter.empty(),
+        range: TrendRange.oneMonth,
+      );
+      // Distant 2025 snapshot must not be pulled into 1M window.
+      expect(series.visiblePoints, hasLength(1));
+      expect(series.visiblePoints.single.snapshotDate, '2026-12-10');
+
+      // Malformed JSON types must not throw TypeError; mapper skips invalid snapshot.
+      final BackupSnapshot bad = BackupSnapshot.fromJson(<String, Object?>{
+        'snapshotDate': 20261210,
+        'totalAssets': '100',
+        'totalLiabilities': true,
+        'netWorth': <Object?>[],
+        'baseCurrency': 42,
+        'updatedAt': 'now',
+      });
+      expect(backupToSnapshot(bad, 1, 0), isNull);
+    });
+
+    testWidgets(
+      'TrendSparklineStrip shows visiblePoints count and cadence-aware Day-1 copy',
+      (WidgetTester tester) async {
+        final List<PortfolioSnapshotEntity> multiYear =
+            <PortfolioSnapshotEntity>[
+              const PortfolioSnapshotEntity(
+                id: 1,
+                portfolioId: 1,
+                snapshotDate: '2025-01-01',
+                totalAssets: 10000,
+                totalLiabilities: 0,
+                netWorth: 10000,
+                baseCurrency: 'USD',
+                updatedAt: 1,
+              ),
+              const PortfolioSnapshotEntity(
+                id: 2,
+                portfolioId: 1,
+                snapshotDate: '2026-11-01',
+                totalAssets: 20000,
+                totalLiabilities: 0,
+                netWorth: 20000,
+                baseCurrency: 'USD',
+                updatedAt: 2,
+              ),
+              const PortfolioSnapshotEntity(
+                id: 3,
+                portfolioId: 1,
+                snapshotDate: '2026-12-10',
+                totalAssets: 25000,
+                totalLiabilities: 0,
+                netWorth: 25000,
+                baseCurrency: 'USD',
+                updatedAt: 3,
+              ),
+            ];
+        final TrendSeries threeMonth = buildTrendSeries(
+          snapshots: multiYear,
+          displayCurrency: 'USD',
+          converter: const CurrencyConverter.empty(),
+          range: TrendRange.threeMonths,
+        );
+        expect(threeMonth.allPoints, hasLength(3));
+        expect(threeMonth.visiblePoints, hasLength(2));
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildTheme(brightness: Brightness.light),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: Scaffold(
+              body: Column(
+                children: <Widget>[
+                  TrendSparklineStrip(
+                    series: threeMonth,
+                    hideBalances: false,
+                    simpleNetWorth: false,
+                  ),
+                  TrendSparklineStrip(
+                    series: buildTrendSeries(
+                      snapshots: <PortfolioSnapshotEntity>[multiYear.last],
+                      displayCurrency: 'USD',
+                      converter: const CurrencyConverter.empty(),
+                      range: TrendRange.threeMonths,
+                    ),
+                    hideBalances: false,
+                    simpleNetWorth: false,
+                    snapshotCadence: SnapshotCadence.weekly,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('2 local snapshots'), findsOneWidget);
+        expect(find.text('First snapshot saved'), findsOneWidget);
+        expect(find.text('1 saved'), findsOneWidget);
       },
     );
   });

@@ -286,9 +286,17 @@ TrendSeries buildTrendSeries({
       (TrendPoint point) => !point.date.isBefore(cutoff),
     );
     if (startIndex < 0) startIndex = converted.length - 1;
-    // Include one anchor snapshot immediately before cutoff when available so
-    // sparse history still renders a curve across the selected window.
-    if (startIndex > 0 && converted[startIndex].date.isAfter(cutoff)) {
+    // Include one anchor snapshot immediately before cutoff when it is close
+    // enough (at most 1 month before cutoff) so weekly/monthly history still
+    // bridges the window boundary without stretching short ranges across years.
+    final int maxAnchorLagDays = math.min(windowDays, 31);
+    if (startIndex > 0 &&
+        converted[startIndex].date.isAfter(cutoff) &&
+        PortfolioSnapshotEntity.calendarDaysBetween(
+              converted[startIndex - 1].date,
+              cutoff,
+            ) <=
+            maxAnchorLagDays) {
       startIndex--;
     }
     visible = List<TrendPoint>.unmodifiable(converted.sublist(startIndex));
