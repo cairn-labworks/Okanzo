@@ -69,26 +69,20 @@ class AddHoldingButton extends StatelessWidget {
               end: endInset,
               bottom: bottomInset,
               width: width,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight:
-                      (MediaQuery.sizeOf(context).height -
-                              bottomInset -
-                              MediaQuery.paddingOf(context).top)
-                          .clamp(0, double.infinity),
-                ),
-                child: SingleChildScrollView(
-                  child: AddHoldingSurface(
-                    surfaceKey: const ValueKey<String>('expanded-add-holding'),
-                    width: width,
-                    buttonHeight: anchor.height,
-                    progress: progress,
-                    choiceProgress: animation.value,
-                    onAsset: () => Navigator.of(context).pop(true),
-                    onLiability: () => Navigator.of(context).pop(false),
-                    onClose: () => Navigator.of(context).pop(),
-                  ),
-                ),
+              child: AddHoldingSurface(
+                surfaceKey: const ValueKey<String>('expanded-add-holding'),
+                width: width,
+                maxHeight:
+                    (MediaQuery.sizeOf(context).height -
+                            bottomInset -
+                            MediaQuery.paddingOf(context).top)
+                        .clamp(0, double.infinity),
+                buttonHeight: anchor.height,
+                progress: progress,
+                choiceProgress: animation.value,
+                onAsset: () => Navigator.of(context).pop(true),
+                onLiability: () => Navigator.of(context).pop(false),
+                onClose: () => Navigator.of(context).pop(),
               ),
             ),
           ],
@@ -126,6 +120,7 @@ class AddHoldingSurface extends StatelessWidget {
     required this.buttonHeight,
     required this.progress,
     required this.choiceProgress,
+    this.maxHeight,
     this.toggleKey,
     this.surfaceKey,
     this.onAsset,
@@ -138,6 +133,7 @@ class AddHoldingSurface extends StatelessWidget {
   final double buttonHeight;
   final double progress;
   final double choiceProgress;
+  final double? maxHeight;
   final Key? toggleKey;
   final Key? surfaceKey;
   final VoidCallback? onAsset;
@@ -155,98 +151,103 @@ class AddHoldingSurface extends StatelessWidget {
       elevation: 3 + 5 * progress,
       borderRadius: BorderRadius.circular(16 + 6 * progress),
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          if (progress > 0) ...<Widget>[
-            ClipRect(
-              child: Align(
-                heightFactor: progress,
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    children: <Widget>[
-                      _Choice(
-                        progress: choiceProgress,
-                        start: .33,
-                        icon: Icons.trending_up,
-                        label: 'An asset'.tr(context),
-                        subtitle: 'Something you own'.tr(context),
-                        iconColor: const Color(0xFF27583B),
-                        iconBackground: const Color(0xFFB8D7B1),
-                        onTap: onAsset,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight ?? double.infinity),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (progress > 0) ...<Widget>[
+                ClipRect(
+                  child: Align(
+                    heightFactor: progress,
+                    alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        children: <Widget>[
+                          _Choice(
+                            progress: choiceProgress,
+                            start: .33,
+                            icon: Icons.trending_up,
+                            label: 'An asset'.tr(context),
+                            subtitle: 'Something you own'.tr(context),
+                            iconColor: const Color(0xFF27583B),
+                            iconBackground: const Color(0xFFB8D7B1),
+                            onTap: onAsset,
+                          ),
+                          const SizedBox(height: 8),
+                          _Choice(
+                            progress: choiceProgress,
+                            start: .22,
+                            icon: Icons.trending_down,
+                            label: 'A liability'.tr(context),
+                            subtitle: 'Something you owe'.tr(context),
+                            iconColor: const Color(0xFF754424),
+                            iconBackground: const Color(0xFFF0D7B9),
+                            onTap: onLiability,
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 8),
-                      _Choice(
-                        progress: choiceProgress,
-                        start: .22,
-                        icon: Icons.trending_down,
-                        label: 'A liability'.tr(context),
-                        subtitle: 'Something you owe'.tr(context),
-                        iconColor: const Color(0xFF754424),
-                        iconBackground: const Color(0xFFF0D7B9),
-                        onTap: onLiability,
+                    ),
+                  ),
+                ),
+                Divider(
+                  height: 1,
+                  color: colors.onPrimary.withValues(alpha: .14 * progress),
+                ),
+              ],
+              SizedBox(
+                key: toggleKey,
+                child: TextButton(
+                  onPressed: onClose,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Color.lerp(
+                      colors.onPrimary,
+                      colors.primary,
+                      .2 * progress,
+                    ),
+                    textStyle: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.lerp(
+                        FontWeight.w600,
+                        FontWeight.w400,
+                        progress,
+                      ),
+                    ),
+                    minimumSize: Size(width, buttonHeight),
+                    alignment: AlignmentDirectional.centerStart,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Transform.rotate(
+                        angle: progress * .785398,
+                        child: const Icon(Icons.add, size: 20),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: progress == 0
+                            ? Text('Add holding'.tr(context))
+                            : Stack(
+                                children: <Widget>[
+                                  Opacity(
+                                    opacity: 1 - progress,
+                                    child: Text('Add holding'.tr(context)),
+                                  ),
+                                  Opacity(
+                                    opacity: progress,
+                                    child: Text('Close'.tr(context)),
+                                  ),
+                                ],
+                              ),
                       ),
                     ],
                   ),
                 ),
               ),
-            ),
-            Divider(
-              height: 1,
-              color: colors.onPrimary.withValues(alpha: .14 * progress),
-            ),
-          ],
-          SizedBox(
-            key: toggleKey,
-            child: TextButton(
-              onPressed: onClose,
-              style: TextButton.styleFrom(
-                foregroundColor: Color.lerp(
-                  colors.onPrimary,
-                  colors.primary,
-                  .2 * progress,
-                ),
-                textStyle: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.lerp(
-                    FontWeight.w600,
-                    FontWeight.w400,
-                    progress,
-                  ),
-                ),
-                minimumSize: Size(width, buttonHeight),
-                alignment: AlignmentDirectional.centerStart,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-              ),
-              child: Row(
-                children: <Widget>[
-                  Transform.rotate(
-                    angle: progress * .785398,
-                    child: const Icon(Icons.add, size: 20),
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: progress == 0
-                        ? Text('Add holding'.tr(context))
-                        : Stack(
-                            children: <Widget>[
-                              Opacity(
-                                opacity: 1 - progress,
-                                child: Text('Add holding'.tr(context)),
-                              ),
-                              Opacity(
-                                opacity: progress,
-                                child: Text('Close'.tr(context)),
-                              ),
-                            ],
-                          ),
-                  ),
-                ],
-              ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

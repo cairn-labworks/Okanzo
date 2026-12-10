@@ -238,7 +238,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   toggleKey: tourKeys?.addHoldingToggle,
                 )
               : AddHoldingButton(
-                  key: tourKeys?.addHolding,
                   onAsset: () {
                     setState(() => _showAssets = true);
                     widget.onOpenAssetEditor(state.activePortfolio!.id, 0);

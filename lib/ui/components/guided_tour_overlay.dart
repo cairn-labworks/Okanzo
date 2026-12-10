@@ -42,9 +42,11 @@ class GuidedTourAnchors {
 
   final HomeTourKeys home;
   final GlobalKey assetEditor = GlobalKey(debugLabel: 'tour-asset-editor');
+  final GlobalKey assetType = GlobalKey(debugLabel: 'tour-asset-type');
   final GlobalKey liabilityEditor = GlobalKey(
     debugLabel: 'tour-liability-editor',
   );
+  final GlobalKey liabilityType = GlobalKey(debugLabel: 'tour-liability-type');
   final GlobalKey statistics = GlobalKey(debugLabel: 'tour-statistics');
   final GlobalKey portfolios = GlobalKey(debugLabel: 'tour-portfolios');
 
@@ -61,6 +63,8 @@ class GuidedTourAnchors {
 
   GlobalKey? tapKeyFor(GuidedTourTarget target) => switch (target) {
     GuidedTourTarget.addHolding => home.addHoldingToggle,
+    GuidedTourTarget.assetEditor => assetType,
+    GuidedTourTarget.liabilityEditor => liabilityType,
     GuidedTourTarget.categories => home.categoryToggle,
     GuidedTourTarget.privacyAndSettings => home.hideBalances,
     _ => null,
@@ -79,6 +83,7 @@ class GuidedTourOverlay extends StatefulWidget {
     required this.onExit,
     this.tapAnchorKey,
     this.onReady,
+    this.trackTargetGeometry = false,
     super.key,
   });
 
@@ -86,6 +91,7 @@ class GuidedTourOverlay extends StatefulWidget {
   final GlobalKey anchorKey;
   final GlobalKey? tapAnchorKey;
   final VoidCallback? onReady;
+  final bool trackTargetGeometry;
   final VoidCallback onNext;
   final VoidCallback onPrevious;
   final ValueChanged<int> onSelectStep;
@@ -173,6 +179,8 @@ class _GuidedTourOverlayState extends State<GuidedTourOverlay>
         oldWidget.tapAnchorKey != widget.tapAnchorKey ||
         oldWidget.session.currentStep.target !=
             widget.session.currentStep.target) {
+      _geometryController.stop();
+      _transitionController.stop();
       _targetGeneration++;
       _tapRect = null;
       _stepReady = false;
@@ -180,11 +188,13 @@ class _GuidedTourOverlayState extends State<GuidedTourOverlay>
       _scheduleMeasurement(animateScroll: true, resetRetries: true);
     } else {
       _scheduleMeasurement(animateScroll: false, resetRetries: false);
-      final GuidedTourTarget target = widget.session.currentStep.target;
-      if (!MediaQuery.disableAnimationsOf(context) &&
-          (target == GuidedTourTarget.addHolding ||
-              target == GuidedTourTarget.categories)) {
-        unawaited(_geometryController.forward(from: 0));
+      if (oldWidget.trackTargetGeometry != widget.trackTargetGeometry) {
+        _geometryController.stop();
+        if (widget.trackTargetGeometry &&
+            _stepReady &&
+            !MediaQuery.disableAnimationsOf(context)) {
+          unawaited(_geometryController.forward(from: 0));
+        }
       }
     }
   }
@@ -209,6 +219,7 @@ class _GuidedTourOverlayState extends State<GuidedTourOverlay>
     required bool animateScroll,
     required bool resetRetries,
   }) {
+    if (!animateScroll && !_settledCurrentGeneration) return;
     if (resetRetries) _missingTargetRetries = 0;
     _pendingAnimateScroll = _pendingAnimateScroll || animateScroll;
     if (_measurementScheduled) return;
@@ -267,7 +278,7 @@ class _GuidedTourOverlayState extends State<GuidedTourOverlay>
         : _rectFor(tapKey, overlayObject);
     if (nextRect == null && _missingTargetRetries < 2) {
       _missingTargetRetries++;
-      _scheduleMeasurement(animateScroll: false, resetRetries: false);
+      _scheduleMeasurement(animateScroll: animateScroll, resetRetries: false);
     }
     if (!_rectsClose(_tapRect, nextTapRect)) {
       setState(() => _tapRect = nextTapRect);
@@ -393,11 +404,7 @@ class _GuidedTourOverlayState extends State<GuidedTourOverlay>
               ? cutout.expandToInclude(secondaryCutout)
               : cutout;
           final bool isRtl = Directionality.of(context) == TextDirection.rtl;
-          final Offset? touch = _demoTouch(
-            step.target,
-            _tapRect ?? cutout,
-            isRtl,
-          );
+          final Offset? touch = _demoTouch(step.target, _tapRect ?? cutout);
           return Semantics(
             container: true,
             explicitChildNodes: true,
@@ -428,8 +435,7 @@ class _GuidedTourOverlayState extends State<GuidedTourOverlay>
                     ),
                   ),
                 ),
-                if (touch != null &&
-                    (_stepReady || step.target == GuidedTourTarget.statistics))
+                if (touch != null && _stepReady)
                   Positioned(
                     key: const ValueKey<String>('guided-tour-tap-preview'),
                     left: touch.dx - 28,
@@ -505,7 +511,7 @@ class _GuidedTourOverlayState extends State<GuidedTourOverlay>
     );
   }
 
-  static Offset? _demoTouch(GuidedTourTarget target, Rect? rect, bool isRtl) {
+  static Offset? _demoTouch(GuidedTourTarget target, Rect? rect) {
     if (rect == null) return null;
     return switch (target) {
       GuidedTourTarget.netWorth || GuidedTourTarget.portfolios => null,
@@ -516,10 +522,7 @@ class _GuidedTourOverlayState extends State<GuidedTourOverlay>
       ),
       GuidedTourTarget.addHolding => rect.center,
       GuidedTourTarget.assetEditor ||
-      GuidedTourTarget.liabilityEditor => Offset(
-        isRtl ? rect.right - rect.width / 4 : rect.left + rect.width / 4,
-        rect.center.dy,
-      ),
+      GuidedTourTarget.liabilityEditor => rect.center,
       GuidedTourTarget.categories => rect.center,
     };
   }
@@ -1093,15 +1096,23 @@ class _SpotlightPainter extends CustomPainter {
     }
 
     final RRect hole = RRect.fromRectAndRadius(rect, Radius.circular(radius));
-    final Path scrimPath = Path()
-      ..fillType = PathFillType.evenOdd
-      ..addRect(bounds)
-      ..addRRect(hole);
+    Path holes = Path()..addRRect(hole);
     final Rect? secondary = secondaryCutout;
     final RRect? secondaryHole = secondary == null
         ? null
         : RRect.fromRectAndRadius(secondary, const Radius.circular(28));
-    if (secondaryHole != null) scrimPath.addRRect(secondaryHole);
+    if (secondaryHole != null) {
+      holes = Path.combine(
+        PathOperation.union,
+        holes,
+        Path()..addRRect(secondaryHole),
+      );
+    }
+    final Path scrimPath = Path.combine(
+      PathOperation.difference,
+      Path()..addRect(bounds),
+      holes,
+    );
     canvas.drawPath(scrimPath, scrimPaint);
 
     final Paint ringPaint = Paint()

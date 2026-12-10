@@ -474,7 +474,8 @@ all 8 spotlight tips (including **Add asset**, **Add liability**, and the live
 **Settings** retake in light mode, unchanged asset/liability rows, and early exit,
 then repeats all eight tips in Light mode, Sculpted, Liquid Glass, and Arabic RTL. It captures the actual
 tip copy and highlight bounds in the integration response for comparison with the
-living prototype. Preferences and screenshot protection are restored in `finally`.
+living prototype. Preferences and Android's live screenshot-protection window
+flag are restored and verified in `finally`.
 Set `ANDROID_SERIAL` to the dedicated emulator ID and `ANDROID_HOME` to the SDK.
 Its driver pulls screenshots individually from the debug app, keeping image
 bytes out of the VM-service response so wide/large-text captures stay bounded.

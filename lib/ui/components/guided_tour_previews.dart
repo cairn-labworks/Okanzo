@@ -99,12 +99,14 @@ class GuidedTourHoldingPreview extends StatefulWidget {
     required this.asset,
     required this.currency,
     required this.anchorKey,
+    this.tapAnchorKey,
     super.key,
   });
 
   final bool asset;
   final String currency;
   final Key anchorKey;
+  final Key? tapAnchorKey;
 
   @override
   State<GuidedTourHoldingPreview> createState() =>
@@ -185,6 +187,7 @@ class _GuidedTourHoldingPreviewState extends State<GuidedTourHoldingPreview> {
                 FormFieldPair(
                   key: widget.anchorKey,
                   first: PickerChip(
+                    key: widget.tapAnchorKey,
                     fieldLabel: 'Type'.tr(context),
                     label: asset
                         ? AssetType.stock.displayName.tr(context)

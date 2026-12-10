@@ -515,6 +515,13 @@ void main() {
         await container.settingsRepository.setBlockScreenshots(
           originalSettings.blockScreenshots,
         );
+        await ScreenshotProtection.setEnabled(
+          originalSettings.blockScreenshots,
+        );
+        expect(
+          await ScreenshotProtection.isEnabled(),
+          originalSettings.blockScreenshots,
+        );
         await container.database.close();
         await container.settingsRepository.dispose();
       });

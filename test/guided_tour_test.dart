@@ -24,6 +24,7 @@ import 'package:okanzo/domain/model/liability_type.dart';
 import 'package:okanzo/domain/model/release_notes.dart';
 import 'package:okanzo/l10n/app_localizations.dart';
 import 'package:okanzo/main.dart';
+import 'package:okanzo/ui/components/form_components.dart';
 import 'package:okanzo/ui/components/guided_tour_overlay.dart';
 import 'package:okanzo/ui/components/guided_tour_previews.dart';
 import 'package:okanzo/ui/components/guided_tour_welcome_dialog.dart';
@@ -210,6 +211,42 @@ Future<void> _waitForTapPreview(WidgetTester tester) async {
   expect(preview, findsOneWidget);
 }
 
+Future<List<Color>> _pixelsAt(
+  WidgetTester tester,
+  GlobalKey boundaryKey,
+  List<Offset> points,
+) async {
+  final RenderRepaintBoundary boundary = tester
+      .renderObject<RenderRepaintBoundary>(find.byKey(boundaryKey));
+  final List<Color>? colors = await tester.runAsync(() async {
+    final ui.Image image = await boundary.toImage();
+    try {
+      final pixels = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      expect(pixels, isNotNull);
+      return <Color>[
+        for (final Offset point in points)
+          Color.fromARGB(
+            pixels!.getUint8(
+              (point.dy.floor() * image.width + point.dx.floor()) * 4 + 3,
+            ),
+            pixels.getUint8(
+              (point.dy.floor() * image.width + point.dx.floor()) * 4,
+            ),
+            pixels.getUint8(
+              (point.dy.floor() * image.width + point.dx.floor()) * 4 + 1,
+            ),
+            pixels.getUint8(
+              (point.dy.floor() * image.width + point.dx.floor()) * 4 + 2,
+            ),
+          ),
+      ];
+    } finally {
+      image.dispose();
+    }
+  });
+  return colors!;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -375,7 +412,6 @@ void main() {
           'Sample preview',
           'Done',
           'Next',
-          'Step {number}',
           '{current} of {total}',
         ];
 
@@ -530,6 +566,312 @@ void main() {
   });
 
   group('Live Spotlight Guided Tour walkthrough, exit & zero idle overhead', () {
+    testWidgets(
+      'parent rebuilds and metrics do not signal readiness during a spotlight transition',
+      (WidgetTester tester) async {
+        final GlobalKey anchor = GlobalKey();
+        int ready = 0;
+        Widget scene(int step, {bool expanding = false}) => MaterialApp(
+          home: Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              Positioned(
+                left: step == 0 ? 20 : 350,
+                top: step == 0 ? 30 : 330,
+                width: 140,
+                height: 80,
+                child: SizedBox(key: anchor),
+              ),
+              GuidedTourOverlay(
+                session: const GuidedTourSession.inactive().start(step),
+                anchorKey: anchor,
+                onReady: () => ready++,
+                trackTargetGeometry: expanding,
+                onNext: () {},
+                onPrevious: () {},
+                onSelectStep: (_) {},
+                onExit: () {},
+              ),
+            ],
+          ),
+        );
+        await tester.pumpWidget(scene(0));
+        await tester.pumpAndSettle();
+        expect(ready, 1);
+        await tester.pumpWidget(scene(1));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(ready, 1);
+
+        await tester.pumpWidget(scene(1));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(ready, 1, reason: 'A parent rebuild must not settle the step');
+        tester.binding.handleMetricsChanged();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(ready, 1, reason: 'Metrics must not settle the step');
+        await tester.pumpAndSettle();
+        expect(ready, 2);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+
+        await tester.pumpWidget(scene(1, expanding: true));
+        await tester.pump(const Duration(milliseconds: 80));
+        await tester.pumpWidget(scene(0));
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 360));
+        await tester.pump();
+        expect(ready, 3);
+        expect(
+          tester.binding.hasScheduledFrame,
+          isFalse,
+          reason: 'The previous step must not keep tracking geometry',
+        );
+      },
+    );
+
+    for (final int step in <int>[1, 4]) {
+      testWidgets(
+        'leaving expanding step ${step + 1} waits for the next spotlight to settle',
+        (WidgetTester tester) async {
+          await tester.pumpWidget(
+            AppScope(
+              container: _TourTestContainer(repository),
+              child: const OkanzoApp(),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Start tour'));
+          await tester.pumpAndSettle();
+          await _selectTourStep(tester, step);
+          await _waitForTapPreview(tester);
+          await tester.pump(const Duration(milliseconds: 1320));
+          await tester.pump(const Duration(milliseconds: 16));
+          await tester.pump(const Duration(milliseconds: 80));
+          expect(
+            find.text(step == 1 ? 'An asset' : 'Apple Inc.'),
+            findsOneWidget,
+          );
+          await tester.tap(find.text('Next'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(
+            find.byKey(const ValueKey<String>('guided-tour-tap-preview')),
+            findsNothing,
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const ValueKey<String>('guided-tour-tap-preview')),
+            findsOneWidget,
+          );
+          expect(tester.binding.hasScheduledFrame, isFalse);
+        },
+      );
+    }
+
+    testWidgets('Statistics tap appears only after its spotlight settles', (
+      WidgetTester tester,
+    ) async {
+      final GlobalKey anchor = GlobalKey();
+      Widget scene(int step) => MaterialApp(
+        home: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            Positioned(
+              left: step == 0 ? 20 : 350,
+              top: step == 0 ? 30 : 330,
+              width: 140,
+              height: 80,
+              child: SizedBox(key: anchor),
+            ),
+            GuidedTourOverlay(
+              session: const GuidedTourSession.inactive().start(step),
+              anchorKey: anchor,
+              onNext: () {},
+              onPrevious: () {},
+              onSelectStep: (_) {},
+              onExit: () {},
+            ),
+          ],
+        ),
+      );
+      await tester.pumpWidget(scene(0));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(scene(5));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(
+        find.byKey(const ValueKey<String>('guided-tour-tap-preview')),
+        findsNothing,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('guided-tour-tap-preview')),
+        findsOneWidget,
+      );
+    });
+
+    for (final bool asset in <bool>[true, false]) {
+      testWidgets(
+        'large-text ${asset ? 'asset' : 'liability'} tap lands on Type, not between the fields',
+        (WidgetTester tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(390, 844);
+          tester.platformDispatcher.textScaleFactorTestValue = asset ? 1.8 : 2;
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          if (!asset) await repository.setLanguage(AppLanguage.arabic);
+          final AppLocalizations strings = AppLocalizations(
+            Locale(asset ? 'en' : 'ar'),
+          );
+          await tester.pumpWidget(
+            AppScope(
+              container: _TourTestContainer(repository),
+              child: const OkanzoApp(),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(strings.text('Start tour')));
+          await tester.pumpAndSettle();
+          await _selectTourStep(tester, asset ? 2 : 3);
+          await _waitForTapPreview(tester);
+          final Finder typePicker = find.descendant(
+            of: find.byType(GuidedTourHoldingPreview),
+            matching: find.byWidgetPredicate(
+              (Widget widget) =>
+                  widget is PickerChip &&
+                  widget.fieldLabel == strings.text('Type'),
+            ),
+          );
+          final Rect control = tester.getRect(
+            find.descendant(of: typePicker, matching: find.byType(InkWell)),
+          );
+          final Offset touch = tester.getCenter(
+            find.byKey(const ValueKey<String>('guided-tour-tap-preview')),
+          );
+          expect(control.contains(touch), isTrue);
+          await tester.pumpAndSettle();
+        },
+      );
+    }
+
+    testWidgets('overlapping privacy spotlights stay clear of the scrim', (
+      WidgetTester tester,
+    ) async {
+      final GlobalKey anchor = GlobalKey();
+      final GlobalKey tapAnchor = GlobalKey();
+      final GlobalKey boundary = GlobalKey();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RepaintBoundary(
+            key: boundary,
+            child: ColoredBox(
+              color: Colors.white,
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  Positioned(
+                    left: 80,
+                    top: 150,
+                    width: 240,
+                    height: 180,
+                    child: SizedBox(key: anchor),
+                  ),
+                  Positioned(
+                    left: 200,
+                    top: 100,
+                    width: 80,
+                    height: 100,
+                    child: SizedBox(key: tapAnchor),
+                  ),
+                  GuidedTourOverlay(
+                    session: const GuidedTourSession.inactive().start(7),
+                    anchorKey: anchor,
+                    tapAnchorKey: tapAnchor,
+                    onNext: () {},
+                    onPrevious: () {},
+                    onSelectStep: (_) {},
+                    onExit: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final List<Color> pixels = await _pixelsAt(tester, boundary, <Offset>[
+        const Offset(240, 180),
+        const Offset(20, 20),
+      ]);
+      expect(pixels.first, Colors.white);
+      expect(pixels.last, isNot(Colors.white));
+    });
+
+    testWidgets(
+      'expanded Add holding keeps its shadow and rounded viewport with short large-text space',
+      (WidgetTester tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 420);
+        tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final bool disabledShadows = debugDisableShadows;
+        debugDisableShadows = false;
+        try {
+          final GlobalKey boundary = GlobalKey();
+          await tester.pumpWidget(
+            RepaintBoundary(
+              key: boundary,
+              child: MaterialApp(
+                home: Scaffold(
+                  backgroundColor: Colors.white,
+                  body: Align(
+                    alignment: Alignment.topRight,
+                    child: Padding(
+                      padding: EdgeInsets.only(top: 100, bottom: 40, right: 24),
+                      child: AddHoldingButton(
+                        onAsset: () {},
+                        onLiability: () {},
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          final Finder button = find.byKey(
+            const ValueKey<String>('add-holding'),
+          );
+          final Rect anchor = tester.getRect(button);
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+          final Rect surface = tester.getRect(
+            find.byKey(const ValueKey<String>('expanded-add-holding')),
+          );
+          expect(surface.top, greaterThanOrEqualTo(0));
+          expect(surface.bottom, closeTo(anchor.bottom, 0.1));
+          final List<Color> pixels = await _pixelsAt(tester, boundary, <Offset>[
+            Offset(surface.center.dx, anchor.bottom + 3),
+            Offset(surface.left - 20, anchor.bottom + 3),
+          ]);
+          expect(
+            pixels.first.computeLuminance(),
+            lessThan(pixels.last.computeLuminance()),
+            reason: 'The elevated surface shadow must extend below its bounds',
+          );
+          await tester.ensureVisible(find.text('Close'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Close'));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        } finally {
+          debugDisableShadows = disabledShadows;
+        }
+      },
+    );
+
     for (final bool asset in <bool>[true, false]) {
       testWidgets(
         'Liquid Glass tour ${asset ? 'asset' : 'liability'} preview obscures the underlying page',

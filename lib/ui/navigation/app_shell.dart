@@ -106,10 +106,6 @@ class _AppShellState extends State<AppShell> {
           _index = TopLevelDestination.portfolios.index;
       }
     });
-    if (_tourViewModel.isActive &&
-        _tourViewModel.currentStep.target == GuidedTourTarget.statistics) {
-      _startTourDemo();
-    }
   }
 
   void _startTourDemo() {
@@ -480,6 +476,9 @@ class _AppShellState extends State<AppShell> {
                     anchorKey: tourDest == GuidedTourDestination.assetEditor
                         ? _tourAnchors.assetEditor
                         : _tourAnchors.liabilityEditor,
+                    tapAnchorKey: tourDest == GuidedTourDestination.assetEditor
+                        ? _tourAnchors.assetType
+                        : _tourAnchors.liabilityType,
                   ),
                 ),
               ),
@@ -491,6 +490,10 @@ class _AppShellState extends State<AppShell> {
               tapAnchorKey: _tourAnchors.tapKeyFor(
                 _tourViewModel.currentStep.target,
               ),
+              trackTargetGeometry:
+                  demonstrated &&
+                  (tourTarget == GuidedTourTarget.addHolding ||
+                      tourTarget == GuidedTourTarget.categories),
               onReady: _startTourDemo,
               onNext: _tourViewModel.next,
               onPrevious: _tourViewModel.previous,
