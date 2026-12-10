@@ -7,26 +7,30 @@ import '../local/app_database.dart';
 import '../local/dao/asset_dao.dart';
 import '../local/dao/liability_dao.dart';
 import '../local/dao/portfolio_dao.dart';
+import '../local/dao/portfolio_snapshot_dao.dart';
 import '../local/entity/asset_entity.dart';
 import '../local/entity/liability_entity.dart';
 import '../local/entity/portfolio_entity.dart';
+import '../local/entity/portfolio_snapshot_entity.dart';
 import '../security/backup_crypto.dart';
 import 'backup_mapper.dart';
 import 'backup_models.dart';
 
 /// Exports and imports portfolios as password-encrypted files. Export gathers the
-/// selected portfolios with all holdings; import re-creates them as new portfolios
-/// so existing data is never overwritten.
+/// selected portfolios with all holdings and daily snapshot history; import
+/// re-creates them as new portfolios so existing data is never overwritten.
 class BackupRepository {
   const BackupRepository(
     this._portfolioDao,
     this._assetDao,
-    this._liabilityDao,
-  );
+    this._liabilityDao, [
+    this._snapshotDao,
+  ]);
 
   final PortfolioDao _portfolioDao;
   final AssetDao _assetDao;
   final LiabilityDao _liabilityDao;
+  final PortfolioSnapshotDao? _snapshotDao;
 
   Future<Uint8List> export(List<int> portfolioIds, String password) async {
     final List<BackupPortfolio> portfolios = <BackupPortfolio>[];
@@ -36,6 +40,9 @@ class BackupRepository {
       final List<AssetEntity> assets = await _assetDao.getForPortfolio(id);
       final List<LiabilityEntity> liabilities = await _liabilityDao
           .getForPortfolio(id);
+      final List<PortfolioSnapshotEntity> snapshots = _snapshotDao == null
+          ? const <PortfolioSnapshotEntity>[]
+          : await _snapshotDao.getForPortfolio(id);
       portfolios.add(
         BackupPortfolio(
           name: portfolio.name,
@@ -44,6 +51,9 @@ class BackupRepository {
           liabilities: liabilities
               .map(liabilityToBackup)
               .toList(growable: false),
+          snapshots: snapshots.isEmpty
+              ? null
+              : snapshots.map(snapshotToBackup).toList(growable: false),
         ),
       );
     }
@@ -81,6 +91,7 @@ class BackupRepository {
     final AppDatabase appDb = _portfolioDao.database;
     int assetCount = 0;
     int liabilityCount = 0;
+    int snapshotCount = 0;
 
     await appDb.db.transaction((Transaction txn) async {
       final List<Map<String, Object?>> existingRows = await txn.query(
@@ -136,6 +147,40 @@ class BackupRepository {
           );
           liabilityCount++;
         }
+        final Set<String> importedDates = <String>{};
+        for (final BackupSnapshot snapshot
+            in portfolio.snapshots ?? const <BackupSnapshot>[]) {
+          final PortfolioSnapshotEntity? entity = backupToSnapshot(
+            snapshot,
+            portfolioId,
+            now,
+          );
+          if (entity == null) continue;
+          await txn.rawInsert(
+            'INSERT INTO ${Tables.portfolioSnapshots} '
+            '(portfolioId, snapshotDate, totalAssets, totalLiabilities, '
+            'netWorth, baseCurrency, updatedAt) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?) '
+            'ON CONFLICT(portfolioId, snapshotDate) DO UPDATE SET '
+            'totalAssets = excluded.totalAssets, '
+            'totalLiabilities = excluded.totalLiabilities, '
+            'netWorth = excluded.netWorth, '
+            'baseCurrency = excluded.baseCurrency, '
+            'updatedAt = excluded.updatedAt',
+            <Object?>[
+              entity.portfolioId,
+              entity.snapshotDate,
+              entity.totalAssets,
+              entity.totalLiabilities,
+              entity.netWorth,
+              entity.baseCurrency,
+              entity.updatedAt,
+            ],
+          );
+          if (importedDates.add(entity.snapshotDate)) {
+            snapshotCount++;
+          }
+        }
       }
 
       if (!hasDefault && firstExistingId != null) {
@@ -150,12 +195,14 @@ class BackupRepository {
       Tables.portfolios,
       Tables.assets,
       Tables.liabilities,
+      Tables.portfolioSnapshots,
     });
 
     return ImportResult(
       portfolios: portfolios.length,
       assets: assetCount,
       liabilities: liabilityCount,
+      snapshots: snapshotCount,
     );
   }
 }

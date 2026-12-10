@@ -20,6 +20,7 @@ import 'package:okanzo/data/repository/asset_repository.dart';
 import 'package:okanzo/data/repository/fx_repository.dart';
 import 'package:okanzo/data/repository/liability_repository.dart';
 import 'package:okanzo/data/repository/portfolio_repository.dart';
+import 'package:okanzo/data/repository/portfolio_snapshot_repository.dart';
 import 'package:okanzo/data/repository/settings_repository.dart';
 import 'package:okanzo/di/app_container.dart';
 import 'package:okanzo/domain/model/app_theme.dart';
@@ -64,6 +65,9 @@ class _OfflineContainer implements AppContainer {
   PortfolioRepository get portfolioRepository => _inner.portfolioRepository;
   @override
   LiabilityRepository get liabilityRepository => _inner.liabilityRepository;
+  @override
+  PortfolioSnapshotRepository get snapshotRepository =>
+      _inner.snapshotRepository;
   @override
   BackupRepository get backupRepository => _inner.backupRepository;
   @override

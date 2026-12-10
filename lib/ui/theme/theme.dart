@@ -10,28 +10,40 @@ import 'motion.dart';
 /// Semantic colors that are not part of the standard Material scheme.
 @immutable
 class FinanceColors extends ThemeExtension<FinanceColors> {
-  const FinanceColors({required this.positive, required this.negative});
+  const FinanceColors({
+    required this.positive,
+    required this.negative,
+    this.trendLine = trendSageLight,
+  });
 
   static const FinanceColors light = FinanceColors(
     positive: positiveGreen,
     negative: negativeTerracotta,
+    trendLine: trendSageLight,
   );
 
   static const FinanceColors dark = FinanceColors(
     positive: positiveGreenDark,
     negative: negativeTerracottaDark,
+    trendLine: trendSageDark,
   );
 
   final Color positive;
   final Color negative;
+  final Color trendLine;
 
   static FinanceColors of(BuildContext context) =>
       Theme.of(context).extension<FinanceColors>() ?? light;
 
   @override
-  FinanceColors copyWith({Color? positive, Color? negative}) => FinanceColors(
+  FinanceColors copyWith({
+    Color? positive,
+    Color? negative,
+    Color? trendLine,
+  }) => FinanceColors(
     positive: positive ?? this.positive,
     negative: negative ?? this.negative,
+    trendLine: trendLine ?? this.trendLine,
   );
 
   @override
@@ -40,6 +52,7 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
     return FinanceColors(
       positive: Color.lerp(positive, other.positive, t)!,
       negative: Color.lerp(negative, other.negative, t)!,
+      trendLine: Color.lerp(trendLine, other.trendLine, t)!,
     );
   }
 }

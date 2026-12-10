@@ -2,6 +2,10 @@
 <!--
   Okanzo — Canonical Living UX Prototype (docs/prototypes/okanzo.prototype.html)
   Kept in sync with cairn-labworks/Okanzo main (v1.7.1) + active UX work:
+  - Issue #68 (active prototype): Periodic local net worth / assets / liabilities snapshots,
+    scrubbable sage area/line trend chart (#3D6249 Light / #C1E1BD Midnight), range selectors (1M/3M/6M/1Y/All),
+    placement study (Hybrid Home sparkline + Statistics, Home Hero integrated scrub, Home collapsible card),
+    Hide balances & Simple net worth support, Day-1/Empty/Negative/Mixed-FX edge states, and .okanzo backup history
   - Theme styles: Sage Polish (classic), Sculpted, and Liquid Glass across Light, Dark, and System
   - Standardized Okanzo branding: Phone Home mark, Wide NavigationRail mark, clean 56dp/24dp AppBars,
     Settings colophon, OkanzoAboutDialog, WhatsNewDialog (1.7.1), and LockScreen OkanzoVaultMark
@@ -17,8 +21,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Canonical interactive UX prototype for Okanzo: themes, standardized branding, Quiet Overview Home, Canvas & Guide holding flows, Statistics, Portfolios, Settings, and App Lock.">
-<title>Okanzo — Living UX Prototype (v1.7.1)</title>
+<meta name="description" content="Canonical interactive UX prototype for Okanzo: net worth trend chart (#68), themes, standardized branding, Quiet Overview Home, Canvas & Guide holding flows, Statistics, Portfolios, Settings, and App Lock.">
+<title>Okanzo — Living UX Prototype (v1.7.1 · Issue #68 Trend)</title>
 <style>
 :root {
   color-scheme: light;
@@ -189,6 +193,10 @@ svg {
   --danger-bg: #FFDAD6;
   --warm: #855C24;
   --warm-bg: #F7ECD9;
+  --trend-line: #3D6249;
+  --trend-fill-top: rgba(61, 98, 73, 0.22);
+  --trend-fill-bottom: rgba(61, 98, 73, 0.01);
+  --trend-grid: rgba(76, 95, 80, 0.14);
   --card-shadow: none;
   --card-border: 1px solid var(--line);
   --card-backdrop: none;
@@ -220,6 +228,10 @@ body[data-resolved-theme="dark"] .app-dialog {
   --danger-bg: #4A1F1D;
   --warm: #E8C48A;
   --warm-bg: #3C3425;
+  --trend-line: #C1E1BD;
+  --trend-fill-top: rgba(193, 225, 189, 0.22);
+  --trend-fill-bottom: rgba(193, 225, 189, 0.01);
+  --trend-grid: rgba(193, 225, 189, 0.12);
   color-scheme: dark;
 }
 /* Sculpted Theme Style */
@@ -237,6 +249,10 @@ body[data-style="sculpted"][data-resolved-theme="light"] .app-dialog {
   --accent: #3B6048;
   --tint: #D6E4D3;
   --on-tint: #2A4936;
+  --trend-line: #3D6249;
+  --trend-fill-top: rgba(61, 98, 73, 0.20);
+  --trend-fill-bottom: rgba(61, 98, 73, 0.01);
+  --trend-grid: rgba(76, 92, 80, 0.14);
   --card-shadow: 0 8px 20px rgba(36, 48, 38, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
   --card-border: 1px solid #CECEBE;
 }
@@ -255,6 +271,10 @@ body[data-style="sculpted"][data-resolved-theme="dark"] .app-dialog {
   --on-accent: #202F25;
   --tint: #30483B;
   --on-tint: #E1EDE0;
+  --trend-line: #C7E4BE;
+  --trend-fill-top: rgba(199, 228, 190, 0.22);
+  --trend-fill-bottom: rgba(199, 228, 190, 0.01);
+  --trend-grid: rgba(199, 228, 190, 0.13);
   --card-shadow: 0 10px 24px rgba(5, 12, 9, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --card-border: 1px solid #3C5144;
 }
@@ -273,6 +293,10 @@ body[data-style="liquid-glass"][data-resolved-theme="light"] .app-dialog {
   --accent: #2F604B;
   --tint: rgba(213, 231, 218, 0.85);
   --on-tint: #254D3C;
+  --trend-line: #2F604B;
+  --trend-fill-top: rgba(47, 96, 75, 0.22);
+  --trend-fill-bottom: rgba(47, 96, 75, 0.02);
+  --trend-grid: rgba(67, 91, 81, 0.14);
   --card-shadow: 0 10px 28px rgba(26, 56, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.75);
   --card-border: 1px solid rgba(255, 255, 255, 0.68);
   --card-backdrop: blur(16px) saturate(135%);
@@ -292,6 +316,10 @@ body[data-style="liquid-glass"][data-resolved-theme="dark"] .app-dialog {
   --on-accent: #172F25;
   --tint: rgba(41, 71, 61, 0.82);
   --on-tint: #DEEFE4;
+  --trend-line: #BCE1CA;
+  --trend-fill-top: rgba(188, 225, 202, 0.24);
+  --trend-fill-bottom: rgba(188, 225, 202, 0.02);
+  --trend-grid: rgba(188, 225, 202, 0.14);
   --card-shadow: 0 12px 30px rgba(4, 12, 9, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   --card-border: 1px solid rgba(210, 240, 224, 0.16);
   --card-backdrop: blur(16px) saturate(140%);
@@ -546,6 +574,169 @@ body[data-resolved-theme="dark"] .tone-tile.is-neg { background: color-mix(in sr
 .cov-item { display: inline-flex; align-items: center; gap: 6px; }
 .cov-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
 .cov-neg-note { display: block; margin-top: 4px; font-size: 0.7em; font-weight: 600; color: var(--neg); }
+
+/* Issue #68: Periodic Snapshots & Scrubbable Net Worth Trend Chart */
+.nw-trend-strip {
+  margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line);
+}
+.nw-trend-btn {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 6px 8px; margin: -6px -8px; width: calc(100% + 16px); border-radius: 13px;
+  text-align: left; transition: background var(--quick) ease;
+}
+.nw-trend-btn:hover { background: color-mix(in srgb, var(--panel) 65%, transparent); }
+.nw-trend-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.nw-spark-svg { width: 54px; height: 22px; flex-shrink: 0; overflow: visible; }
+.nw-trend-copy { min-width: 0; }
+.nw-trend-copy strong { display: block; font-size: 0.74em; font-weight: 600; color: var(--ink); line-height: 1.2; }
+.nw-trend-copy small { display: block; font-size: 0.63em; color: var(--muted); line-height: 1.3; margin-top: 1px; }
+.nw-trend-right { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.nw-trend-right .trend-delta { font-size: 0.68em; padding: 3px 8px; }
+.nw-trend-right > svg { width: 15px; height: 15px; color: var(--muted); }
+
+.trend-card { padding: 18px 20px 16px; margin-bottom: 16px; border-radius: 22px; overflow: hidden; }
+.trend-home-card { margin: -8px 0 18px; }
+.trend-collapse-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; padding: 0; text-align: left;
+}
+.trend-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.trend-title-wrap { min-width: 0; flex: 1; }
+.trend-title-wrap h2 { margin: 0; font-size: 1.04em; font-weight: 600; letter-spacing: -0.015em; }
+.trend-sub {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 0.72em; color: var(--muted);
+  margin-top: 2px; min-height: 20px; flex-wrap: wrap;
+}
+.trend-inspect-pill {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+  background: var(--tint); color: var(--on-tint); font-size: 0.94em; font-weight: 600;
+}
+.trend-reset-btn {
+  padding: 2px 8px; border-radius: 999px; font-size: 0.92em; font-weight: 600;
+  color: var(--accent); background: var(--surface); border: 1px solid var(--line);
+}
+.trend-reset-btn:hover { background: var(--panel); }
+.trend-series-toggle {
+  display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 999px;
+  font-size: 0.68em; font-weight: 600; color: var(--muted);
+  background: var(--surface); border: 1px solid var(--line); flex-shrink: 0;
+}
+.trend-series-toggle[aria-pressed="true"] {
+  background: var(--tint); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--on-tint);
+}
+.trend-series-dots { display: inline-flex; align-items: center; gap: 2.5px; }
+.trend-series-dots i { width: 5px; height: 5px; border-radius: 50%; display: block; }
+
+.trend-readout { margin-top: 10px; }
+.trend-value-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.trend-big-val {
+  font-size: 1.72em; line-height: 1.15; letter-spacing: -0.035em; font-weight: 550;
+  color: var(--accent); overflow-wrap: anywhere;
+}
+.trend-big-val.is-negative { color: var(--neg); }
+.trend-delta {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px;
+  font-size: 0.72em; font-weight: 600; white-space: nowrap;
+}
+.trend-delta.is-pos { background: var(--pos-soft); color: var(--pos); }
+.trend-delta.is-neg { background: var(--neg-soft); color: var(--neg); }
+.trend-delta.is-flat { background: var(--panel); color: var(--muted); }
+.trend-delta-note { font-size: 0.68em; color: var(--muted); margin-top: 3px; display: block; }
+
+.trend-breakdown {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px;
+}
+.trend-chip {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 7px 10px; border-radius: 12px; font-size: 0.72em; min-width: 0;
+  background: var(--surface); border: 1px solid var(--line);
+}
+.trend-chip.is-pos { border-color: color-mix(in srgb, var(--line), var(--pos) 35%); }
+.trend-chip.is-neg { border-color: color-mix(in srgb, var(--line), var(--neg) 35%); }
+.trend-chip-lbl { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-weight: 550; }
+.trend-chip strong { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.trend-canvas-wrap {
+  position: relative; margin: 14px -4px 0; padding: 6px 4px 2px; border-radius: 14px;
+  touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: crosshair;
+  outline-offset: 2px;
+}
+.trend-canvas-wrap.is-scrubbing { touch-action: none; }
+.trend-canvas-wrap:focus-visible {
+  outline: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--tint) 30%, transparent);
+}
+.trend-svg { width: 100%; height: 158px; display: block; overflow: visible; }
+.trend-svg.is-compact { height: 122px; }
+.trend-svg path, .trend-svg line, .trend-svg circle { vector-effect: non-scaling-stroke; }
+.trend-grid-line { stroke: var(--trend-grid); stroke-width: 1; }
+.trend-zero-line { stroke: var(--neg); stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.55; }
+.trend-line-assets { stroke: var(--pos); stroke-width: 1.5; stroke-dasharray: 4 3; fill: none; opacity: 0.78; }
+.trend-line-liab { stroke: var(--neg); stroke-width: 1.5; stroke-dasharray: 4 3; fill: none; opacity: 0.78; }
+.trend-line-net { stroke: var(--trend-line); stroke-width: 2.35; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.trend-crosshair { stroke: var(--accent); stroke-width: 1.15; stroke-dasharray: 3 3; opacity: 0.7; }
+.trend-dot-halo { fill: var(--trend-line); opacity: 0.22; }
+.trend-dot-core { fill: var(--trend-line); stroke: var(--surface); stroke-width: 2.2; }
+.trend-dot-sub { stroke: var(--surface); stroke-width: 1.6; }
+.trend-y-label {
+  fill: var(--muted); font-size: 9.5px; font-weight: 500;
+  font-variant-numeric: tabular-nums; text-anchor: end;
+}
+.trend-axis-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 4px 4px 0; font-size: 0.64em; color: var(--muted);
+}
+.trend-ranges {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+  margin-top: 12px; padding: 3.5px; border-radius: 13px;
+  background: var(--surface); border: 1px solid var(--line);
+}
+.trend-range-btn {
+  min-height: 32px; padding: 5px 4px; border-radius: 9.5px;
+  font-size: 0.72em; font-weight: 600; color: var(--muted);
+  transition: background var(--quick) ease, color var(--quick) ease;
+}
+.trend-range-btn:hover { color: var(--ink); }
+.trend-range-btn[aria-pressed="true"] {
+  background: var(--tint); color: var(--on-tint);
+}
+.trend-range-btn.is-short { opacity: 0.62; }
+.trend-foot-note {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  margin-top: 9px; font-size: 0.65em; color: var(--muted); line-height: 1.45;
+}
+.trend-fx-badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px;
+  background: var(--panel); color: var(--muted); font-weight: 600;
+}
+.trend-fx-badge svg { width: 12px; height: 12px; }
+.trend-kbd-hint { opacity: 0.8; }
+
+.trend-empty {
+  margin-top: 12px; padding: 18px 14px 14px; border-radius: 16px; text-align: center;
+  background: color-mix(in srgb, var(--surface) 75%, transparent); border: 1px dashed var(--line);
+}
+.trend-empty-svg { width: 100%; max-width: 240px; height: 52px; margin: 0 auto 8px; display: block; overflow: visible; }
+.trend-empty strong { display: block; font-size: 0.86em; font-weight: 600; color: var(--ink); }
+.trend-empty p { margin: 5px auto 0; max-width: 270px; font-size: 0.72em; color: var(--muted); line-height: 1.5; }
+.trend-empty-pill {
+  display: inline-flex; align-items: center; gap: 5px; margin-bottom: 8px;
+  padding: 3px 9px; border-radius: 999px; background: var(--tint); color: var(--on-tint);
+  font-size: 0.66em; font-weight: 600;
+}
+.nw-hero-trend-block { margin-top: 12px; }
+.nw-hero-delta-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.nw-hero-inspect-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 6px; font-size: 0.7em; color: var(--muted);
+}
+.lab-pill-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 8px; }
+.lab-mini-btn {
+  padding: 5px 9px; border-radius: 8px; border: 1px solid var(--lab-line);
+  background: #FFFFFF; font-size: 11px; font-weight: 600; color: var(--lab-ink);
+}
+.lab-mini-btn:hover { background: #F3EFE6; }
+.lab-mini-btn[aria-pressed="true"] { background: var(--lab-sage); border-color: #9BB89E; color: #1E3827; }
 
 /* Segmented Controls, Filter Disclosure, & Holdings Groups */
 .section-tabs {
@@ -1022,7 +1213,7 @@ body[data-resolved-theme="dark"] [data-metal="jewellery"] { --metal-tone: #E4B7C
   <div class="brand-cluster">
     <span class="okanzo-mark" style="width:30px;height:30px"><svg aria-hidden="true"><use href="#okanzo-emblem"/></svg></span>
     <span class="brand-name">Okanzo</span>
-    <span class="brand-sub">Living UX Prototype · v1.7.1 + Standardized Branding</span>
+    <span class="brand-sub">Living UX Prototype · v1.7.1 + Issue #68 Net Worth Trend</span>
   </div>
   <div class="header-pills">
     <button class="q-pill" id="pill-orient" data-action="toggle-orient" aria-pressed="false">Phone (&lt;600dp)</button>
@@ -1035,10 +1226,51 @@ body[data-resolved-theme="dark"] [data-metal="jewellery"] { --metal-tone: #E4B7C
 
 <main class="studio">
   <section aria-label="Navigation & design variants">
+    <div class="panel-card" style="border-color:#9BB89E;background:linear-gradient(180deg,#F5F9F2 0%,var(--lab-surface) 44%)">
+      <p class="eyebrow" style="color:var(--lab-pine)">Issue #68 · Active Prototype</p>
+      <h2>Net Worth Trend &amp; Snapshots</h2>
+      <p>Scrubbable local snapshot history for net worth, assets, and liabilities. Compare placement options and edge states before implementation.</p>
+
+      <span class="screen-map-lbl">1. Placement Option</span>
+      <div class="concepts" aria-label="Choose trend chart placement">
+        <button class="concept" data-action="trend-placement" data-value="hybrid" aria-pressed="true">
+          <span class="concept-key">1</span>
+          <span><strong>Hybrid (recommended)</strong><small>Quiet sparkline strip on Home + full scrubbable Trend Card at top of Statistics</small></span>
+        </button>
+        <button class="concept" data-action="trend-placement" data-value="home-hero" aria-pressed="false">
+          <span class="concept-key">2</span>
+          <span><strong>Home Hero live-scrub</strong><small>Curve inside NetWorthCard; scrubbing updates headline, tiles &amp; coverage bar live</small></span>
+        </button>
+        <button class="concept" data-action="trend-placement" data-value="home-card" aria-pressed="false">
+          <span class="concept-key">3</span>
+          <span><strong>Home collapsible card</strong><small>Dedicated expandable Trend Card beneath NetWorthCard + full view on Statistics</small></span>
+        </button>
+      </div>
+
+      <span class="screen-map-lbl">2. History State / Edge Cases</span>
+      <div class="lab-pill-row" id="history-presets">
+        <button class="lab-mini-btn" data-action="history-preset" data-value="rich" aria-pressed="true">18M Rich</button>
+        <button class="lab-mini-btn" data-action="history-preset" data-value="short" aria-pressed="false">3 Weeks</button>
+        <button class="lab-mini-btn" data-action="history-preset" data-value="day1" aria-pressed="false">Day 1 (1 pt)</button>
+        <button class="lab-mini-btn" data-action="history-preset" data-value="empty" aria-pressed="false">Empty (0 pts)</button>
+        <button class="lab-mini-btn" data-action="history-preset" data-value="negative" aria-pressed="false">Crosses Zero</button>
+        <button class="lab-mini-btn" data-action="history-preset" data-value="mixed-fx" aria-pressed="false">FX Change (USD→INR)</button>
+      </div>
+
+      <span class="screen-map-lbl">3. Quick Checks &amp; Live Upsert</span>
+      <div class="lab-pill-row">
+        <button class="lab-mini-btn" id="lab-toggle-series" data-action="toggle-trend-series" aria-pressed="false">Overlay Assets &amp; Liab</button>
+        <button class="lab-mini-btn" id="lab-toggle-hide" data-action="hide" aria-pressed="false">Hide balances</button>
+        <button class="lab-mini-btn" id="lab-toggle-simple" data-action="toggle-simple-nw" aria-pressed="true">Simple net worth</button>
+        <button class="lab-mini-btn" data-action="simulate-next-day">+1 Day Snapshot</button>
+      </div>
+      <p style="margin:4px 0 0;font-size:11px">Tip: Edit or add a holding on Home to watch today's snapshot upsert automatically without duplicating the day bucket.</p>
+    </div>
+
     <div class="panel-card">
       <p class="eyebrow">Canonical Living Prototype</p>
       <h1>Quiet overview.<br>Standardized craft.</h1>
-      <p>Synced with <code>main</code> (<code>v1.7.1</code>) and current UX work. Explore every screen, theme style, threshold gate, and holding-entry flow in one self-contained workspace.</p>
+      <p>Synced with <code>main</code> (<code>v1.7.1</code>) plus Issue #68 prototyping. Explore every screen, theme style, threshold gate, and holding-entry flow.</p>
 
       <span class="screen-map-lbl">Shell &amp; Core Screens</span>
       <div class="chip-grid" id="screen-jumps">
@@ -1160,10 +1392,11 @@ body[data-resolved-theme="dark"] [data-metal="jewellery"] { --metal-tone: #E4B7C
 
     <div class="panel-card">
       <details class="design-notes" open>
-        <summary>Standardized Branding &amp; v1.7.1 Highlights</summary>
-        <p style="margin-top:8px"><strong>Threshold &amp; Shell Anchor:</strong> Phone widths (&lt;600dp) anchor a 26dp <code>OkanzoMark</code> beside the portfolio pill on Home only; wide windows (&ge;600dp) lift a 32dp <code>OkanzoMark</code> into <code>NavigationRail.leading</code>. Statistics, Portfolios, Settings, and Holding Editors use clean 56dp/24dp AppBars with zero wandering all-caps <code>OKANZO</code> strings.</p>
-        <p><strong>Identity &amp; Gates:</strong> Settings ends with a quiet <code>OkanzoSettingsColophon</code>; About opens <code>OkanzoAboutDialog</code> (48dp mark); What's New shows 24dp mark + <code>Okanzo &middot; v1.7.1</code>; App Lock uses <code>OkanzoVaultMark</code> (72dp mark + corner lock badge).</p>
-        <p><strong>Recent main UX:</strong> Sage Polish / Sculpted / Liquid Glass styles independent of Light / Dark / System; NSE (<code>.NS</code>) + BSE (<code>.BO</code>) + Euronext; Quiet Overview Home with currency toggle pill, Simple net worth, Quick-Find, Expand/Collapse all, and custom arrangement preservation; interactive Donut Statistics; quiet multi-portfolio Export backup.</p>
+        <summary>Issue #68 Trend Design &amp; v1.7.1 Notes</summary>
+        <p style="margin-top:8px"><strong>Issue #68 · Trend Chart &amp; Local Snapshots:</strong> Calm sage curve (<code>#3D6249</code> Light / <code>#C1E1BD</code> Midnight) with monotone cubic smoothing, time-proportional X-axis, <code>1M / 3M / 6M / 1Y / All</code> ranges, drag/tap + keyboard (<code>&larr;/&rarr;/Home/End/Esc</code>) scrubbing, and live inspection of date, net worth, assets, and liabilities.</p>
+        <p><strong>Privacy &amp; Edge States:</strong> <em>Hide balances</em> masks every monetary value &amp; axis label while keeping the relative curve &amp; % change legible. <em>Simple net worth</em> formats headline, scrubbed totals, and deltas in compact currency units. Day-1 (1 snapshot), empty, negative/zero-crossing, and mixed base-currency (FX-converted) histories each degrade calmly.</p>
+        <p><strong>Storage &amp; Backups:</strong> Same-day opens, holding edits, or quote refreshes upsert today's local day bucket in-place (zero duplicates); portfolio deletion cascades; <code>.okanzo</code> export includes snapshot history and import remains backward-compatible with legacy archives.</p>
+        <p><strong>Standardized Branding &amp; v1.7.1:</strong> Phone (&lt;600dp) anchors 26dp <code>OkanzoMark</code> on Home; wide (&ge;600dp) lifts 32dp mark into <code>NavigationRail.leading</code>; Sage Polish / Sculpted / Liquid Glass × Light / Dark / System.</p>
       </details>
     </div>
 
@@ -1393,6 +1626,7 @@ const state = {
   language:'system',
   reducedMotion:window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   fxUpdatedLabel:'Updated 6m ago',
+  snapshotCadence:'daily',
   homeTab:'asset',
   filterOpen:false,
   quickFind:'',
@@ -1418,6 +1652,15 @@ const state = {
   statSelections:{overview:null,assets:null,liabilities:null},
   exportSelected:['Personal','Family'],
   exportExpanded:false,
+  importKind:'v2',
+  todayDate:'2026-12-09',
+  trendPlacement:['hybrid','home-hero','home-card'].includes(params.get('trend'))?params.get('trend'):'hybrid',
+  trendRange:['1M','3M','6M','1Y','All'].includes(params.get('range'))?params.get('range'):'3M',
+  trendHistoryPreset:['rich','short','day1','empty','negative','mixed-fx'].includes(params.get('history'))?params.get('history'):'rich',
+  trendShowSeries:params.get('series')==='all',
+  trendHomeCardOpen:true,
+  trendPinnedIndex:null,
+  snapshots:{},
   undoOriginal:null,
   nextId:100,
   quoteFetches:0
@@ -1427,6 +1670,8 @@ let pendingAction = null;
 let pickerConfig = null;
 let dialogReturnFocus = null;
 let dialogOnDismiss = null;
+const trendRegistry = new Map();
+let activeTrendScrub = null;
 
 function resolvedTheme() {
   if(state.mode==='system') return window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
@@ -1453,6 +1698,11 @@ function syncThemeAttributes() {
   document.getElementById('device-caption').textContent=state.orient==='landscape'
     ?'Wide window (≥600dp) · 32dp OkanzoMark in NavigationRail.leading · Duplicate Home mark suppressed'
     :'Phone (<600dp) · 26dp OkanzoMark on Home · Unified 56dp/24dp AppBars · Fictional in-memory state';
+  document.querySelectorAll('[data-action="trend-placement"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===state.trendPlacement)));
+  document.querySelectorAll('[data-action="history-preset"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===state.trendHistoryPreset)));
+  document.getElementById('lab-toggle-series')?.setAttribute('aria-pressed',String(state.trendShowSeries));
+  document.getElementById('lab-toggle-hide')?.setAttribute('aria-pressed',String(state.hidden));
+  document.getElementById('lab-toggle-simple')?.setAttribute('aria-pressed',String(state.simpleNetWorth));
 }
 
 const draft = () => state.drafts[state.kind];
@@ -1502,17 +1752,579 @@ const quoteSymbol = () => {
 const announce = text => { document.getElementById('announcer').textContent=text; };
 
 function exposeState() {
+  const snaps=state.snapshots[state.portfolio]||[];
   document.getElementById('state-output').textContent=JSON.stringify({
     version:APP_VERSION,style:state.style,mode:state.mode,resolvedTheme:resolvedTheme(),orient:state.orient,
     variant:state.variant,screen:state.screen,settingsSection:state.settingsSection,
     portfolio:state.portfolio,defaultPortfolio:state.defaultPortfolio,baseCurrency:state.baseCurrency,
-    showUsdOnHome:state.showUsdOnHome,simpleNetWorth:state.simpleNetWorth,homeTab:state.homeTab,
-    filterOpen:state.filterOpen,quickFind:state.quickFind,portfolioMenuOpen:state.portfolioMenuOpen,
+    showUsdOnHome:state.showUsdOnHome,simpleNetWorth:state.simpleNetWorth,hidden:state.hidden,
+    trendPlacement:state.trendPlacement,trendRange:state.trendRange,trendHistoryPreset:state.trendHistoryPreset,
+    trendShowSeries:state.trendShowSeries,trendPinnedIndex:state.trendPinnedIndex,
+    todayDate:state.todayDate,snapshotCount:snaps.length,latestSnapshot:snaps[snaps.length-1]||null,
+    homeTab:state.homeTab,filterOpen:state.filterOpen,quickFind:state.quickFind,portfolioMenuOpen:state.portfolioMenuOpen,
     refreshingBanner:state.refreshingBanner,connection:state.connection,addLayout:state.addLayout,
     valuationControl:state.valuationControl,kind:state.kind,draft:draft(),errors:state.errors,
     totals:totals(),preferredExchanges:state.preferred,quoteFetches:state.quoteFetches
   },null,2);
 }
+
+/* Issue #68: Periodic Snapshot Engine, FX Conversion, Monotone Spline & Scrubbable Trend Chart */
+const TREND_RANGES = [
+  {id:'1M',label:'1M',days:30},
+  {id:'3M',label:'3M',days:90},
+  {id:'6M',label:'6M',days:180},
+  {id:'1Y',label:'1Y',days:365},
+  {id:'All',label:'All',days:null}
+];
+const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function parseIsoDay(iso) {
+  const [y,m,d]=iso.split('-').map(Number);
+  return Date.UTC(y,m-1,d);
+}
+function addDaysIso(iso,deltaDays) {
+  const dt=new Date(parseIsoDay(iso)+deltaDays*86400000);
+  const y=dt.getUTCFullYear(),m=String(dt.getUTCMonth()+1).padStart(2,'0'),d=String(dt.getUTCDate()).padStart(2,'0');
+  return `${y}-${m}-${d}`;
+}
+function daysBetweenIso(a,b) {
+  return Math.round((parseIsoDay(b)-parseIsoDay(a))/86400000);
+}
+function formatShortDate(iso,{withYear=false,allowToday=true}={}) {
+  if(allowToday&&iso===state.todayDate)return 'Today';
+  const [y,m,d]=iso.split('-').map(Number);
+  return withYear?`${d} ${MONTHS_SHORT[m-1]} ${y}`:`${d} ${MONTHS_SHORT[m-1]}`;
+}
+function buildSnapshotsForPortfolio(portfolioName,preset='rich',todayIso=state.todayDate) {
+  const live=totals(portfolioName,'INR');
+  const todaySnap=(curr='INR')=>({
+    date:todayIso,
+    totalAssets:Math.round(convertTo(live.assets,'INR',curr)*100)/100,
+    totalLiabilities:Math.round(convertTo(live.liabilities,'INR',curr)*100)/100,
+    netWorth:Math.round(convertTo(live.net,'INR',curr)*100)/100,
+    baseCurrency:curr,
+    updatedAt:`${todayIso}T12:30:00Z`
+  });
+  const isPrimary=portfolioName===state.portfolios[0];
+  if(!isPrimary){
+    // Secondary portfolio ("Family") keeps a clean ~2.5 month history so switching portfolios feels realistic.
+    const offsets=[74,66,58,51,44,37,30,24,19,14,10,7,4,2,1,0];
+    const maxAgo=offsets[0];
+    return offsets.map((ago,i)=>{
+      const frac=1-(ago/maxAgo);
+      const wave=Math.sin(frac*Math.PI*3.4)*14500+Math.cos(frac*Math.PI*1.9)*8500;
+      const assets=ago===0?live.assets:Math.max(0,live.assets*(0.90+0.10*frac)+wave);
+      const liab=ago===0?live.liabilities:Math.max(0,live.liabilities*(1.22-0.22*frac)+Math.sin(i*1.3)*2600);
+      const d=addDaysIso(todayIso,-ago);
+      return {date:d,totalAssets:Math.round(assets),totalLiabilities:Math.round(liab),netWorth:Math.round(assets-liab),baseCurrency:'INR',updatedAt:`${d}T12:00:00Z`};
+    });
+  }
+  if(preset==='empty')return [];
+  if(preset==='day1')return [todaySnap('INR')];
+  if(preset==='short'){
+    const offsets=[21,19,17,15,13,11,9,7,5,4,3,2,1,0];
+    const maxAgo=offsets[0];
+    return offsets.map((ago)=>{
+      const frac=1-(ago/maxAgo);
+      const dip=Math.sin(frac*Math.PI*2.2)*78000;
+      const assets=ago===0?live.assets:Math.max(0,live.assets*(0.96+0.04*frac)+dip);
+      const liab=ago===0?live.liabilities:Math.max(0,live.liabilities*(1.012-0.012*frac));
+      const d=addDaysIso(todayIso,-ago);
+      return {date:d,totalAssets:Math.round(assets),totalLiabilities:Math.round(liab),netWorth:Math.round(assets-liab),baseCurrency:'INR',updatedAt:`${d}T12:00:00Z`};
+    });
+  }
+  if(preset==='negative'){
+    // Starts clearly negative well into the 3M window (~ -₹4.6 L at 90d ago), crosses 0 ~42 days ago, dips once, and recovers to live net worth.
+    const offsets=[330,295,260,225,190,155,120,90,78,66,55,46,38,30,24,18,13,9,6,3,1,0];
+    return offsets.map((ago)=>{
+      const frac=1-(ago/330);
+      // Assets stay below liabilities until ~46 days ago, then accelerate cleanly above liabilities.
+      const ramp=ago>=90?(1-(ago-90)/240)*0.22:0.22+0.78*Math.pow(1-ago/90,1.45);
+      const dip=(ago>=18&&ago<=36)?-420000*Math.sin(((ago-18)/18)*Math.PI):0;
+      const assets=ago===0?live.assets:Math.max(0,2550000+(live.assets-2550000)*ramp+dip+Math.sin(frac*Math.PI*6)*65000);
+      const liab=ago===0?live.liabilities:Math.max(0,4150000-(4150000-live.liabilities)*Math.pow(frac,0.75));
+      const d=addDaysIso(todayIso,-ago);
+      return {date:d,totalAssets:Math.round(assets),totalLiabilities:Math.round(liab),netWorth:Math.round(assets-liab),baseCurrency:'INR',updatedAt:`${d}T12:00:00Z`};
+    });
+  }
+  // 'rich' and 'mixed-fx' share a realistic 18-month time-proportional trajectory; 'mixed-fx' records pre-Oct snapshots in USD.
+  const offsets=[
+    540,515,490,465,440,415,390,365,342,320,298,275,252,230,210,190,172,154,138,122,106,90,
+    82,74,66,58,50,43,36,30,27,24,21,18,15,13,11,9,7,5,4,3,2,1,0
+  ];
+  const maxAgo=offsets[0];
+  return offsets.map((ago)=>{
+    const frac=1-(ago/maxAgo);
+    const pullback=(ago>=150&&ago<=260)?-280000*Math.sin(((ago-150)/110)*Math.PI):0;
+    const autumnDip=(ago>=26&&ago<=58)?-155000*Math.sin(((ago-26)/32)*Math.PI):0;
+    const organic=Math.sin(frac*Math.PI*7.5)*68000+Math.cos(frac*Math.PI*4.2)*42000;
+    const assetsInr=ago===0?live.assets:Math.max(0,live.assets*(0.76+0.24*frac)+pullback+autumnDip+organic);
+    const liabInr=ago===0?live.liabilities:Math.max(0,live.liabilities*(1.14-0.14*frac));
+    const netInr=assetsInr-liabInr;
+    const d=addDaysIso(todayIso,-ago);
+    const recCurr=(preset==='mixed-fx'&&ago>45)?'USD':'INR';
+    return {
+      date:d,
+      totalAssets:Math.round(convertTo(assetsInr,'INR',recCurr)*100)/100,
+      totalLiabilities:Math.round(convertTo(liabInr,'INR',recCurr)*100)/100,
+      netWorth:Math.round(convertTo(netInr,'INR',recCurr)*100)/100,
+      baseCurrency:recCurr,
+      updatedAt:`${d}T12:00:00Z`
+    };
+  });
+}
+function seedAllSnapshots(preset='rich') {
+  const out={};
+  for(const p of state.portfolios)out[p]=buildSnapshotsForPortfolio(p,preset,state.todayDate);
+  return out;
+}
+function upsertTodaySnapshot(portfolio=state.portfolio) {
+  const list=state.snapshots[portfolio]?[...state.snapshots[portfolio]]:[];
+  const pHoldings=state.holdings.filter(h=>h.portfolio===portfolio&&h.priced);
+  if(!pHoldings.length&&!list.length){state.snapshots[portfolio]=list;return;}
+  const t=totals(portfolio,state.baseCurrency);
+  const entry={
+    date:state.todayDate,
+    totalAssets:Math.round(t.assets*100)/100,
+    totalLiabilities:Math.round(t.liabilities*100)/100,
+    netWorth:Math.round(t.net*100)/100,
+    baseCurrency:state.baseCurrency,
+    updatedAt:new Date().toISOString()
+  };
+  const idx=list.findIndex(s=>s.date===state.todayDate);
+  if(idx>=0)list[idx]=entry;
+  else{list.push(entry);list.sort((a,b)=>a.date.localeCompare(b.date));}
+  state.snapshots[portfolio]=list;
+}
+function simulateNextDay() {
+  state.todayDate=addDaysIso(state.todayDate,1);
+  // Nudge market holdings gently (~+0.9% to -0.3% deterministic step) so the new day's snapshot moves visibly.
+  const dayNum=daysBetweenIso('2026-12-09',state.todayDate);
+  const factor=1+(Math.sin(dayNum*1.4)*0.011+0.006);
+  for(const h of state.holdings){
+    if(h.portfolio===state.portfolio&&h.kind==='asset'&&h.priced&&(h.symbol||h.metal)){
+      h.price=Math.round((h.price||0)*factor*100)/100;
+      h.amount=Math.round((Number(h.quantity)||0)*h.price*100)/100;
+    }
+  }
+  upsertTodaySnapshot(state.portfolio);
+  state.trendPinnedIndex=null;
+  state.message=`Recorded new local snapshot for ${formatShortDate(state.todayDate,{withYear:true,allowToday:false})}.`;
+  render(true);
+  announce(state.message);
+}
+function resolveSnapshots(portfolio,dispCurr) {
+  const raw=state.snapshots[portfolio]||[];
+  return raw.map(s=>({
+    date:s.date,
+    ts:parseIsoDay(s.date),
+    totalAssets:convertTo(s.totalAssets,s.baseCurrency,dispCurr),
+    totalLiabilities:convertTo(s.totalLiabilities,s.baseCurrency,dispCurr),
+    netWorth:convertTo(s.netWorth,s.baseCurrency,dispCurr),
+    sourceCurrency:s.baseCurrency,
+    converted:s.baseCurrency!==dispCurr,
+    updatedAt:s.updatedAt
+  }));
+}
+function filterSnapshotsByRange(points,rangeId) {
+  if(!points.length)return {points:[],clippedSpanDays:0,totalSpanDays:0,shorterThanRange:false};
+  const latest=points[points.length-1];
+  const oldest=points[0];
+  const totalSpanDays=Math.max(0,daysBetweenIso(oldest.date,latest.date));
+  const def=TREND_RANGES.find(r=>r.id===rangeId)||TREND_RANGES[1];
+  if(!def.days)return {points,clippedSpanDays:totalSpanDays,totalSpanDays,shorterThanRange:false};
+  const cutoffIso=addDaysIso(latest.date,-def.days);
+  const cutoffTs=parseIsoDay(cutoffIso);
+  let startIdx=points.findIndex(p=>p.ts>=cutoffTs);
+  if(startIdx<0)startIdx=Math.max(0,points.length-1);
+  // Include one anchor point right before cutoff when available so the curve spans cleanly across the window edge.
+  if(startIdx>0&&points[startIdx].ts>cutoffTs)startIdx--;
+  const sliced=points.slice(startIdx);
+  const span=sliced.length?Math.max(0,daysBetweenIso(sliced[0].date,latest.date)):0;
+  return {points:sliced,clippedSpanDays:span,totalSpanDays,shorterThanRange:totalSpanDays<def.days-2};
+}
+function formatTrendAmount(val,curr,{compact=state.simpleNetWorth,maskedAsHeadline=false}={}) {
+  if(state.hidden)return maskedAsHeadline?maskedHeadline(curr):'••••';
+  return compact?simpleMoney(val,curr):money(val,curr,0);
+}
+function formatCompactAmountRaw(val,curr) {
+  if(state.hidden)return 'hidden';
+  const abs=Math.abs(val),sign=val<0?'-':'';
+  const sym=new Intl.NumberFormat('en',{style:'currency',currency:curr,currencyDisplay:'narrowSymbol'}).formatToParts(0).find(p=>p.type==='currency')?.value||curr;
+  if(curr==='INR'){
+    if(abs>=1e7)return `${sign}${sym}${(abs/1e7).toFixed(2).replace(/\.00$/,'')} Cr`;
+    if(abs>=1e5)return `${sign}${sym}${(abs/1e5).toFixed(2).replace(/\.00$/,'')} L`;
+    if(abs>=1e3)return `${sign}${sym}${(abs/1e3).toFixed(1).replace(/\.0$/,'')}K`;
+  }else{
+    if(abs>=1e6)return `${sign}${sym}${(abs/1e6).toFixed(2).replace(/\.00$/,'')}M`;
+    if(abs>=1e3)return `${sign}${sym}${(abs/1e3).toFixed(1).replace(/\.0$/,'')}K`;
+  }
+  return rawMoney(val,curr,0);
+}
+function formatTrendAmountRaw(val,curr) {
+  if(state.hidden)return 'hidden';
+  if(state.simpleNetWorth)return formatCompactAmountRaw(val,curr);
+  return rawMoney(val,curr,0);
+}
+function formatTrendDelta(currentVal,startVal,curr) {
+  const diff=currentVal-startVal;
+  const isFlat=Math.abs(diff)<0.5;
+  const tone=isFlat?'is-flat':diff>0?'is-pos':'is-neg';
+  const arrow=isFlat?'•':diff>0?'↗':'↘';
+  const sign=diff>0?'+':diff<0?'-':'';
+  const hasPct=startVal>0.5;
+  const pctStr=hasPct?`${diff>=0?'+':''}${((diff/startVal)*100).toFixed(1)}%`:'';
+  if(state.hidden){
+    const text=isFlat?'• 0.0%':hasPct?`${arrow} ${pctStr}`:`${arrow} ${diff>0?'Up':'Down'}`;
+    return {tone,html:`<span class="tabular num-ltr">${escapeHTML(text)}</span>`,text,subNote:hasPct?'':(startVal<-0.5?'Started below zero':'')};
+  }
+  const rawAmt=formatTrendAmountRaw(Math.abs(diff),curr);
+  const pctSuffix=pctStr?` (${pctStr})`:'';
+  const text=isFlat?'No change':`${arrow} ${sign}${rawAmt}${pctSuffix}`;
+  const html=isFlat
+    ?`<span class="tabular num-ltr">• No change</span>`
+    :`<span class="tabular num-ltr">${escapeHTML(`${arrow} ${sign}${rawAmt}${pctSuffix}`)}</span>`;
+  const subNote=(!hasPct&&!isFlat&&startVal<-0.5)?`From ${formatTrendAmountRaw(startVal,curr)}`:'';
+  return {tone,html,text,subNote};
+}
+function monotonePath(pts) {
+  if(!pts.length)return '';
+  if(pts.length===1)return `M ${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
+  if(pts.length===2)return `M ${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)} L ${pts[1].x.toFixed(1)},${pts[1].y.toFixed(1)}`;
+  const n=pts.length,dx=[],dy=[],d=[];
+  for(let i=0;i<n-1;i++){
+    dx[i]=Math.max(0.001,pts[i+1].x-pts[i].x);
+    dy[i]=pts[i+1].y-pts[i].y;
+    d[i]=dy[i]/dx[i];
+  }
+  const m=new Array(n);
+  m[0]=d[0];
+  m[n-1]=d[n-2];
+  for(let i=1;i<n-1;i++){
+    if(d[i-1]*d[i]<=0)m[i]=0;
+    else{
+      const w1=2*dx[i]+dx[i-1],w2=dx[i]+2*dx[i-1];
+      m[i]=(w1+w2)/(w1/d[i-1]+w2/d[i]);
+    }
+  }
+  for(let i=0;i<n-1;i++){
+    if(Math.abs(d[i])<1e-6){m[i]=0;m[i+1]=0;}
+    else{
+      const a=m[i]/d[i],b=m[i+1]/d[i],h=Math.hypot(a,b);
+      if(h>3){const t=3/h;m[i]=t*a*d[i];m[i+1]=t*b*d[i];}
+    }
+  }
+  let path=`M ${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
+  for(let i=0;i<n-1;i++){
+    const step=dx[i]/3;
+    const c1x=pts[i].x+step,c1y=pts[i].y+m[i]*step;
+    const c2x=pts[i+1].x-step,c2y=pts[i+1].y-m[i+1]*step;
+    path+=` C ${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${pts[i+1].x.toFixed(1)},${pts[i+1].y.toFixed(1)}`;
+  }
+  return path;
+}
+function renderSparklineSvg(points,gradId) {
+  if(points.length<2){
+    return `<svg class="nw-spark-svg" viewBox="0 0 66 24" aria-hidden="true">
+      <line x1="2" y1="14" x2="54" y2="14" stroke="var(--trend-grid)" stroke-width="1.2" stroke-dasharray="2 3"/>
+      <circle cx="58" cy="14" r="3" fill="var(--trend-line)"/>
+    </svg>`;
+  }
+  const t0=points[0].ts,tSpan=Math.max(1,points[points.length-1].ts-t0);
+  const vals=points.map(p=>p.netWorth);
+  let min=Math.min(...vals),max=Math.max(...vals);
+  if(Math.abs(max-min)<1){min-=100;max+=100;}
+  const coords=points.map(p=>({
+    x:2+((p.ts-t0)/tSpan)*62,
+    y:21-((p.netWorth-min)/(max-min))*17
+  }));
+  const line=monotonePath(coords);
+  const area=`${line} L ${coords[coords.length-1].x.toFixed(1)},23 L ${coords[0].x.toFixed(1)},23 Z`;
+  const last=coords[coords.length-1];
+  return `<svg class="nw-spark-svg" viewBox="0 0 66 24" aria-hidden="true">
+    <defs><linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--trend-fill-top)"/><stop offset="100%" stop-color="var(--trend-fill-bottom)"/></linearGradient></defs>
+    <path d="${area}" fill="url(#${gradId})" stroke="none"/>
+    <path d="${line}" fill="none" stroke="var(--trend-line)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="2.6" fill="var(--trend-line)"/>
+  </svg>`;
+}
+function renderTrendPlotHtml(chartId,points,dispCurr,{compact=false,isHero=false,showSeries=state.trendShowSeries}={}) {
+  const wide=state.orient==='landscape';
+  const W=wide?540:312,H=compact?122:158;
+  const padL=8,padR=state.hidden?10:52,padT=14,padB=10;
+  const plotW=W-padL-padR,plotH=H-padT-padB;
+  const t0=points[0].ts,tSpan=Math.max(1,points[points.length-1].ts-t0);
+  const allVals=showSeries
+    ?points.flatMap(p=>[p.netWorth,p.totalAssets,p.totalLiabilities])
+    :points.map(p=>p.netWorth);
+  let min=Math.min(...allVals),max=Math.max(...allVals);
+  if(Math.abs(max-min)<1){
+    const pad=Math.max(Math.abs(min)*0.08,1000);
+    min-=pad;max+=pad;
+  }else{
+    const span=max-min;
+    min-=span*0.09;max+=span*0.09;
+  }
+  const mapX=ts=>padL+((ts-t0)/tSpan)*plotW;
+  const mapY=v=>padT+plotH-((v-min)/(max-min))*plotH;
+
+  const netCoords=points.map((p,i)=>({i,x:mapX(p.ts),y:mapY(p.netWorth),point:p}));
+  const assetCoords=points.map((p,i)=>({i,x:mapX(p.ts),y:mapY(p.totalAssets),point:p}));
+  const liabCoords=points.map((p,i)=>({i,x:mapX(p.ts),y:mapY(p.totalLiabilities),point:p}));
+
+  const netLine=monotonePath(netCoords);
+  const baselineY=padT+plotH;
+  const netArea=`${netLine} L ${netCoords[netCoords.length-1].x.toFixed(1)},${baselineY.toFixed(1)} L ${netCoords[0].x.toFixed(1)},${baselineY.toFixed(1)} Z`;
+  const assetLine=showSeries?monotonePath(assetCoords):'';
+  const liabLine=showSeries?monotonePath(liabCoords):'';
+
+  const hasZeroLine=min<0&&max>0;
+  const zeroY=hasZeroLine?mapY(0):null;
+  const gridTicks=[max-(max-min)*0.12,(max+min)/2,min+(max-min)*0.12];
+  const pinnedIdx=state.trendPinnedIndex!==null&&state.trendPinnedIndex>=0&&state.trendPinnedIndex<points.length?state.trendPinnedIndex:null;
+  const focusIdx=pinnedIdx??(points.length-1);
+  const activeCoord=netCoords[focusIdx];
+  const activeA=assetCoords[focusIdx],activeL=liabCoords[focusIdx];
+  const startPt=points[0],endPt=points[points.length-1];
+  const midIso=addDaysIso(startPt.date,Math.round(daysBetweenIso(startPt.date,endPt.date)/2));
+  const showYear=startPt.date.slice(0,4)!==endPt.date.slice(0,4);
+  const gradId=`tg-${chartId}`;
+
+  trendRegistry.set(chartId,{
+    chartId,points,netCoords,assetCoords,liabCoords,dispCurr,isHero,showSeries,
+    W,H,padL,padR,plotW
+  });
+
+  const activePt=points[focusIdx];
+  const ariaValText=state.hidden
+    ?`${formatShortDate(activePt.date,{withYear:true})}: balances hidden`
+    :`${formatShortDate(activePt.date,{withYear:true})}: Net worth ${formatTrendAmountRaw(activePt.netWorth,dispCurr)}, Assets ${formatTrendAmountRaw(activePt.totalAssets,dispCurr)}, Liabilities ${formatTrendAmountRaw(activePt.totalLiabilities,dispCurr)}`;
+
+  return `<div class="trend-canvas-wrap" data-trend-id="${chartId}" dir="ltr" tabindex="0" role="slider"
+      aria-label="Net worth trend chart. Drag or use Left and Right arrow keys to inspect historical dates."
+      aria-valuemin="0" aria-valuemax="${points.length-1}" aria-valuenow="${focusIdx}" aria-valuetext="${escapeHTML(ariaValText)}">
+    <svg class="trend-svg${compact?' is-compact':''}" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+      <defs>
+        <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--trend-fill-top)"/>
+          <stop offset="100%" stop-color="var(--trend-fill-bottom)"/>
+        </linearGradient>
+      </defs>
+      ${gridTicks.map(v=>{
+        const y=mapY(v);
+        return `<line class="trend-grid-line" x1="${padL}" y1="${y.toFixed(1)}" x2="${(W-padR).toFixed(1)}" y2="${y.toFixed(1)}"/>
+          ${!state.hidden?`<text class="trend-y-label" x="${(W-2).toFixed(1)}" y="${(y+3).toFixed(1)}">${escapeHTML(formatCompactAmountRaw(v,dispCurr))}</text>`:''}`;
+      }).join('')}
+      ${hasZeroLine?`<line class="trend-zero-line" x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${(W-padR).toFixed(1)}" y2="${zeroY.toFixed(1)}"/>`:''}
+      <path d="${netArea}" fill="url(#${gradId})" stroke="none"/>
+      ${showSeries?`<path class="trend-line-assets" d="${assetLine}"/><path class="trend-line-liab" d="${liabLine}"/>`:''}
+      <path class="trend-line-net" d="${netLine}"/>
+      <line class="trend-crosshair" id="trend-xhair-${chartId}" x1="${activeCoord.x.toFixed(1)}" y1="${padT}" x2="${activeCoord.x.toFixed(1)}" y2="${baselineY.toFixed(1)}" style="opacity:${pinnedIdx!==null?0.75:0}"/>
+      ${showSeries?`<circle class="trend-dot-sub" id="trend-dot-a-${chartId}" cx="${activeA.x.toFixed(1)}" cy="${activeA.y.toFixed(1)}" r="3.6" fill="var(--pos)" style="opacity:${pinnedIdx!==null?1:0}"/>
+        <circle class="trend-dot-sub" id="trend-dot-l-${chartId}" cx="${activeL.x.toFixed(1)}" cy="${activeL.y.toFixed(1)}" r="3.6" fill="var(--neg)" style="opacity:${pinnedIdx!==null?1:0}"/>`:''}
+      <circle class="trend-dot-halo" id="trend-dot-halo-${chartId}" cx="${activeCoord.x.toFixed(1)}" cy="${activeCoord.y.toFixed(1)}" r="${pinnedIdx!==null?10:7}"/>
+      <circle class="trend-dot-core" id="trend-dot-core-${chartId}" cx="${activeCoord.x.toFixed(1)}" cy="${activeCoord.y.toFixed(1)}" r="4.2"/>
+    </svg>
+    <div class="trend-axis-row tabular">
+      <span>${escapeHTML(formatShortDate(startPt.date,{withYear:showYear,allowToday:false}))}</span>
+      ${points.length>=4?`<span>${escapeHTML(formatShortDate(midIso,{withYear:false,allowToday:false}))}</span>`:''}
+      <span>${escapeHTML(formatShortDate(endPt.date,{withYear:false,allowToday:true}))}</span>
+    </div>
+  </div>`;
+}
+function renderTrendRanges(totalSpanDays) {
+  return `<div class="trend-ranges" role="group" aria-label="Trend time range">
+    ${TREND_RANGES.map(r=>{
+      const short=r.days&&totalSpanDays<r.days-2;
+      return `<button class="trend-range-btn${short?' is-short':''}" type="button" data-action="trend-range" data-value="${r.id}" aria-pressed="${state.trendRange===r.id}">${r.label}</button>`;
+    }).join('')}
+  </div>`;
+}
+function renderTrendEmpty(allPoints,dispCurr,{compact=false}={}) {
+  if(!allPoints.length){
+    return `<div class="trend-empty"${compact?' style="padding:14px 12px"':''}>
+      <svg class="trend-empty-svg" viewBox="0 0 240 48" aria-hidden="true">
+        <line x1="12" y1="30" x2="228" y2="30" stroke="var(--trend-grid)" stroke-width="1.5" stroke-dasharray="4 5"/>
+        <circle cx="120" cy="30" r="4" fill="var(--line)"/>
+      </svg>
+      <strong>No trend history yet</strong>
+      <p>Add a holding to capture your first local snapshot on this device.</p>
+    </div>`;
+  }
+  const only=allPoints[0];
+  return `<div class="trend-empty"${compact?' style="padding:14px 12px"':''}>
+    <span class="trend-empty-pill">${icon('check').replace('<svg','<svg style="width:12px;height:12px"')}Snapshot saved &middot; ${escapeHTML(formatShortDate(only.date,{withYear:true}))}</span>
+    <svg class="trend-empty-svg" viewBox="0 0 240 48" aria-hidden="true">
+      <line x1="16" y1="26" x2="206" y2="26" stroke="var(--trend-grid)" stroke-width="1.5" stroke-dasharray="4 5"/>
+      <circle cx="212" cy="26" r="10" fill="var(--trend-line)" opacity="0.20"/>
+      <circle cx="212" cy="26" r="4.5" fill="var(--trend-line)" stroke="var(--surface)" stroke-width="2"/>
+    </svg>
+    <strong>Tracking started today</strong>
+    <p>Okanzo saves one daily snapshot privately on this device. Your trend curve appears after a second day is recorded.</p>
+  </div>`;
+}
+function renderTrendCard(chartId,dispCurr,{collapsible=false,extraClass=''}={}) {
+  const allPoints=resolveSnapshots(state.portfolio,dispCurr);
+  const {points,totalSpanDays,shorterThanRange}=filterSnapshotsByRange(allPoints,state.trendRange);
+  const hasCurve=points.length>=2;
+  const startPt=hasCurve?points[0]:allPoints[0]||null;
+  const pinnedIdx=hasCurve&&state.trendPinnedIndex!==null&&state.trendPinnedIndex>=0&&state.trendPinnedIndex<points.length?state.trendPinnedIndex:null;
+  const activePt=hasCurve?points[pinnedIdx??(points.length-1)]:allPoints[0]||null;
+  const isNeg=activePt&&!state.hidden&&activePt.netWorth<-0.005;
+  const delta=hasCurve?formatTrendDelta(activePt.netWorth,startPt.netWorth,dispCurr):null;
+  const hasConverted=points.some(p=>p.converted);
+
+  if(collapsible&&!state.trendHomeCardOpen){
+    const summaryText=hasCurve?`${delta.html} <span class="muted">· ${state.trendRange}</span>`:allPoints.length===1?'<span class="muted">Day 1 saved</span>':'<span class="muted">No history yet</span>';
+    return `<section class="app-card trend-card ${extraClass}" style="padding:14px 18px" aria-label="Net worth trend">
+      <button class="trend-collapse-head" type="button" data-action="toggle-home-trend-card" aria-expanded="false">
+        <span class="nw-trend-left">
+          ${renderSparklineSvg(points,'spark-card')}
+          <span class="nw-trend-copy"><strong>Net worth trend</strong><small>${summaryText}</small></span>
+        </span>
+        ${icon('down-chev')}
+      </button>
+    </section>`;
+  }
+
+  const subHtml=pinnedIdx!==null
+    ?`<span class="trend-inspect-pill">${escapeHTML(formatShortDate(activePt.date,{withYear:true}))}${activePt.converted?` · from ${activePt.sourceCurrency}`:''}</span>
+      <button class="trend-reset-btn" type="button" data-action="trend-reset-inspect">Latest</button>`
+    :hasCurve
+    ?`<span>${escapeHTML(state.trendRange==='All'?'All recorded history':`Past ${state.trendRange}`)} · ${points.length} snapshots</span>`
+    :allPoints.length===1?'<span>1 snapshot saved on device</span>':'<span>Local snapshot history</span>';
+
+  return `<section class="app-card trend-card ${extraClass}" aria-label="Net worth over time">
+    <div class="trend-head">
+      <div class="trend-title-wrap">
+        <h2>Net worth over time</h2>
+        <div class="trend-sub" id="trend-sub-${chartId}">${subHtml}</div>
+      </div>
+      <div class="row" style="gap:6px">
+        ${hasCurve?`<button class="trend-series-toggle" type="button" data-action="toggle-trend-series" aria-pressed="${state.trendShowSeries}" title="Overlay Assets &amp; Liabilities">
+          <span class="trend-series-dots" aria-hidden="true"><i style="background:var(--pos)"></i><i style="background:var(--neg)"></i></span>
+          <span>A &amp; L</span>
+        </button>`:''}
+        ${collapsible?`<button class="icon-button compact" type="button" data-action="toggle-home-trend-card" aria-label="Collapse trend chart" aria-expanded="true">${icon('up-chev')}</button>`:''}
+      </div>
+    </div>
+
+    ${activePt?`<div class="trend-readout">
+      <div class="trend-value-row">
+        <div class="trend-big-val${isNeg?' is-negative':''}" id="trend-val-${chartId}">${formatTrendAmount(activePt.netWorth,dispCurr,{maskedAsHeadline:true})}</div>
+        ${delta?`<span class="trend-delta ${delta.tone}" id="trend-delta-${chartId}">${delta.html}</span>`:''}
+      </div>
+      <span class="trend-delta-note" id="trend-delta-note-${chartId}">${escapeHTML(delta?.subNote||'')}</span>
+      <div class="trend-breakdown">
+        <div class="trend-chip is-pos"><span class="trend-chip-lbl"><span class="cov-dot" style="background:var(--pos)"></span>Assets</span><strong id="trend-a-${chartId}">${formatTrendAmount(activePt.totalAssets,dispCurr)}</strong></div>
+        <div class="trend-chip is-neg"><span class="trend-chip-lbl"><span class="cov-dot" style="background:var(--neg)"></span>Liabilities</span><strong id="trend-l-${chartId}">${formatTrendAmount(activePt.totalLiabilities,dispCurr)}</strong></div>
+      </div>
+    </div>`:''}
+
+    ${hasCurve
+      ?`${renderTrendPlotHtml(chartId,points,dispCurr)}
+        ${renderTrendRanges(totalSpanDays)}
+        <div class="trend-foot-note">
+          <span>${shorterThanRange?`Showing all ${totalSpanDays} days recorded so far`:`<span class="trend-kbd-hint">Drag or tap curve to inspect · &larr;/&rarr; keys</span>`}</span>
+          ${hasConverted?`<span class="trend-fx-badge">${icon('info')}Converted via cached FX</span>`:''}
+        </div>`
+      :renderTrendEmpty(allPoints,dispCurr)}
+  </section>`;
+}
+function applyTrendInspection(chartId,idx,{pinned=false,announcePoint=false}={}) {
+  const reg=trendRegistry.get(chartId);if(!reg)return;
+  const {points,netCoords,assetCoords,liabCoords,dispCurr,isHero,showSeries}=reg;
+  const inspecting=idx!==null&&idx>=0&&idx<points.length;
+  const activeIdx=inspecting?idx:points.length-1;
+  const pt=points[activeIdx],startPt=points[0];
+  const coord=netCoords[activeIdx],aCoord=assetCoords[activeIdx],lCoord=liabCoords[activeIdx];
+  const delta=formatTrendDelta(pt.netWorth,startPt.netWorth,dispCurr);
+  const isNeg=!state.hidden&&pt.netWorth<-0.005;
+
+  const xhair=document.getElementById(`trend-xhair-${chartId}`);
+  const halo=document.getElementById(`trend-dot-halo-${chartId}`);
+  const core=document.getElementById(`trend-dot-core-${chartId}`);
+  if(xhair){xhair.setAttribute('x1',coord.x.toFixed(1));xhair.setAttribute('x2',coord.x.toFixed(1));xhair.style.opacity=inspecting?'0.75':'0';}
+  if(halo){halo.setAttribute('cx',coord.x.toFixed(1));halo.setAttribute('cy',coord.y.toFixed(1));halo.setAttribute('r',inspecting?'10':'7');}
+  if(core){core.setAttribute('cx',coord.x.toFixed(1));core.setAttribute('cy',coord.y.toFixed(1));}
+  if(showSeries){
+    const da=document.getElementById(`trend-dot-a-${chartId}`),dl=document.getElementById(`trend-dot-l-${chartId}`);
+    if(da){da.setAttribute('cx',aCoord.x.toFixed(1));da.setAttribute('cy',aCoord.y.toFixed(1));da.style.opacity=inspecting?'1':'0';}
+    if(dl){dl.setAttribute('cx',lCoord.x.toFixed(1));dl.setAttribute('cy',lCoord.y.toFixed(1));dl.style.opacity=inspecting?'1':'0';}
+  }
+
+  const wrap=document.querySelector(`.trend-canvas-wrap[data-trend-id="${chartId}"]`);
+  const valText=state.hidden
+    ?`${formatShortDate(pt.date,{withYear:true})}: balances hidden`
+    :`${formatShortDate(pt.date,{withYear:true})}: Net worth ${formatTrendAmountRaw(pt.netWorth,dispCurr)}, Assets ${formatTrendAmountRaw(pt.totalAssets,dispCurr)}, Liabilities ${formatTrendAmountRaw(pt.totalLiabilities,dispCurr)}`;
+  if(wrap){wrap.setAttribute('aria-valuenow',String(activeIdx));wrap.setAttribute('aria-valuetext',valText);}
+  if(announcePoint)announce(valText);
+
+  if(isHero){
+    const lbl=document.getElementById('nw-hero-label');
+    const val=document.getElementById('nw-hero-val');
+    const dEl=document.getElementById('nw-hero-delta');
+    const dCtx=document.getElementById('nw-hero-delta-ctx');
+    const aEl=document.getElementById('nw-hero-assets');
+    const lEl=document.getElementById('nw-hero-liab');
+    const inspEl=document.getElementById('nw-hero-inspect');
+    if(lbl)lbl.innerHTML=inspecting
+      ?`<span class="trend-inspect-pill">${escapeHTML(formatShortDate(pt.date,{withYear:true}))}${pt.converted?` · ${pt.sourceCurrency}`:''}</span>`
+      :'Net worth';
+    if(val){val.innerHTML=formatTrendAmount(pt.netWorth,dispCurr,{maskedAsHeadline:true});val.classList.toggle('is-negative',isNeg);}
+    if(dEl){dEl.className=`trend-delta ${delta.tone}`;dEl.innerHTML=delta.html;}
+    if(dCtx)dCtx.textContent=delta.subNote||(inspecting?`Since ${formatShortDate(startPt.date,{allowToday:false})}`:state.trendRange==='All'?'All time':`Past ${state.trendRange}`);
+    if(aEl)aEl.innerHTML=state.hidden?'••••':money(pt.totalAssets,dispCurr);
+    if(lEl)lEl.innerHTML=state.hidden?'••••':money(pt.totalLiabilities,dispCurr);
+    if(inspEl){
+      const hasConverted=points.some(p=>p.converted);
+      inspEl.innerHTML=pinned
+        ?`<span>Inspecting historical snapshot</span><button class="trend-reset-btn" type="button" data-action="trend-reset-inspect">Back to live</button>`
+        :`<span>${escapeHTML(state.trendRange==='All'?'All recorded history':`Past ${state.trendRange}`)} · drag or tap curve</span>${hasConverted?`<span class="trend-fx-badge">${icon('info')}FX</span>`:''}`;
+    }
+    const gross=pt.totalAssets+pt.totalLiabilities;
+    const covPos=document.getElementById('nw-hero-cov-pos'),covNeg=document.getElementById('nw-hero-cov-neg');
+    const covAPct=document.getElementById('nw-hero-cov-a-pct'),covLPct=document.getElementById('nw-hero-cov-l-pct');
+    const covNegNote=document.getElementById('nw-hero-cov-neg-note');
+    if(gross>0&&covPos&&covNeg){
+      const frac=pt.totalAssets/gross;
+      covPos.style.width=`${pt.totalLiabilities>0?Math.max(4,frac*100):100}%`;
+      covNeg.style.width=`${pt.totalAssets>0?Math.max(4,(1-frac)*100):100}%`;
+      if(covAPct)covAPct.textContent=`Assets ${pct1(frac)}`;
+      if(covLPct)covLPct.textContent=`Liabilities ${pct1(1-frac)}`;
+      if(covNegNote)covNegNote.hidden=!isNeg;
+    }
+    return;
+  }
+
+  const sub=document.getElementById(`trend-sub-${chartId}`);
+  const val=document.getElementById(`trend-val-${chartId}`);
+  const dEl=document.getElementById(`trend-delta-${chartId}`);
+  const dNote=document.getElementById(`trend-delta-note-${chartId}`);
+  const aEl=document.getElementById(`trend-a-${chartId}`);
+  const lEl=document.getElementById(`trend-l-${chartId}`);
+  if(sub)sub.innerHTML=inspecting
+    ?`<span class="trend-inspect-pill">${escapeHTML(formatShortDate(pt.date,{withYear:true}))}${pt.converted?` · from ${pt.sourceCurrency}`:''}</span>${pinned?`<button class="trend-reset-btn" type="button" data-action="trend-reset-inspect">Latest</button>`:''}`
+    :`<span>${escapeHTML(state.trendRange==='All'?'All recorded history':`Past ${state.trendRange}`)} · ${points.length} snapshots</span>`;
+  if(val){val.innerHTML=formatTrendAmount(pt.netWorth,dispCurr,{maskedAsHeadline:true});val.classList.toggle('is-negative',isNeg);}
+  if(dEl){dEl.className=`trend-delta ${delta.tone}`;dEl.innerHTML=delta.html;}
+  if(dNote)dNote.textContent=delta.subNote||'';
+  if(aEl)aEl.innerHTML=formatTrendAmount(pt.totalAssets,dispCurr);
+  if(lEl)lEl.innerHTML=formatTrendAmount(pt.totalLiabilities,dispCurr);
+}
+function nearestTrendIndex(chartId,clientX) {
+  const reg=trendRegistry.get(chartId);if(!reg)return 0;
+  const svg=document.querySelector(`.trend-canvas-wrap[data-trend-id="${chartId}"] svg`);
+  if(!svg)return 0;
+  const rect=svg.getBoundingClientRect();
+  const relX=((clientX-rect.left)/Math.max(1,rect.width))*reg.W;
+  let best=0,bestDist=Infinity;
+  for(let i=0;i<reg.netCoords.length;i++){
+    const dist=Math.abs(reg.netCoords[i].x-relX);
+    if(dist<bestDist){bestDist=dist;best=i;}
+  }
+  return best;
+}
+state.snapshots=seedAllSnapshots(state.trendHistoryPreset);
 
 /* Standardized AppBars across Shell, Editors, & Settings */
 function portfolioPillMenu(showFolderIcon=false,includeManage=true) {
@@ -1690,12 +2502,23 @@ function addHoldingControl() {
 function homeView() {
   const dispCurr=state.baseCurrency!=='USD'&&state.showUsdOnHome?'USD':state.baseCurrency;
   const t=totals(state.portfolio,dispCurr);
-  const isNeg=!state.hidden&&t.net<-0.005;
-  const showHeadline=()=>state.hidden?maskedHeadline(dispCurr):state.simpleNetWorth?simpleMoney(t.net,dispCurr):money(t.net,dispCurr);
+  const allSnaps=resolveSnapshots(state.portfolio,dispCurr);
+  const {points:rangePts,totalSpanDays,shorterThanRange}=filterSnapshotsByRange(allSnaps,state.trendRange);
+  const hasCurve=rangePts.length>=2;
+  const isHeroTrend=state.trendPlacement==='home-hero';
+  const pinnedIdx=isHeroTrend&&hasCurve&&state.trendPinnedIndex!==null&&state.trendPinnedIndex>=0&&state.trendPinnedIndex<rangePts.length?state.trendPinnedIndex:null;
+  const shown=pinnedIdx!==null
+    ?{net:rangePts[pinnedIdx].netWorth,assets:rangePts[pinnedIdx].totalAssets,liabilities:rangePts[pinnedIdx].totalLiabilities,pt:rangePts[pinnedIdx]}
+    :{net:t.net,assets:t.assets,liabilities:t.liabilities,pt:hasCurve?rangePts[rangePts.length-1]:null};
+  const heroDelta=hasCurve?formatTrendDelta(shown.net,rangePts[0].netWorth,dispCurr):null;
+  const hasConverted=rangePts.some(p=>p.converted);
+
+  const isNeg=!state.hidden&&shown.net<-0.005;
+  const showHeadline=()=>state.hidden?maskedHeadline(dispCurr):state.simpleNetWorth?simpleMoney(shown.net,dispCurr):money(shown.net,dispCurr);
   const showTile=v=>state.hidden?'••••':money(v,dispCurr);
-  const gross=t.assets+t.liabilities;
+  const gross=shown.assets+shown.liabilities;
   const showCoverage=!state.hidden&&gross>0;
-  const assetsFrac=gross>0?t.assets/gross:0;
+  const assetsFrac=gross>0?shown.assets/gross:0;
   const assetsPctStr=gross>0?pct1(assetsFrac):'0.0%';
   const liabPctStr=gross>0?pct1(1-assetsFrac):'0.0%';
 
@@ -1708,6 +2531,36 @@ function homeView() {
   const sectionTotal=isAssets?t.assets:t.liabilities;
   const groupsHtml=homeGroups(dispCurr,sectionTotal);
 
+  const hybridStripHtml=state.trendPlacement==='hybrid'
+    ?`<div class="nw-trend-strip">
+      <button class="nw-trend-btn" type="button" data-action="open-stats-trend" aria-label="Open full net worth trend in Statistics">
+        <span class="nw-trend-left">
+          ${renderSparklineSvg(rangePts,'spark-home')}
+          <span class="nw-trend-copy">
+            <strong>${hasCurve?`${state.trendRange} trend`:allSnaps.length===1?'Tracking started':'Net worth trend'}</strong>
+            <small>${hasCurve?`${allSnaps.length} local snapshots${hasConverted?' · FX':''}`:allSnaps.length===1?'Day 1 snapshot saved':'Starts after your first holding'}</small>
+          </span>
+        </span>
+        <span class="nw-trend-right">
+          ${hasCurve?`<span class="trend-delta ${heroDelta.tone}">${heroDelta.html}</span>`:`<span class="badge-pill subtle-pill">${allSnaps.length===1?'1 pt':'New'}</span>`}
+          ${icon('next','dir-flip')}
+        </span>
+      </button>
+    </div>`:'';
+
+  const heroTrendHtml=isHeroTrend
+    ?`<div class="nw-hero-trend-block">
+      ${hasCurve
+        ?`${renderTrendPlotHtml('home-hero-trend',rangePts,dispCurr,{compact:true,isHero:true})}
+          ${renderTrendRanges(totalSpanDays)}
+          <div class="nw-hero-inspect-bar" id="nw-hero-inspect">
+            ${pinnedIdx!==null
+              ?`<span>Inspecting historical snapshot</span><button class="trend-reset-btn" type="button" data-action="trend-reset-inspect">Back to live</button>`
+              :`<span>${shorterThanRange?`Showing all ${totalSpanDays} days recorded so far`:`${state.trendRange==='All'?'All history':`Past ${state.trendRange}`} · drag or tap curve`}</span>${hasConverted?`<span class="trend-fx-badge">${icon('info')}FX</span>`:''}`}
+          </div>`
+        :renderTrendEmpty(allSnaps,dispCurr,{compact:true})}
+    </div>`:'';
+
   return `${homeAppBar()}
   <div class="refresh-banner-slot${state.refreshingBanner?' is-visible':''}" aria-hidden="${!state.refreshingBanner}">
     <div class="refresh-banner-inner"><div class="refresh-pill"><span class="refresh-spinner"></span><span>Refreshing Quotes</span></div></div>
@@ -1715,7 +2568,7 @@ function homeView() {
   <div class="app-scroll home-scroll"><div class="page">
     <section class="app-card networth-card" aria-label="Net worth overview">
       <div class="nw-top">
-        <span class="nw-label">Net worth</span>
+        <span class="nw-label" id="nw-hero-label">${pinnedIdx!==null?`<span class="trend-inspect-pill">${escapeHTML(formatShortDate(shown.pt.date,{withYear:true}))}${shown.pt.converted?` · ${shown.pt.sourceCurrency}`:''}</span>`:'Net worth'}</span>
         ${state.baseCurrency==='USD'
           ?`<span class="curr-pill-static">USD</span>`
           :`<button class="curr-pill-toggle" type="button" data-action="toggle-home-curr" data-usd="${state.showUsdOnHome}" aria-label="${state.baseCurrency} / USD" aria-pressed="${state.showUsdOnHome}">
@@ -1724,30 +2577,35 @@ function homeView() {
             <span class="curr-pill-seg${state.showUsdOnHome?' is-active':''}">USD</span>
           </button>`}
       </div>
-      <div class="networth-val${isNeg?' is-negative':''}">${showHeadline()}</div>
+      <div class="networth-val${isNeg?' is-negative':''}" id="nw-hero-val">${showHeadline()}</div>
+      ${isHeroTrend&&hasCurve?`<div class="nw-hero-delta-row"><span class="trend-delta ${heroDelta.tone}" id="nw-hero-delta">${heroDelta.html}</span><span class="subtle" id="nw-hero-delta-ctx" style="margin:0">${escapeHTML(heroDelta.subNote||(pinnedIdx!==null?`Since ${formatShortDate(rangePts[0].date,{allowToday:false})}`:state.trendRange==='All'?'All time':`Past ${state.trendRange}`))}</span></div>`:''}
       ${t.unpriced?`<p class="subtle">Excludes ${t.unpriced} unpriced holding${t.unpriced===1?'':'s'}</p>`:''}
+      ${heroTrendHtml}
       <div class="totals-grid">
         <div class="tone-tile is-pos">
           <div class="tone-tile-head"><span class="tone-badge">${icon('trend')}</span><span>Assets</span></div>
-          <strong>${showTile(t.assets)}</strong>
+          <strong id="nw-hero-assets">${showTile(shown.assets)}</strong>
         </div>
         <div class="tone-tile is-neg">
           <div class="tone-tile-head"><span class="tone-badge">${icon('down')}</span><span>Liabilities</span></div>
-          <strong>${showTile(t.liabilities)}</strong>
+          <strong id="nw-hero-liab">${showTile(shown.liabilities)}</strong>
         </div>
       </div>
       ${showCoverage?`<div class="coverage-wrap">
         <div class="coverage-bar" aria-hidden="true">
-          ${t.assets>0?`<span class="coverage-pos" style="width:${t.liabilities>0?Math.max(4,assetsFrac*100):100}%"></span>`:''}
-          ${t.liabilities>0?`<span class="coverage-neg" style="width:${t.assets>0?Math.max(4,(1-assetsFrac)*100):100}%"></span>`:''}
+          ${shown.assets>0?`<span class="coverage-pos" id="nw-hero-cov-pos" style="width:${shown.liabilities>0?Math.max(4,assetsFrac*100):100}%"></span>`:''}
+          ${shown.liabilities>0?`<span class="coverage-neg" id="nw-hero-cov-neg" style="width:${shown.assets>0?Math.max(4,(1-assetsFrac)*100):100}%"></span>`:''}
         </div>
         <div class="coverage-legend tabular">
-          <span class="cov-item"><span class="cov-dot" style="background:var(--pos)"></span>Assets ${assetsPctStr}</span>
-          <span class="cov-item"><span class="cov-dot" style="background:var(--neg)"></span>Liabilities ${liabPctStr}</span>
+          <span class="cov-item"><span class="cov-dot" style="background:var(--pos)"></span><span id="nw-hero-cov-a-pct">Assets ${assetsPctStr}</span></span>
+          <span class="cov-item"><span class="cov-dot" style="background:var(--neg)"></span><span id="nw-hero-cov-l-pct">Liabilities ${liabPctStr}</span></span>
         </div>
-        ${isNeg?`<span class="cov-neg-note">Liabilities exceed assets</span>`:''}
+        <span class="cov-neg-note" id="nw-hero-cov-neg-note"${isNeg?'':' hidden'}>Liabilities exceed assets</span>
       </div>`:''}
+      ${hybridStripHtml}
     </section>
+
+    ${state.trendPlacement==='home-card'?renderTrendCard('home-card-trend',dispCurr,{collapsible:true,extraClass:'trend-home-card'}):''}
 
     ${state.message?`<div class="banner" role="status">${icon('info')}<span>${escapeHTML(state.message)}</span></div>`:''}
 
@@ -1821,7 +2679,7 @@ function donutCard(chartKey,title,subtitle,slices,totalVal,{defaultCenterLabel='
       ${slices.map(s=>`<button class="legend-row" data-action="select-slice" data-chart="${chartKey}" data-value="${s.id}" aria-pressed="${active?.id===s.id}">
         <span class="swatch" style="background:${s.color}"></span>
         <span class="grow" style="flex:1">${escapeHTML(s.label)}</span>
-        <span class="muted tabular" style="margin-inline-end:8px">${state.hidden?'••%':pct1(s.value/totalVal)}</span>
+        <span class="muted tabular" style="margin-inline-end:8px">${pct1(s.value/totalVal)}</span>
         <strong>${state.hidden?'••••':money(s.value,state.baseCurrency)}</strong>
       </button>`).join('')}
     </div>
@@ -1830,6 +2688,7 @@ function donutCard(chartKey,title,subtitle,slices,totalVal,{defaultCenterLabel='
 
 function statisticsView() {
   const t=totals(state.portfolio,state.baseCurrency);
+  const snaps=state.snapshots[state.portfolio]||[];
   const overviewSlices=[
     ...(t.assets>0?[{id:'assets',label:'Assets',value:t.assets,color:'#355D46'}]:[]),
     ...(t.liabilities>0?[{id:'liabilities',label:'Liabilities',value:t.liabilities,color:'#8A4A32'}]:[])
@@ -1842,12 +2701,13 @@ function statisticsView() {
     id:tp.id,label:groupLabels[tp.id]||tp.label,color:LIAB_PALETTE[i%LIAB_PALETTE.length],
     value:state.holdings.filter(h=>h.portfolio===state.portfolio&&h.kind==='liability'&&h.priced&&h.type===tp.id).reduce((s,h)=>s+convertTo(h.amount,h.currency),0)
   })).filter(s=>s.value>0);
-  const hasAnything=overviewSlices.length>0;
+  const hasAnything=overviewSlices.length>0||snaps.length>0;
 
   return `${statisticsAppBar()}<div class="app-scroll"><div class="page">
     ${!hasAnything
-      ?`<div class="empty-state" style="padding-top:72px"><div class="empty-state-icon">${icon('chart')}</div><strong>Nothing to chart yet</strong><p>Add assets or liabilities to this portfolio to see its breakdown.</p></div>`
-      :`${donutCard('overview','Overview','Assets vs. liabilities',overviewSlices,t.assets+t.liabilities,{defaultCenterLabel:'Net worth',defaultCenterVal:t.net})}
+      ?`<div class="empty-state" style="padding-top:72px"><div class="empty-state-icon">${icon('chart')}</div><strong>Nothing to chart yet</strong><p>Add assets or liabilities to this portfolio to see its breakdown and trend over time.</p></div>`
+      :`${renderTrendCard('stats-trend',state.baseCurrency)}
+        ${donutCard('overview','Overview','Assets vs. liabilities',overviewSlices,t.assets+t.liabilities,{defaultCenterLabel:'Net worth',defaultCenterVal:t.net})}
         ${donutCard('assets','Assets','By type',assetSlices,t.assets,{defaultCenterLabel:'Assets',defaultCenterVal:t.assets})}
         ${donutCard('liabilities','Liabilities','By type',liabSlices,t.liabilities,{defaultCenterLabel:'Liabilities',defaultCenterVal:t.liabilities,isLiab:true})}
         ${t.unpriced?`<p class="subtle">Excludes ${t.unpriced} unpriced holding${t.unpriced===1?'':'s'}.</p>`:''}`}
@@ -1899,7 +2759,7 @@ function settingsView() {
       ['appearance','Appearance','Language, theme & colour','palette',MODE_LABELS[state.mode]],
       ['currency','Currency','Base currency & number display','coin',state.baseCurrency],
       ['security','Security','App lock & screenshot protection','lock',''],
-      ['data','Data','Exchange rates, export & import','cloud',''],
+      ['data','Data','Snapshots, rates, export & import','cloud',({daily:'Daily',weekly:'Weekly',monthly:'Monthly'})[state.snapshotCadence]||'Daily'],
       ['about','About','Release notes & privacy','info','v'+APP_VERSION]
     ];
     return `${settingsAppBar()}<div class="app-scroll"><div class="page">
@@ -1963,6 +2823,13 @@ function settingsView() {
   }else if(sec==='data'){
     title='Data';
     body=`<div class="app-card settings-list">
+      <div style="padding:16px;border-bottom:1px solid var(--line)">
+        <strong style="display:block;font-size:0.84em;margin-bottom:2px">Snapshot frequency</strong>
+        <small style="display:block;color:var(--muted);font-size:0.74em;margin-bottom:10px">How often local net worth snapshots are saved</small>
+        <div class="segmented" style="margin:0" role="group" aria-label="Snapshot frequency">
+          ${[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']].map(([c,lbl])=>`<button data-action="set-snapshot-cadence" data-value="${c}" aria-pressed="${state.snapshotCadence===c}"><span>${lbl}</span></button>`).join('')}
+        </div>
+      </div>
       <div class="settings-row">
         <span class="grow"><strong>Exchange rates</strong><small>${escapeHTML(state.fxUpdatedLabel)}</small></span>
         <button class="icon-button" data-action="refresh-fx" aria-label="Refresh rates">${icon('refresh')}</button>
@@ -2298,15 +3165,18 @@ function showWhatsNewDialog() {
 
 function showExportDialog() {
   const count=state.exportSelected.length;
+  const holdingCount=state.holdings.filter(h=>state.exportSelected.includes(h.portfolio)).length;
+  const snapCount=state.exportSelected.reduce((sum,p)=>sum+(state.snapshots[p]?.length||0),0);
   showDialog(`<p class="app-eyebrow">Encrypted backup</p>
     <h2 id="dialog-title">Export portfolios</h2>
-    <p class="app-copy">Protected with Argon2id + AES-256-GCM before saving to a <code>.okanzo</code> file.</p>
+    <p class="app-copy">Protected with PBKDF2-HMAC-SHA256 + AES-256-GCM (<code>MWB1</code>) before saving to a <code>.okanzo</code> file.</p>
     <div class="review-panel" style="padding:10px 14px;margin:0 0 14px">
       <div class="row between">
         <span style="font-size:0.8em"><strong>${count===state.portfolios.length?'All portfolios':`${count} of ${state.portfolios.length} selected`}</strong></span>
         <button class="inline-button" style="min-height:28px" data-action="toggle-export-list">${state.exportExpanded?'Done':'Change'}</button>
       </div>
-      ${state.exportExpanded?`<div style="margin-top:8px;border-top:1px solid var(--line)">${state.portfolios.map(p=>`<label class="check-row"><input type="checkbox" name="export-p" value="${escapeHTML(p)}"${state.exportSelected.includes(p)?' checked':''}>${escapeHTML(p)}</label>`).join('')}</div>`:''}
+      <small class="muted tabular" style="display:block;font-size:0.7em;margin-top:4px">Includes ${holdingCount} holdings &middot; ${snapCount} daily snapshots</small>
+      ${state.exportExpanded?`<div style="margin-top:8px;border-top:1px solid var(--line)">${state.portfolios.map(p=>`<label class="check-row"><input type="checkbox" name="export-p" value="${escapeHTML(p)}"${state.exportSelected.includes(p)?' checked':''}>${escapeHTML(p)} <span class="muted" style="margin-inline-start:auto;font-size:0.85em">${state.snapshots[p]?.length||0} pts</span></label>`).join('')}</div>`:''}
     </div>
     <label class="field"><span>Backup password</span><input id="export-pass" type="password" placeholder="At least 8 characters" enterkeyhint="next"></label>
     <label class="field"><span>Confirm password</span><input id="export-confirm" type="password" placeholder="Re-enter password" enterkeyhint="done"><small class="error" id="export-err"></small></label>
@@ -2317,7 +3187,11 @@ function showExportDialog() {
 function showImportDialog() {
   showDialog(`<p class="app-eyebrow">Restore backup</p>
     <h2 id="dialog-title">Import portfolios</h2>
-    <p class="app-copy">Simulated file: <code>okanzo-backup.okanzo</code>. Enter any non-empty password to preview restore.</p>
+    <p class="app-copy">Simulated <code>.okanzo</code> (<code>MWB1</code>) archive. Choose an archive version below to preview backward-compatible restore.</p>
+    <div class="segmented" style="margin:0 0 12px" role="group" aria-label="Simulated archive version">
+      <button type="button" data-action="import-kind" data-value="v2" aria-pressed="${state.importKind==='v2'}">With snapshots</button>
+      <button type="button" data-action="import-kind" data-value="v1" aria-pressed="${state.importKind==='v1'}">Legacy (pre-#68)</button>
+    </div>
     <label class="field"><span>Backup password</span><input id="import-pass" type="password" placeholder="Enter backup password"><small class="error" id="import-err"></small></label>
     <button class="primary" data-action="confirm-import">Restore backup</button>
     <button class="quiet" data-action="close-modal">Cancel</button>`);
@@ -2355,6 +3229,8 @@ function setAddOpen(open,restoreFocus=false) {
 
 function render(keepScroll=false) {
   syncThemeAttributes();
+  trendRegistry.clear();
+  activeTrendScrub=null;
   const app=document.getElementById('app');
   const viewKey=state.screen==='editor'?`editor:${state.variant}:${state.phase}:${state.kind}`:state.screen==='settings'?`settings:${state.settingsSection||'root'}`:state.screen;
   app.classList.toggle('enter-view',app.dataset.view!==viewKey);
@@ -2381,7 +3257,7 @@ function render(keepScroll=false) {
     app.innerHTML=content;
   }
 
-  document.querySelectorAll('.concept').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.value===state.variant)));
+  document.querySelectorAll('.concept[data-action="variant"]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.value===state.variant)));
   document.querySelectorAll('#screen-jumps .jump-chip').forEach(btn=>btn.classList.toggle('is-current',btn.dataset.value===state.screen&&!state.settingsSection));
   document.querySelectorAll('[data-action="jump-settings"]').forEach(btn=>btn.classList.toggle('is-current',state.screen==='settings'&&state.settingsSection===btn.dataset.value));
   document.getElementById('variant-label').textContent=`${state.variant} / ${CONCEPTS[state.variant].name}`;
@@ -2585,6 +3461,10 @@ function syncUrl() {
   url.searchParams.set('orient',state.orient);
   url.searchParams.set('add',state.addLayout);
   url.searchParams.set('valuation',state.valuationControl);
+  url.searchParams.set('trend',state.trendPlacement);
+  url.searchParams.set('range',state.trendRange);
+  url.searchParams.set('history',state.trendHistoryPreset);
+  if(state.trendShowSeries)url.searchParams.set('series','all');else url.searchParams.delete('series');
   history.replaceState(null,'',url);
 }
 
@@ -2673,6 +3553,7 @@ async function save() {
   };
   state.undoOriginal=original?{...original}:null;
   if(original)state.holdings[state.holdings.indexOf(original)]=holding;else state.holdings.push(holding);
+  upsertTodaySnapshot(state.portfolio);
   state.expanded[groupKey(state.kind,d.type)]=true;
   state.saved=holding;state.drafts[state.kind]=initialDraft(state.kind,state.baseCurrency);
   state.errors={};state.homeTab=state.kind;goHome();showSavedSummary();
@@ -2777,7 +3658,9 @@ async function refreshHoldings() {
       const p=h.type==='metals'?exampleMetalPrice(h):q?convertTo(q.price,q.currency,h.currency):null;
       if(p!==null){h.price=Math.round(p*100)/100;h.amount=Number(h.quantity)*h.price;h.priced=true;updated++;}
     }
-    if(updated)state.message=`Updated ${updated} pending holding${updated===1?'':'s'}.`;
+    upsertTodaySnapshot(state.portfolio);
+    if(updated)state.message=`Updated ${updated} pending holding${updated===1?'':'s'} and today's snapshot.`;
+    else state.message="Quotes refreshed · today's snapshot updated.";
     announce(updated?`Updated ${updated} pending holding(s).`:'Quotes refreshed.');
   }else state.message=state.connection==='offline'?'Offline — pending quotes unchanged.':'Quote service unavailable.';
   state.busy=false;state.refreshingBanner=false;render(true);
@@ -2812,6 +3695,24 @@ document.addEventListener('click',event=>{
   const action=btn.dataset.action,value=btn.dataset.value;
 
   if(action==='variant')switchVariant(value);
+  else if(action==='trend-placement'){
+    state.trendPlacement=value;state.trendPinnedIndex=null;
+    if(value==='home-hero'||value==='home-card')state.screen='home';
+    syncUrl();render();
+  }
+  else if(action==='history-preset'){
+    state.trendHistoryPreset=value;state.trendPinnedIndex=null;state.todayDate='2026-12-09';
+    state.snapshots=seedAllSnapshots(value);
+    syncUrl();render(true);
+    announce(`Loaded ${value} snapshot history preset.`);
+  }
+  else if(action==='toggle-trend-series'){state.trendShowSeries=!state.trendShowSeries;syncUrl();render(true);}
+  else if(action==='simulate-next-day')simulateNextDay();
+  else if(action==='trend-range'){state.trendRange=value;state.trendPinnedIndex=null;syncUrl();render(true);}
+  else if(action==='trend-reset-inspect'){state.trendPinnedIndex=null;render(true);}
+  else if(action==='toggle-home-trend-card'){state.trendHomeCardOpen=!state.trendHomeCardOpen;state.trendPinnedIndex=null;render(true);}
+  else if(action==='open-stats-trend'){state.screen='statistics';state.trendPinnedIndex=null;render();}
+  else if(action==='import-kind'){state.importKind=value;showImportDialog();}
   else if(action==='previous-variant'||action==='next-variant'){const k=Object.keys(CONCEPTS),i=k.indexOf(state.variant);switchVariant(k[(i+(action==='next-variant'?1:k.length-1))%k.length]);}
   else if(action==='toggle-orient'){state.orient=state.orient==='landscape'?'portrait':'landscape';syncUrl();render(true);}
   else if(action==='cycle-style'){const s=['classic','sculpted','liquid-glass'];state.style=s[(s.indexOf(state.style)+1)%s.length];syncUrl();render(true);}
@@ -2837,6 +3738,7 @@ document.addEventListener('click',event=>{
   else if(action==='toggle-screenshots'){state.blockScreenshots=!state.blockScreenshots;render(true);}
   else if(action==='unlock-gate'){state.screen='home';render();announce('Okanzo unlocked.');}
   else if(action==='refresh-fx'){state.fxUpdatedLabel='Updated just now';render(true);announce('Exchange rates updated.');}
+  else if(action==='set-snapshot-cadence'){state.snapshotCadence=value;render(true);announce(`Snapshot frequency set to ${value}.`);}
   else if(action==='open-about')showOkanzoAboutDialog();
   else if(action==='open-licenses'){showDialog(`<p class="app-eyebrow">Open source</p><h2 id="dialog-title">Software licenses</h2><p class="app-copy">Flutter, Drift / SQLCipher, Cryptography (Argon2id + AES-GCM), Intl, and Material Symbols — all permissive open-source licenses.</p><button class="primary" data-action="open-about">Back to About</button>`);}
   else if(action==='open-whats-new')showWhatsNewDialog();
@@ -2852,13 +3754,22 @@ document.addEventListener('click',event=>{
     if(!state.exportSelected.length){err.textContent='Select at least one portfolio.';return;}
     if(p1.length<8){err.textContent='Use at least 8 characters for the backup password.';return;}
     if(p1!==p2){err.textContent='Passwords do not match.';return;}
-    closeDialog();state.message=`Exported ${state.exportSelected.length} portfolio(s) to okanzo-backup.okanzo.`;render(true);announce(state.message);
+    const snapCount=state.exportSelected.reduce((sum,p)=>sum+(state.snapshots[p]?.length||0),0);
+    closeDialog();state.message=`Exported ${state.exportSelected.length} portfolio(s) and ${snapCount} daily snapshots to okanzo-backup.okanzo.`;render(true);announce(state.message);
   }
   else if(action==='open-import')showImportDialog();
   else if(action==='confirm-import'){
     const p=document.getElementById('import-pass')?.value||'',err=document.getElementById('import-err');
     if(!p){err.textContent='Enter the backup password.';return;}
-    closeDialog();state.message='Imported 2 portfolio(s), 9 assets, 3 liabilities.';render(true);announce(state.message);
+    closeDialog();
+    if(state.importKind==='v1'){
+      state.trendHistoryPreset='day1';state.snapshots=seedAllSnapshots('day1');
+      state.message='Imported legacy backup (2 portfolios, 9 assets, 3 liabilities). Snapshot history starts fresh from today.';
+    }else{
+      const snapCount=Object.values(state.snapshots).reduce((s,arr)=>s+arr.length,0);
+      state.message=`Imported 2 portfolios, 9 assets, 3 liabilities, and ${snapCount} daily snapshots.`;
+    }
+    render(true);announce(state.message);
   }
   else if(action==='portfolio-switcher'){state.portfolioMenuOpen=!state.portfolioMenuOpen;render(true);}
   else if(action==='toggle-portfolio-card-menu'){state.portfolioCardMenu=state.portfolioCardMenu===value?null:value;render(true);}
@@ -2866,12 +3777,12 @@ document.addEventListener('click',event=>{
   else if(action==='choose-portfolio'){
     closeDialog();
     const keepStats=state.screen==='statistics';
-    state.portfolioMenuOpen=false;state.portfolioCardMenu=null;
+    state.portfolioMenuOpen=false;state.portfolioCardMenu=null;state.trendPinnedIndex=null;
     state.portfolio=value;state.filterCollapsed={};
     if(!keepStats)state.screen='home';
     render();
   }
-  else if(action==='make-default-portfolio'){state.portfolioCardMenu=null;state.defaultPortfolio=value;state.portfolio=value;render(true);}
+  else if(action==='make-default-portfolio'){state.portfolioCardMenu=null;state.defaultPortfolio=value;state.portfolio=value;state.trendPinnedIndex=null;render(true);}
   else if(action==='new-portfolio'){state.portfolioCardMenu=null;portfolioNameDialog('new');}
   else if(action==='rename-portfolio'){state.portfolioCardMenu=null;portfolioNameDialog('rename',value);}
   else if(action==='save-portfolio-name'){
@@ -2879,10 +3790,11 @@ document.addEventListener('click',event=>{
     const err=document.getElementById('portfolio-name-err'),mode=btn.dataset.mode,target=btn.dataset.target;
     if(!raw){err.textContent='Enter a portfolio name.';return;}
     if(state.portfolios.some(p=>p!==target&&p.toLowerCase()===raw.toLowerCase())){err.textContent='A portfolio with this name already exists.';return;}
-    if(mode==='new'){state.portfolios.push(raw);state.portfolio=raw;}
+    if(mode==='new'){state.portfolios.push(raw);state.snapshots[raw]=[];state.portfolio=raw;state.trendPinnedIndex=null;}
     else{
       const idx=state.portfolios.indexOf(target);if(idx>=0)state.portfolios[idx]=raw;
       state.holdings.forEach(h=>{if(h.portfolio===target)h.portfolio=raw;});
+      if(Object.hasOwn(state.snapshots,target)){state.snapshots[raw]=state.snapshots[target];delete state.snapshots[target];}
       if(state.portfolio===target)state.portfolio=raw;
       if(state.defaultPortfolio===target)state.defaultPortfolio=raw;
     }
@@ -2893,8 +3805,10 @@ document.addEventListener('click',event=>{
     if(state.portfolios.length<=1)return;
     state.portfolios=state.portfolios.filter(p=>p!==value);
     state.holdings=state.holdings.filter(h=>h.portfolio!==value);
+    delete state.snapshots[value];
     if(state.defaultPortfolio===value)state.defaultPortfolio=state.portfolios[0];
     if(state.portfolio===value)state.portfolio=state.defaultPortfolio;
+    state.trendPinnedIndex=null;
     render(true);
   }
   else if(action==='toggle-home-curr'){state.showUsdOnHome=!state.showUsdOnHome;render(true);}
@@ -2951,7 +3865,7 @@ document.addEventListener('click',event=>{
   }
   else if(action==='confirm-delete'){
     const id=Number(btn.dataset.id),h=state.holdings.find(x=>x.id===id);
-    if(h){state.holdings=state.holdings.filter(x=>x.id!==id);state.message=`${h.name} deleted.`;closeDialog();if(state.screen==='editor')goHome();else render(true);}
+    if(h){state.holdings=state.holdings.filter(x=>x.id!==id);upsertTodaySnapshot(h.portfolio);state.message=`${h.name} deleted.`;closeDialog();if(state.screen==='editor')goHome();else render(true);}
   }
   else if(action==='type-picker')typePicker();
   else if(action==='metal-picker')metalPicker();
@@ -3013,6 +3927,7 @@ document.addEventListener('click',event=>{
   else if(action==='undo'){
     if(state.undoOriginal){const idx=state.holdings.findIndex(h=>h.id===state.saved.id);state.holdings[idx]=state.undoOriginal;}
     else state.holdings=state.holdings.filter(h=>h.id!==state.saved.id);
+    upsertTodaySnapshot(state.portfolio);
     state.undoOriginal=null;closeDialog();render(true);announce('Change undone.');
   }
   else if(action==='preferences')preferencesDialog();
@@ -3027,8 +3942,9 @@ document.addEventListener('click',event=>{
   else if(action==='reset'){
     state.request++;state.busy=false;state.refreshingBanner=false;state.portfolios=seedPortfolios();state.holdings=seedHoldings();
     state.drafts={asset:initialDraft('asset','INR'),liability:initialDraft('liability','INR')};
-    Object.assign(state,{screen:'home',settingsSection:null,portfolio:'Personal',defaultPortfolio:'Personal',baseCurrency:'INR',showUsdOnHome:false,simpleNetWorth:true,kind:'asset',homeTab:'asset',filterOpen:false,quickFind:'',filterCollapsed:{},portfolioMenuOpen:false,portfolioCardMenu:null,phase:'type',errors:{},saved:null,message:'',addOpen:false,hidden:false,connection:'online',preferred:['nse','bse','us'],expanded:{'Personal:asset:stock':true,'Personal:asset:metals':true},sorts:{},undoOriginal:null,nextId:100,quoteFetches:0});
-    closeDialog();render();announce('All fictional data reset.');
+    Object.assign(state,{screen:'home',settingsSection:null,portfolio:'Personal',defaultPortfolio:'Personal',baseCurrency:'INR',showUsdOnHome:false,simpleNetWorth:true,kind:'asset',homeTab:'asset',filterOpen:false,quickFind:'',filterCollapsed:{},portfolioMenuOpen:false,portfolioCardMenu:null,phase:'type',errors:{},saved:null,message:'',addOpen:false,hidden:false,connection:'online',preferred:['nse','bse','us'],expanded:{'Personal:asset:stock':true,'Personal:asset:metals':true},sorts:{},undoOriginal:null,nextId:100,quoteFetches:0,todayDate:'2026-12-09',trendPlacement:'hybrid',trendRange:'3M',trendHistoryPreset:'rich',trendShowSeries:false,trendHomeCardOpen:true,trendPinnedIndex:null,importKind:'v2'});
+    state.snapshots=seedAllSnapshots('rich');
+    closeDialog();syncUrl();render();announce('All fictional data reset.');
   }
 });
 
@@ -3109,7 +4025,26 @@ document.addEventListener('keydown',event=>{
     return;
   }
   if(event.target.closest('input,textarea,select'))return;
-  if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+  const trendWrap=event.target.closest('.trend-canvas-wrap[data-trend-id]');
+  if(trendWrap){
+    const chartId=trendWrap.dataset.trendId,reg=trendRegistry.get(chartId);
+    if(reg&&reg.points.length>=2){
+      const last=reg.points.length-1;
+      const cur=state.trendPinnedIndex!==null?state.trendPinnedIndex:last;
+      let next=null;
+      if(event.key==='ArrowLeft')next=Math.max(0,cur-1);
+      else if(event.key==='ArrowRight')next=Math.min(last,cur+1);
+      else if(event.key==='Home')next=0;
+      else if(event.key==='End')next=last;
+      else if(event.key==='Escape'){
+        event.preventDefault();state.trendPinnedIndex=null;applyTrendInspection(chartId,null,{pinned:false});exposeState();announce('Returned to latest net worth.');return;
+      }
+      if(next!==null){
+        event.preventDefault();state.trendPinnedIndex=next;applyTrendInspection(chartId,next,{pinned:true,announcePoint:true});exposeState();return;
+      }
+    }
+  }
+  if((state.screen==='editor'||state.screen==='review')&&(event.key==='ArrowLeft'||event.key==='ArrowRight')){
     event.preventDefault();
     const k=Object.keys(CONCEPTS),i=k.indexOf(state.variant);
     switchVariant(k[(i+(event.key==='ArrowRight'?1:k.length-1))%k.length]);
@@ -3119,10 +4054,52 @@ document.addEventListener('keydown',event=>{
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(state.mode==='system')render(true);});
 let swipeStart=null,wheelPullAcc=0;
 document.addEventListener('pointerdown',e=>{
+  const trendWrap=e.target.closest('.trend-canvas-wrap[data-trend-id]');
+  if(trendWrap&&e.button===0){
+    const chartId=trendWrap.dataset.trendId;
+    if(trendRegistry.has(chartId)){
+      trendWrap.setPointerCapture?.(e.pointerId);
+      trendWrap.classList.add('is-scrubbing');
+      const idx=nearestTrendIndex(chartId,e.clientX);
+      activeTrendScrub={chartId,pointerId:e.pointerId,startX:e.clientX,maxDx:0,lastIdx:idx,wrap:trendWrap};
+      applyTrendInspection(chartId,idx,{pinned:false});
+      return;
+    }
+  }
   const hs=e.target.closest('.home-scroll');
-  if(state.screen==='home'&&hs&&!e.target.closest('input,button'))swipeStart={x:e.clientX,y:e.clientY,atTop:hs.scrollTop<=2};
+  if(state.screen==='home'&&hs&&!e.target.closest('input,button,.trend-canvas-wrap'))swipeStart={x:e.clientX,y:e.clientY,atTop:hs.scrollTop<=2};
 });
+document.addEventListener('pointermove',e=>{
+  if(!activeTrendScrub||e.pointerId!==activeTrendScrub.pointerId)return;
+  activeTrendScrub.maxDx=Math.max(activeTrendScrub.maxDx,Math.abs(e.clientX-activeTrendScrub.startX));
+  const idx=nearestTrendIndex(activeTrendScrub.chartId,e.clientX);
+  if(idx!==activeTrendScrub.lastIdx){
+    activeTrendScrub.lastIdx=idx;
+    applyTrendInspection(activeTrendScrub.chartId,idx,{pinned:false});
+  }
+});
+function endTrendScrub(e,{cancelled=false}={}) {
+  if(!activeTrendScrub||e.pointerId!==activeTrendScrub.pointerId)return;
+  const {chartId,maxDx,lastIdx,wrap}=activeTrendScrub;
+  wrap.classList.remove('is-scrubbing');
+  activeTrendScrub=null;
+  if(cancelled){
+    applyTrendInspection(chartId,state.trendPinnedIndex,{pinned:state.trendPinnedIndex!==null});
+    return;
+  }
+  if(maxDx>5){
+    // Finished a drag scrub: snap calmly back to latest summary.
+    state.trendPinnedIndex=null;
+    applyTrendInspection(chartId,null,{pinned:false});
+  }else{
+    // Tap/click on curve: toggle pinned inspection on that snapshot for calm reading.
+    state.trendPinnedIndex=state.trendPinnedIndex===lastIdx?null:lastIdx;
+    applyTrendInspection(chartId,state.trendPinnedIndex,{pinned:state.trendPinnedIndex!==null,announcePoint:state.trendPinnedIndex!==null});
+  }
+  exposeState();
+}
 document.addEventListener('pointerup',e=>{
+  if(activeTrendScrub&&e.pointerId===activeTrendScrub.pointerId){endTrendScrub(e);return;}
   if(!swipeStart)return;
   const dx=e.clientX-swipeStart.x,dy=e.clientY-swipeStart.y,atTop=swipeStart.atTop;swipeStart=null;
   if(atTop&&dy>68&&Math.abs(dy)>Math.abs(dx)*1.4){void refreshHoldings();return;}
@@ -3132,6 +4109,7 @@ document.addEventListener('pointerup',e=>{
     render(true);
   }
 });
+document.addEventListener('pointercancel',e=>{endTrendScrub(e,{cancelled:true});swipeStart=null;});
 document.addEventListener('wheel',e=>{
   const hs=e.target.closest('.home-scroll');
   if(!hs||state.screen!=='home'||hs.scrollTop>1||e.deltaY>=0){wheelPullAcc=0;return;}

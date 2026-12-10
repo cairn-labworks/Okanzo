@@ -12,6 +12,7 @@ import '../../di/app_container.dart';
 import '../../domain/model/app_language.dart';
 import '../../domain/model/app_theme.dart';
 import '../../domain/model/release_notes.dart';
+import '../../domain/model/snapshot_cadence.dart';
 import '../../domain/model/theme_mode.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/biometric_authenticator.dart';
@@ -71,6 +72,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       portfolioRepository: container.portfolioRepository,
       fxRepository: container.fxRepository,
       backupRepository: container.backupRepository,
+      snapshotRepository: container.snapshotRepository,
     )..addListener(_onChanged);
   }
 
@@ -177,9 +179,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           _SettingsSection(
             title: 'Data'.tr(context),
-            description: 'Exchange rates, export & import'.tr(context),
+            description: 'Snapshots, rates, export & import'.tr(context),
             icon: Icons.cloud_upload_outlined,
+            summary: settings.snapshotCadence.displayName.tr(context),
             children: <Widget>[
+              _SnapshotCadenceSegmentedRow(
+                selected: settings.snapshotCadence,
+                onSave: viewModel.setSnapshotCadence,
+              ),
               _SettingRow(
                 title: 'Exchange rates'.tr(context),
                 subtitle: fxUpdatedAt == null
@@ -637,16 +644,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (password == null || !mounted) return;
       final Uint8List bytes = await file.readAsBytes();
       final ImportResult result = await viewModel.importBackup(bytes, password);
-      viewModel.postMessage(
-        localizations
-            .text(
-              'Imported {portfolios} portfolio(s), {assets} assets, '
-              '{liabilities} liabilities',
-            )
-            .replaceAll('{portfolios}', '${result.portfolios}')
-            .replaceAll('{assets}', '${result.assets}')
-            .replaceAll('{liabilities}', '${result.liabilities}'),
-      );
+      final String importSummary = result.snapshots > 0
+          ? localizations
+                .text(
+                  'Imported {portfolios} portfolio(s), {assets} assets, '
+                  '{liabilities} liabilities, {snapshots} snapshots',
+                )
+                .replaceAll('{portfolios}', '${result.portfolios}')
+                .replaceAll('{assets}', '${result.assets}')
+                .replaceAll('{liabilities}', '${result.liabilities}')
+                .replaceAll('{snapshots}', '${result.snapshots}')
+          : localizations
+                .text(
+                  'Imported {portfolios} portfolio(s), {assets} assets, '
+                  '{liabilities} liabilities',
+                )
+                .replaceAll('{portfolios}', '${result.portfolios}')
+                .replaceAll('{assets}', '${result.assets}')
+                .replaceAll('{liabilities}', '${result.liabilities}');
+      viewModel.postMessage(importSummary);
     } catch (error) {
       viewModel.postMessage(
         localizations
@@ -846,6 +862,187 @@ class _ThemeSegmentedRowState extends State<_ThemeSegmentedRow> {
             const SizedBox(height: 8),
             Text(
               "Couldn't save theme: {error}"
+                  .tr(context)
+                  .replaceAll('{error}', _error!),
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SnapshotCadenceSegmentedRow extends StatefulWidget {
+  const _SnapshotCadenceSegmentedRow({
+    required this.selected,
+    required this.onSave,
+  });
+
+  final SnapshotCadence selected;
+  final Future<void> Function(SnapshotCadence) onSave;
+
+  @override
+  State<_SnapshotCadenceSegmentedRow> createState() =>
+      _SnapshotCadenceSegmentedRowState();
+}
+
+class _SnapshotCadenceSegmentedRowState
+    extends State<_SnapshotCadenceSegmentedRow> {
+  static const List<SnapshotCadence> _cadences = <SnapshotCadence>[
+    SnapshotCadence.daily,
+    SnapshotCadence.weekly,
+    SnapshotCadence.monthly,
+  ];
+
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _select(SnapshotCadence cadence) async {
+    if (_saving) return;
+    if (cadence == widget.selected) {
+      if (_error != null) setState(() => _error = null);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.onSave(cadence);
+      if (mounted) setState(() => _saving = false);
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = '$error';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final int selectedIndex = _cadences.indexOf(widget.selected).clamp(0, 2);
+    final double alignmentX = (selectedIndex - 1).toDouble();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            'Snapshot frequency'.tr(context),
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'How often local net worth snapshots are saved'.tr(context),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+          DecoratedBox(
+            key: const ValueKey<String>('settings-snapshot-cadence-segmented'),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: canvasBoxBorderColor(colors)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: Stack(
+                children: <Widget>[
+                  Positioned.fill(
+                    child: AnimatedAlign(
+                      alignment: AlignmentDirectional(alignmentX, 0),
+                      duration: interactionDuration(context),
+                      curve: interactionCurve,
+                      child: FractionallySizedBox(
+                        widthFactor: 1 / 3,
+                        heightFactor: 1.0,
+                        child: DecoratedBox(
+                          key: const ValueKey<String>(
+                            'settings-snapshot-cadence-thumb',
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: <Widget>[
+                      for (final SnapshotCadence cadence in _cadences)
+                        Expanded(
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: Semantics(
+                              selected: widget.selected == cadence,
+                              button: true,
+                              enabled: !_saving,
+                              child: InkWell(
+                                key: ValueKey<SnapshotCadence>(cadence),
+                                borderRadius: BorderRadius.circular(11),
+                                onTap: _saving ? null : () => _select(cadence),
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 44,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 8,
+                                    ),
+                                    child: Center(
+                                      child: AnimatedDefaultTextStyle(
+                                        duration: interactionDuration(context),
+                                        curve: interactionCurve,
+                                        style:
+                                            (theme.textTheme.bodySmall ??
+                                                    const TextStyle())
+                                                .copyWith(
+                                                  color:
+                                                      widget.selected == cadence
+                                                      ? colors.onSurface
+                                                      : colors.onSurfaceVariant,
+                                                  fontWeight:
+                                                      widget.selected == cadence
+                                                      ? FontWeight.w600
+                                                      : FontWeight.w500,
+                                                ),
+                                        child: Text(
+                                          cadence.displayName.tr(context),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_saving) ...<Widget>[
+            const SizedBox(height: 8),
+            const LinearProgressIndicator(),
+          ],
+          if (_error != null) ...<Widget>[
+            const SizedBox(height: 8),
+            Text(
+              "Couldn't save snapshot frequency: {error}"
                   .tr(context)
                   .replaceAll('{error}', _error!),
               style: theme.textTheme.bodySmall?.copyWith(color: colors.error),

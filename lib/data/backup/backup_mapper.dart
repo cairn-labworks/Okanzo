@@ -3,6 +3,7 @@ import '../../domain/model/liability_type.dart';
 import '../../domain/model/precious_metal.dart';
 import '../local/entity/asset_entity.dart';
 import '../local/entity/liability_entity.dart';
+import '../local/entity/portfolio_snapshot_entity.dart';
 import 'backup_models.dart';
 
 /// Conversions between stored entities and their backup representation, kept
@@ -73,6 +74,43 @@ LiabilityEntity backupToLiability(
   createdAt: now,
   updatedAt: now,
 );
+
+BackupSnapshot snapshotToBackup(PortfolioSnapshotEntity snapshot) =>
+    BackupSnapshot(
+      snapshotDate: snapshot.snapshotDate,
+      totalAssets: snapshot.totalAssets,
+      totalLiabilities: snapshot.totalLiabilities,
+      netWorth: snapshot.netWorth,
+      baseCurrency: snapshot.baseCurrency,
+      updatedAt: snapshot.updatedAt,
+    );
+
+/// Converts an imported [BackupSnapshot] to a local entity, returning null if
+/// its date, currency, or numeric totals are malformed.
+PortfolioSnapshotEntity? backupToSnapshot(
+  BackupSnapshot snapshot,
+  int portfolioId,
+  int now,
+) {
+  final String date = snapshot.snapshotDate.trim();
+  final String currency = snapshot.baseCurrency.trim().toUpperCase();
+  if (PortfolioSnapshotEntity.parseLocalDay(date) == null ||
+      currency.isEmpty ||
+      !snapshot.totalAssets.isFinite ||
+      !snapshot.totalLiabilities.isFinite ||
+      !snapshot.netWorth.isFinite) {
+    return null;
+  }
+  return PortfolioSnapshotEntity(
+    portfolioId: portfolioId,
+    snapshotDate: date,
+    totalAssets: snapshot.totalAssets,
+    totalLiabilities: snapshot.totalLiabilities,
+    netWorth: snapshot.netWorth,
+    baseCurrency: currency,
+    updatedAt: snapshot.updatedAt ?? now,
+  );
+}
 
 /// Returns [base] if it is free, otherwise "base (2)", "base (3)" and so on, so
 /// an import never silently merges into an existing portfolio.

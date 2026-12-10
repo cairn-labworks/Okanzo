@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../domain/model/app_language.dart';
 import '../../domain/model/app_theme.dart';
 import '../../domain/model/release_notes.dart';
+import '../../domain/model/snapshot_cadence.dart';
 import '../../domain/model/stock_exchange.dart';
 import '../../domain/model/theme_mode.dart';
 import '../../util/currency_util.dart';
@@ -21,6 +22,7 @@ class AppSettings {
     this.blockScreenshots = true,
     this.hideBalances = false,
     this.simpleNetWorth = false,
+    this.snapshotCadence = SnapshotCadence.daily,
     this.selectedPortfolioId,
     this.preferredExchanges = const <StockExchange>[StockExchange.us],
     this.language = AppLanguage.system,
@@ -34,6 +36,7 @@ class AppSettings {
   final bool blockScreenshots;
   final bool hideBalances;
   final bool simpleNetWorth;
+  final SnapshotCadence snapshotCadence;
   final int? selectedPortfolioId;
   final List<StockExchange> preferredExchanges;
   final AppLanguage language;
@@ -67,6 +70,7 @@ class SettingsRepository {
   static const String _keyBlockScreenshots = 'block_screenshots';
   static const String _keyHideBalances = 'hide_balances';
   static const String _keySimpleNetWorth = 'simple_net_worth';
+  static const String _keySnapshotCadence = 'snapshot_cadence';
   static const String _keyPreferredExchanges = 'preferred_stock_exchanges';
   static const String _keyLanguage = 'app_language';
   static const String _keyLastSeenVersion = 'last_seen_version';
@@ -75,6 +79,7 @@ class SettingsRepository {
   ({String? mode, String? theme})? _committedAppearance;
   bool? _blockScreenshots;
   bool? _simpleNetWorth;
+  SnapshotCadence? _snapshotCadence;
   int? _selectedPortfolioId;
   List<String>? _cachedExchangeNames;
   List<StockExchange>? _cachedPreferredExchanges;
@@ -104,6 +109,9 @@ class SettingsRepository {
     hideBalances: _prefs.getBool(_keyHideBalances) ?? false,
     simpleNetWorth: _simpleNetWorth ??=
         _prefs.getBool(_keySimpleNetWorth) ?? false,
+    snapshotCadence: _snapshotCadence ??= SnapshotCadence.fromName(
+      _prefs.getString(_keySnapshotCadence),
+    ),
     selectedPortfolioId: _selectedPortfolioId,
     preferredExchanges: _preferredExchanges,
     language: AppLanguage.fromName(_prefs.getString(_keyLanguage)),
@@ -306,6 +314,20 @@ class SettingsRepository {
       if (!saved) await _prefs.reload();
     }
     _simpleNetWorth = enabled;
+    _emit();
+  }
+
+  Future<void> setSnapshotCadence(SnapshotCadence cadence) async {
+    bool saved = false;
+    try {
+      saved = await _prefs.setString(_keySnapshotCadence, cadence.storageName);
+      if (!saved) {
+        throw StateError('Snapshot cadence preference could not be saved');
+      }
+    } finally {
+      if (!saved) await _prefs.reload();
+    }
+    _snapshotCadence = cadence;
     _emit();
   }
 
