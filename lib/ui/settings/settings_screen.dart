@@ -500,10 +500,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _showLanguageDialog(AppLanguage selected) {
-    final bool dark = Theme.of(context).brightness == Brightness.dark;
     return showDialog<void>(
       context: context,
-      barrierColor: dark ? const Color(0xAA10231B) : const Color(0x7310231B),
+      barrierColor: appDialogBarrierColor(context),
       builder: (_) => BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
         child: _LanguageDialog(
@@ -984,7 +983,7 @@ class _LanguageDialogState extends State<_LanguageDialog> {
     return PopScope(
       canPop: !_saving,
       child: AlertDialog(
-        backgroundColor: colors.surface,
+        backgroundColor: appDialogBackgroundColor(context),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
@@ -1371,7 +1370,7 @@ class _ExportDialogState extends State<_ExportDialog> {
               .replaceAll('{count}', '${chosen.length}');
 
     return AlertDialog(
-      backgroundColor: colors.surface,
+      backgroundColor: appDialogBackgroundColor(context),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),

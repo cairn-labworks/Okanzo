@@ -4,6 +4,20 @@ import 'package:flutter/material.dart';
 
 import 'app_style.dart';
 
+Color appDialogBarrierColor(BuildContext context) {
+  if (AppStyle.of(context).isOledDark) return const Color(0xAA000000);
+  return Theme.of(context).brightness == Brightness.dark
+      ? const Color(0xAA10231B)
+      : const Color(0x7310231B);
+}
+
+Color appDialogBackgroundColor(BuildContext context) {
+  final ColorScheme colors = Theme.of(context).colorScheme;
+  return AppStyle.of(context).isOledDark
+      ? colors.surfaceContainerLow
+      : colors.surface;
+}
+
 class AppCard extends StatelessWidget {
   const AppCard({
     required this.child,

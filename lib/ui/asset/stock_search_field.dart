@@ -9,6 +9,7 @@ import '../../domain/model/stock_exchange.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/result.dart';
 import '../components/form_components.dart';
+import '../theme/app_material.dart';
 import 'asset_form_state.dart' show isValidTickerSymbol, sanitizeMarketQuery;
 
 final List<TextInputFormatter> _marketQueryFormatters = <TextInputFormatter>[
@@ -202,12 +203,11 @@ class _StockSearchFieldState extends State<StockSearchField> {
 
   Future<void> _openMarketSearchDialog() async {
     FocusScope.of(context).unfocus();
-    final bool dark = Theme.of(context).brightness == Brightness.dark;
     final String currentSymbol =
         (widget.selectedSymbol ?? widget.controller.text).trim().toUpperCase();
     final _MarketSearchPick? pick = await showDialog<_MarketSearchPick>(
       context: context,
-      barrierColor: dark ? const Color(0xAA10231B) : const Color(0x7310231B),
+      barrierColor: appDialogBarrierColor(context),
       builder: (BuildContext context) => BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
         child: _MarketSearchDialog(
@@ -904,7 +904,7 @@ class _MarketSearchDialogState extends State<_MarketSearchDialog> {
     }
 
     return AlertDialog(
-      backgroundColor: colors.surface,
+      backgroundColor: appDialogBackgroundColor(context),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),

@@ -48,6 +48,32 @@ void main() {
   });
 
   group('precision design', () {
+    test('rebuilding an unchanged OLED appearance keeps ThemeData equal', () {
+      for (final AppTheme style in AppTheme.values) {
+        final ThemeData previous = buildTheme(
+          brightness: Brightness.dark,
+          appTheme: style,
+          oledDark: true,
+        );
+        final ThemeData rebuilt = buildTheme(
+          brightness: Brightness.dark,
+          appTheme: style,
+          oledDark: true,
+        );
+        expect(rebuilt, previous, reason: '$style should not animate again');
+        expect(rebuilt.hashCode, previous.hashCode);
+        expect(
+          rebuilt.extension<AppStyle>(),
+          isNot(
+            buildTheme(
+              brightness: Brightness.dark,
+              appTheme: style,
+            ).extension<AppStyle>(),
+          ),
+        );
+      }
+    });
+
     test('shared controls use resolved platform typography', () {
       final ThemeData theme = buildTheme(brightness: Brightness.dark);
       expect(theme.textTheme.headlineSmall?.fontFamily, isNotNull);

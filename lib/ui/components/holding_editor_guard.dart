@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../theme/app_material.dart';
 import 'form_components.dart';
 
 Future<bool> confirmHoldingDeletion(
@@ -15,7 +16,7 @@ Future<bool> confirmHoldingDeletion(
   final bool dark = Theme.of(context).brightness == Brightness.dark;
   return await showDialog<bool>(
         context: context,
-        barrierColor: dark ? const Color(0xAA10231B) : const Color(0x7310231B),
+        barrierColor: appDialogBarrierColor(context),
         builder: (BuildContext context) {
           final ThemeData theme = Theme.of(context);
           final ColorScheme colors = theme.colorScheme;
@@ -37,7 +38,7 @@ Future<bool> confirmHoldingDeletion(
           return BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
             child: AlertDialog(
-              backgroundColor: colors.surface,
+              backgroundColor: appDialogBackgroundColor(context),
               surfaceTintColor: Colors.transparent,
               elevation: 0,
               insetPadding: const EdgeInsets.symmetric(

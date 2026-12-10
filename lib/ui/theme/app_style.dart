@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../domain/model/app_theme.dart';
@@ -86,6 +87,28 @@ class AppStyle extends ThemeExtension<AppStyle> {
     colorfulCategories: colorfulCategories ?? this.colorfulCategories,
     appTheme: appTheme ?? this.appTheme,
     isOledDark: isOledDark ?? this.isOledDark,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AppStyle &&
+          other.runtimeType == runtimeType &&
+          other.appTheme == appTheme &&
+          other.isOledDark == isOledDark &&
+          other.colorfulCategories == colorfulCategories &&
+          other.heroForeground == heroForeground &&
+          listEquals(other.heroGradient, heroGradient) &&
+          listEquals(other.fabGradient, fabGradient);
+
+  @override
+  int get hashCode => Object.hash(
+    appTheme,
+    isOledDark,
+    colorfulCategories,
+    heroForeground,
+    heroGradient == null ? null : Object.hashAll(heroGradient!),
+    fabGradient == null ? null : Object.hashAll(fabGradient!),
   );
 
   // Swap material treatments at the midpoint while Flutter interpolates colors.

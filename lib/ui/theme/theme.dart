@@ -283,13 +283,11 @@ ThemeData buildTheme({
           ).copyWith(
             backgroundBuilder: appStyle.isEnhanced ? appButtonSheen : null,
             elevation: appStyle.isEnhanced
-                ? WidgetStateProperty.resolveWith<double>((
-                    Set<WidgetState> states,
-                  ) {
-                    if (states.contains(WidgetState.disabled)) return 0;
-                    if (states.contains(WidgetState.pressed)) return 1;
-                    if (states.contains(WidgetState.hovered)) return 8;
-                    return 4;
+                ? const WidgetStateProperty<double>.fromMap({
+                    WidgetState.disabled: 0,
+                    WidgetState.pressed: 1,
+                    WidgetState.hovered: 8,
+                    WidgetState.any: 4,
                   })
                 : null,
             shadowColor: appStyle.isEnhanced

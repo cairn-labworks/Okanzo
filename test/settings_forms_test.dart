@@ -2730,6 +2730,60 @@ void main() {
     },
   );
 
+  testWidgets('custom Settings dialogs lift above the OLED canvas', (
+    WidgetTester tester,
+  ) async {
+    final SettingsRepository settings = container.settingsRepository;
+    await settings.setLastSeenVersion(AppReleaseNotes.currentVersion);
+    await settings.setAppearanceMode(AppThemeMode.dark);
+    await tester.pumpWidget(
+      AppScope(container: container, child: const app.OkanzoApp()),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, find.byTooltip('Settings'));
+    await _tap(tester, find.text('Appearance'));
+
+    Future<void> checkDialog(
+      String trigger, {
+      required Color background,
+      required Color barrier,
+    }) async {
+      await _tap(tester, find.text(trigger));
+      final Finder dialog = find.byType(AlertDialog);
+      expect(tester.widget<AlertDialog>(dialog).backgroundColor, background);
+      expect(ModalRoute.of(tester.element(dialog))!.barrierColor, barrier);
+      Navigator.of(tester.element(dialog)).pop();
+      await tester.pumpAndSettle();
+    }
+
+    await checkDialog(
+      'Theme style',
+      background: const Color(0xFF172220),
+      barrier: const Color(0xAA10231B),
+    );
+    await _tap(tester, find.text('OLED Dark'));
+    for (final (AppTheme style, Color surface) in [
+      (AppTheme.classic, const Color(0xFF151817)),
+      (AppTheme.sculpted, const Color(0xFF151817)),
+      (AppTheme.liquidGlass, const Color(0xFF1C2723)),
+    ]) {
+      await settings.setAppTheme(style);
+      await tester.pumpAndSettle();
+      await checkDialog(
+        'Theme style',
+        background: style == AppTheme.liquidGlass
+            ? surface.withValues(alpha: .90)
+            : surface,
+        barrier: const Color(0xAA000000),
+      );
+      await checkDialog(
+        'App language',
+        background: surface,
+        barrier: const Color(0xAA000000),
+      );
+    }
+  });
+
   for (final (AppTheme style, Locale locale, Brightness brightness)
       in <(AppTheme, Locale, Brightness)>[
         (AppTheme.sculpted, const Locale('de'), Brightness.light),

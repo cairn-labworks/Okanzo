@@ -7,6 +7,7 @@ import '../../data/local/entity/asset_entity.dart';
 import '../../data/local/entity/liability_entity.dart';
 import '../../di/app_container.dart';
 import '../../l10n/app_localizations.dart';
+import '../theme/app_material.dart';
 import 'form_components.dart';
 import 'holding_create_screen.dart';
 import 'holding_glance_dialog.dart';
@@ -17,7 +18,7 @@ DialogRoute<void> holdingSavedSummaryRoute(
 }) => DialogRoute<void>(
   context: context,
   builder: builder,
-  barrierColor: holdingGlanceBarrierColor(context),
+  barrierColor: appDialogBarrierColor(context),
   themes: InheritedTheme.capture(
     from: context,
     to: Navigator.of(context).context,
@@ -96,7 +97,7 @@ class _HoldingSavedSummaryScreenState extends State<HoldingSavedSummaryScreen> {
     if (_busy) return;
     final bool? asset = await showDialog<bool>(
       context: context,
-      barrierColor: holdingGlanceBarrierColor(context),
+      barrierColor: appDialogBarrierColor(context),
       builder: (BuildContext context) {
         final ThemeData theme = Theme.of(context);
         final ColorScheme colors = theme.colorScheme;
@@ -104,7 +105,7 @@ class _HoldingSavedSummaryScreenState extends State<HoldingSavedSummaryScreen> {
           filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
           child: AlertDialog(
             scrollable: true,
-            backgroundColor: colors.surface,
+            backgroundColor: appDialogBackgroundColor(context),
             surfaceTintColor: Colors.transparent,
             elevation: 0,
             insetPadding: const EdgeInsets.all(20),
