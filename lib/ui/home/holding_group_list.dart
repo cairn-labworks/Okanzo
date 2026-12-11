@@ -45,16 +45,22 @@ class HoldingGroupList<T> extends StatelessWidget {
   final bool canArrange;
 
   List<T> get sorted {
+    if (sort == HoldingSort.custom) return items;
+    if (sort == HoldingSort.nameAscending ||
+        sort == HoldingSort.nameDescending) {
+      final List<({T item, String lower})> keyed = <({T item, String lower})>[
+        for (final T item in items)
+          (item: item, lower: name(item).toLowerCase()),
+      ];
+      final bool ascending = sort == HoldingSort.nameAscending;
+      keyed.sort(
+        (a, b) =>
+            ascending ? a.lower.compareTo(b.lower) : b.lower.compareTo(a.lower),
+      );
+      return <T>[for (final entry in keyed) entry.item];
+    }
     final List<T> result = List<T>.of(items);
-    if (sort == HoldingSort.custom) return result;
     result.sort((T a, T b) {
-      if (sort == HoldingSort.nameAscending ||
-          sort == HoldingSort.nameDescending) {
-        final int comparison = name(a)
-            .toLowerCase()
-            .compareTo(name(b).toLowerCase());
-        return sort == HoldingSort.nameAscending ? comparison : -comparison;
-      }
       if (priced(a) != priced(b)) return priced(a) ? -1 : 1;
       final int comparison = value(a).compareTo(value(b));
       if (comparison == 0) return name(a).compareTo(name(b));

@@ -35,6 +35,24 @@ String _formatAmount(
       : CurrencyUtil.format(value, currency);
 }
 
+final Map<(String, bool), DateFormat> _trendDateFormatCache =
+    <(String, bool), DateFormat>{};
+
+DateFormat _trendDateFormat(String localeTag, {required bool withYear}) {
+  final (String, bool) key = (localeTag, withYear);
+  final DateFormat? cached = _trendDateFormatCache[key];
+  if (cached != null) return cached;
+  DateFormat format;
+  try {
+    format = withYear
+        ? DateFormat.yMMMd(localeTag)
+        : DateFormat.MMMd(localeTag);
+  } on Object {
+    format = withYear ? DateFormat.yMMMd('en_US') : DateFormat.MMMd('en_US');
+  }
+  return _trendDateFormatCache[key] = format;
+}
+
 String _formatDateLabel(
   BuildContext context,
   DateTime date, {
@@ -47,13 +65,7 @@ String _formatDateLabel(
     return 'Today'.tr(context);
   }
   final String localeTag = Localizations.localeOf(context).toLanguageTag();
-  try {
-    return (withYear ? DateFormat.yMMMd(localeTag) : DateFormat.MMMd(localeTag))
-        .format(date);
-  } on Object {
-    return (withYear ? DateFormat.yMMMd('en_US') : DateFormat.MMMd('en_US'))
-        .format(date);
-  }
+  return _trendDateFormat(localeTag, withYear: withYear).format(date);
 }
 
 ({String label, String? subNote}) _formatDeltaCopy(
@@ -204,12 +216,14 @@ class TrendSparklineStrip extends StatelessWidget {
                     SizedBox(
                       width: 54,
                       height: 22,
-                      child: CustomPaint(
-                        painter: _SparklinePainter(
-                          points: series.visiblePoints,
-                          lineColor: finance.trendLine,
-                          gridColor: colors.onSurfaceVariant.withValues(
-                            alpha: 0.28,
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          painter: _SparklinePainter(
+                            points: series.visiblePoints,
+                            lineColor: finance.trendLine,
+                            gridColor: colors.onSurfaceVariant.withValues(
+                              alpha: 0.28,
+                            ),
                           ),
                         ),
                       ),
@@ -1217,7 +1231,109 @@ class _TrendInitialState extends StatelessWidget {
   }
 }
 
-class _ScrubbableTrendPlot extends StatelessWidget {
+class _TrendGeometry {
+  _TrendGeometry({
+    required this.points,
+    required this.showBreakdownSeries,
+    required this.dayOffsets,
+    required this.totalDays,
+    required this.minVal,
+    required this.maxVal,
+  });
+
+  factory _TrendGeometry.compute(
+    List<TrendPoint> points, {
+    required bool showBreakdownSeries,
+  }) {
+    final DateTime firstDate = points.first.date;
+    final List<int> dayOffsets = List<int>.generate(
+      points.length,
+      (int i) => PortfolioSnapshotEntity.calendarDaysBetween(
+        firstDate,
+        points[i].date,
+      ),
+      growable: false,
+    );
+    final int totalDays = math.max(1, dayOffsets.last);
+
+    double minVal = double.infinity;
+    double maxVal = double.negativeInfinity;
+    void include(double v) {
+      if (v < minVal) minVal = v;
+      if (v > maxVal) maxVal = v;
+    }
+
+    for (final TrendPoint point in points) {
+      include(point.netWorth);
+      if (showBreakdownSeries) {
+        include(point.totalAssets);
+        include(point.totalLiabilities);
+      }
+    }
+    if ((maxVal - minVal).abs() < 1) {
+      final double pad = math.max(minVal.abs() * 0.08, 1000);
+      minVal -= pad;
+      maxVal += pad;
+    } else {
+      final double span = maxVal - minVal;
+      minVal -= span * 0.09;
+      maxVal += span * 0.09;
+    }
+
+    return _TrendGeometry(
+      points: points,
+      showBreakdownSeries: showBreakdownSeries,
+      dayOffsets: dayOffsets,
+      totalDays: totalDays,
+      minVal: minVal,
+      maxVal: maxVal,
+    );
+  }
+
+  final List<TrendPoint> points;
+  final bool showBreakdownSeries;
+  final List<int> dayOffsets;
+  final int totalDays;
+  final double minVal;
+  final double maxVal;
+
+  double xForIndex(int index, double padLeft, double plotW) =>
+      padLeft + (dayOffsets[index] / totalDays) * plotW;
+
+  double yForValue(double value, double padTop, double plotH) =>
+      padTop + plotH - ((value - minVal) / (maxVal - minVal)) * plotH;
+
+  /// Binary-searches the point whose plotted X is nearest [localX].
+  int nearestIndex(
+    double localX,
+    double width,
+    double padLeft,
+    double padRight,
+  ) {
+    final int length = dayOffsets.length;
+    if (length <= 1) return 0;
+    final double plotW = math.max(1, width - padLeft - padRight);
+    final double targetDay = ((localX - padLeft) / plotW) * totalDays;
+    if (targetDay <= dayOffsets.first) return 0;
+    if (targetDay >= dayOffsets.last) return length - 1;
+    int low = 0;
+    int high = length - 1;
+    while (low < high) {
+      final int mid = (low + high) >> 1;
+      if (dayOffsets[mid] < targetDay) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    if (low == 0) return 0;
+    final double leftDist = (targetDay - dayOffsets[low - 1]).abs();
+    final double rightDist = (dayOffsets[low] - targetDay).abs();
+    return leftDist <= rightDist ? low - 1 : low;
+  }
+}
+
+class _ScrubbableTrendPlot extends StatefulWidget {
   const _ScrubbableTrendPlot({
     required this.series,
     required this.activeIndex,
@@ -1250,39 +1366,50 @@ class _ScrubbableTrendPlot extends StatelessWidget {
   final VoidCallback onJumpEnd;
   final VoidCallback onClearPin;
 
+  @override
+  State<_ScrubbableTrendPlot> createState() => _ScrubbableTrendPlotState();
+}
+
+class _ScrubbableTrendPlotState extends State<_ScrubbableTrendPlot> {
   static const double _chartHeight = 162;
   static const double _padLeft = 8;
   static const double _padTop = 14;
   static const double _padBottom = 10;
 
-  double _padRight() => hideBalances ? 10 : 58;
+  late _TrendGeometry _geometry;
 
-  int _nearestIndex(double localX, double width) {
-    final List<TrendPoint> points = series.visiblePoints;
-    if (points.length <= 1) return 0;
-    final double padR = _padRight();
-    final double plotW = math.max(1, width - _padLeft - padR);
-    final DateTime firstDate = points.first.date;
-    final int spanDays = math.max(
-      1,
-      PortfolioSnapshotEntity.calendarDaysBetween(firstDate, points.last.date),
+  @override
+  void initState() {
+    super.initState();
+    _geometry = _TrendGeometry.compute(
+      widget.series.visiblePoints,
+      showBreakdownSeries: widget.showBreakdownSeries,
     );
-    int best = 0;
-    double bestDist = double.infinity;
-    for (int i = 0; i < points.length; i++) {
-      final int offset = PortfolioSnapshotEntity.calendarDaysBetween(
-        firstDate,
-        points[i].date,
-      );
-      final double x = _padLeft + (offset / spanDays) * plotW;
-      final double dist = (x - localX).abs();
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = i;
-      }
-    }
-    return best;
   }
+
+  @override
+  void didUpdateWidget(_ScrubbableTrendPlot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.showBreakdownSeries != widget.showBreakdownSeries ||
+        (!identical(
+              oldWidget.series.visiblePoints,
+              widget.series.visiblePoints,
+            ) &&
+            !listEquals(
+              oldWidget.series.visiblePoints,
+              widget.series.visiblePoints,
+            ))) {
+      _geometry = _TrendGeometry.compute(
+        widget.series.visiblePoints,
+        showBreakdownSeries: widget.showBreakdownSeries,
+      );
+    }
+  }
+
+  double _padRight() => widget.hideBalances ? 10 : 58;
+
+  int _nearestIndex(double localX, double width) =>
+      _geometry.nearestIndex(localX, width, _padLeft, _padRight());
 
   @override
   Widget build(BuildContext context) {
@@ -1290,14 +1417,13 @@ class _ScrubbableTrendPlot extends StatelessWidget {
     final ColorScheme colors = theme.colorScheme;
     final FinanceColors finance = FinanceColors.of(context);
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final TrendSeries series = widget.series;
     final List<TrendPoint> points = series.visiblePoints;
+    final int activeIndex = widget.activeIndex;
     final TrendPoint activePoint = points[activeIndex];
     final DateTime startDate = points.first.date;
     final DateTime endDate = points.last.date;
-    final int spanDays = PortfolioSnapshotEntity.calendarDaysBetween(
-      startDate,
-      endDate,
-    );
+    final int spanDays = _geometry.dayOffsets.last;
     final DateTime midDate = PortfolioSnapshotEntity.addCalendarDays(
       startDate,
       (spanDays / 2).round(),
@@ -1308,17 +1434,17 @@ class _ScrubbableTrendPlot extends StatelessWidget {
       final String dateText = _formatDateLabel(
         context,
         point.date,
-        today: today,
+        today: widget.today,
         withYear: true,
       );
-      return hideBalances
+      return widget.hideBalances
           ? '$dateText: ${l10n.text('Balances hidden')}'
           : '$dateText: ${l10n.text('Net worth')} '
-                '${_formatAmount(point.netWorth, series.displayCurrency, hideBalances: false, simpleNetWorth: simpleNetWorth)}, '
+                '${_formatAmount(point.netWorth, series.displayCurrency, hideBalances: false, simpleNetWorth: widget.simpleNetWorth)}, '
                 '${l10n.text('Assets')} '
-                '${_formatAmount(point.totalAssets, series.displayCurrency, hideBalances: false, simpleNetWorth: simpleNetWorth)}, '
+                '${_formatAmount(point.totalAssets, series.displayCurrency, hideBalances: false, simpleNetWorth: widget.simpleNetWorth)}, '
                 '${l10n.text('Liabilities')} '
-                '${_formatAmount(point.totalLiabilities, series.displayCurrency, hideBalances: false, simpleNetWorth: simpleNetWorth)}';
+                '${_formatAmount(point.totalLiabilities, series.displayCurrency, hideBalances: false, simpleNetWorth: widget.simpleNetWorth)}';
     }
 
     final String semanticValue = semanticTextFor(activePoint);
@@ -1328,6 +1454,7 @@ class _ScrubbableTrendPlot extends StatelessWidget {
     final String? decreasedSemanticValue = activeIndex > 0
         ? semanticTextFor(points[activeIndex - 1])
         : null;
+    final double padRight = _padRight();
 
     return Directionality(
       textDirection: TextDirection.ltr,
@@ -1337,23 +1464,23 @@ class _ScrubbableTrendPlot extends StatelessWidget {
             return KeyEventResult.ignored;
           }
           if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
-            onStep(-1);
+            widget.onStep(-1);
             return KeyEventResult.handled;
           }
           if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
-            onStep(1);
+            widget.onStep(1);
             return KeyEventResult.handled;
           }
           if (event.logicalKey == LogicalKeyboardKey.home) {
-            onJumpStart();
+            widget.onJumpStart();
             return KeyEventResult.handled;
           }
           if (event.logicalKey == LogicalKeyboardKey.end) {
-            onJumpEnd();
+            widget.onJumpEnd();
             return KeyEventResult.handled;
           }
           if (event.logicalKey == LogicalKeyboardKey.escape) {
-            onClearPin();
+            widget.onClearPin();
             return KeyEventResult.handled;
           }
           return KeyEventResult.ignored;
@@ -1368,10 +1495,10 @@ class _ScrubbableTrendPlot extends StatelessWidget {
               increasedValue: increasedSemanticValue,
               decreasedValue: decreasedSemanticValue,
               onIncrease: increasedSemanticValue != null
-                  ? () => onStep(1)
+                  ? () => widget.onStep(1)
                   : null,
               onDecrease: decreasedSemanticValue != null
-                  ? () => onStep(-1)
+                  ? () => widget.onStep(-1)
                   : null,
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -1390,62 +1517,88 @@ class _ScrubbableTrendPlot extends StatelessWidget {
                               key: const ValueKey<String>('trend-chart-canvas'),
                               behavior: HitTestBehavior.opaque,
                               onHorizontalDragStart: (DragStartDetails d) =>
-                                  onScrubIndex(
+                                  widget.onScrubIndex(
                                     _nearestIndex(d.localPosition.dx, width),
                                   ),
                               onHorizontalDragUpdate: (DragUpdateDetails d) =>
-                                  onScrubIndex(
+                                  widget.onScrubIndex(
                                     _nearestIndex(d.localPosition.dx, width),
                                   ),
-                              onHorizontalDragEnd: (_) => onScrubEnd(),
-                              onHorizontalDragCancel: onScrubEnd,
-                              onTapUp: (TapUpDetails d) => onTapIndex(
+                              onHorizontalDragEnd: (_) => widget.onScrubEnd(),
+                              onHorizontalDragCancel: widget.onScrubEnd,
+                              onTapUp: (TapUpDetails d) => widget.onTapIndex(
                                 _nearestIndex(d.localPosition.dx, width),
                               ),
                               child: SizedBox(
                                 width: width,
                                 height: _chartHeight,
-                                child: RepaintBoundary(
-                                  child: CustomPaint(
-                                    painter: _TrendLinePainter(
-                                      points: points,
-                                      displayCurrency: series.displayCurrency,
-                                      activeIndex: activeIndex,
-                                      inspecting: inspecting,
-                                      hideBalances: hideBalances,
-                                      showBreakdownSeries: showBreakdownSeries,
-                                      trendColor: finance.trendLine,
-                                      positiveColor: finance.positive,
-                                      negativeColor: finance.negative,
-                                      surfaceColor: colors.surface,
-                                      gridColor: colors.onSurfaceVariant
-                                          .withValues(alpha: 0.14),
-                                      axisLabelStyle:
-                                          theme.textTheme.labelSmall?.copyWith(
-                                            fontSize: 10,
-                                            color: colors.onSurfaceVariant,
-                                            fontFeatures: _tabularFigures,
-                                          ) ??
-                                          TextStyle(
-                                            fontSize: 10,
-                                            color: colors.onSurfaceVariant,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: <Widget>[
+                                    // Static curves, grid, area gradient and
+                                    // Y-axis stay cached across scrub frames.
+                                    RepaintBoundary(
+                                      child: CustomPaint(
+                                        painter: _TrendBasePainter(
+                                          geometry: _geometry,
+                                          displayCurrency:
+                                              series.displayCurrency,
+                                          hideBalances: widget.hideBalances,
+                                          showBreakdownSeries:
+                                              widget.showBreakdownSeries,
+                                          trendColor: finance.trendLine,
+                                          positiveColor: finance.positive,
+                                          negativeColor: finance.negative,
+                                          gridColor: colors.onSurfaceVariant
+                                              .withValues(alpha: 0.14),
+                                          axisLabelStyle:
+                                              theme.textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    fontSize: 10,
+                                                    color:
+                                                        colors.onSurfaceVariant,
+                                                    fontFeatures:
+                                                        _tabularFigures,
+                                                  ) ??
+                                              TextStyle(
+                                                fontSize: 10,
+                                                color: colors.onSurfaceVariant,
+                                              ),
+                                          textScaler: MediaQuery.textScalerOf(
+                                            context,
                                           ),
-                                      textScaler: MediaQuery.textScalerOf(
-                                        context,
+                                          padLeft: _padLeft,
+                                          padRight: padRight,
+                                          padTop: _padTop,
+                                          padBottom: _padBottom,
+                                        ),
                                       ),
-                                      padLeft: _padLeft,
-                                      padRight: _padRight(),
-                                      padTop: _padTop,
-                                      padBottom: _padBottom,
                                     ),
-                                  ),
+                                    CustomPaint(
+                                      painter: _TrendOverlayPainter(
+                                        geometry: _geometry,
+                                        activeIndex: activeIndex,
+                                        inspecting: widget.inspecting,
+                                        showBreakdownSeries:
+                                            widget.showBreakdownSeries,
+                                        trendColor: finance.trendLine,
+                                        positiveColor: finance.positive,
+                                        negativeColor: finance.negative,
+                                        surfaceColor: colors.surface,
+                                        padLeft: _padLeft,
+                                        padRight: padRight,
+                                        padTop: _padTop,
+                                        padBottom: _padBottom,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             );
                           },
                     ),
                     Padding(
-                      padding: EdgeInsets.fromLTRB(_padLeft, 4, _padRight(), 0),
+                      padding: EdgeInsets.fromLTRB(_padLeft, 4, padRight, 0),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: <Widget>[
@@ -1454,7 +1607,7 @@ class _ScrubbableTrendPlot extends StatelessWidget {
                               _formatDateLabel(
                                 context,
                                 startDate,
-                                today: today,
+                                today: widget.today,
                                 withYear: showYear,
                                 allowToday: false,
                               ),
@@ -1477,7 +1630,7 @@ class _ScrubbableTrendPlot extends StatelessWidget {
                                 _formatDateLabel(
                                   context,
                                   midDate,
-                                  today: today,
+                                  today: widget.today,
                                   allowToday: false,
                                 ),
                                 maxLines: 1,
@@ -1497,7 +1650,7 @@ class _ScrubbableTrendPlot extends StatelessWidget {
                               _formatDateLabel(
                                 context,
                                 endDate,
-                                today: today,
+                                today: widget.today,
                                 allowToday: true,
                               ),
                               maxLines: 1,
@@ -1542,28 +1695,61 @@ void _drawDashedPath(
   double dash = 4,
   double gap = 3.5,
 }) {
+  final Path combined = Path();
   for (final PathMetric metric in source.computeMetrics()) {
     double distance = 0;
     while (distance < metric.length) {
       final double end = math.min(distance + dash, metric.length);
-      canvas.drawPath(metric.extractPath(distance, end), paint);
+      combined.addPath(metric.extractPath(distance, end), Offset.zero);
       distance = end + gap;
     }
   }
+  canvas.drawPath(combined, paint);
 }
 
-class _TrendLinePainter extends CustomPainter {
-  const _TrendLinePainter({
-    required this.points,
+void _drawDashedHorizontalLine(
+  Canvas canvas, {
+  required double startX,
+  required double endX,
+  required double y,
+  required Paint paint,
+  double dash = 3,
+  double gap = 4,
+}) {
+  double x = startX;
+  while (x < endX) {
+    final double segEnd = math.min(x + dash, endX);
+    canvas.drawLine(Offset(x, y), Offset(segEnd, y), paint);
+    x = segEnd + gap;
+  }
+}
+
+void _drawDashedVerticalLine(
+  Canvas canvas, {
+  required double x,
+  required double startY,
+  required double endY,
+  required Paint paint,
+  double dash = 3,
+  double gap = 3,
+}) {
+  double y = startY;
+  while (y < endY) {
+    final double segEnd = math.min(y + dash, endY);
+    canvas.drawLine(Offset(x, y), Offset(x, segEnd), paint);
+    y = segEnd + gap;
+  }
+}
+
+class _TrendBasePainter extends CustomPainter {
+  const _TrendBasePainter({
+    required this.geometry,
     required this.displayCurrency,
-    required this.activeIndex,
-    required this.inspecting,
     required this.hideBalances,
     required this.showBreakdownSeries,
     required this.trendColor,
     required this.positiveColor,
     required this.negativeColor,
-    required this.surfaceColor,
     required this.gridColor,
     required this.axisLabelStyle,
     required this.textScaler,
@@ -1573,16 +1759,13 @@ class _TrendLinePainter extends CustomPainter {
     required this.padBottom,
   });
 
-  final List<TrendPoint> points;
+  final _TrendGeometry geometry;
   final String displayCurrency;
-  final int activeIndex;
-  final bool inspecting;
   final bool hideBalances;
   final bool showBreakdownSeries;
   final Color trendColor;
   final Color positiveColor;
   final Color negativeColor;
-  final Color surfaceColor;
   final Color gridColor;
   final TextStyle axisLabelStyle;
   final TextScaler textScaler;
@@ -1593,59 +1776,25 @@ class _TrendLinePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final List<TrendPoint> points = geometry.points;
     if (points.length < 2) return;
     final double plotW = math.max(1, size.width - padLeft - padRight);
     final double plotH = math.max(1, size.height - padTop - padBottom);
     final double baselineY = padTop + plotH;
+    final double minVal = geometry.minVal;
+    final double maxVal = geometry.maxVal;
 
-    double minVal = double.infinity;
-    double maxVal = double.negativeInfinity;
-    void include(double v) {
-      if (v < minVal) minVal = v;
-      if (v > maxVal) maxVal = v;
-    }
+    double mapY(double value) => geometry.yForValue(value, padTop, plotH);
 
-    for (final TrendPoint point in points) {
-      include(point.netWorth);
-      if (showBreakdownSeries) {
-        include(point.totalAssets);
-        include(point.totalLiabilities);
-      }
-    }
-    if ((maxVal - minVal).abs() < 1) {
-      final double pad = math.max(minVal.abs() * 0.08, 1000);
-      minVal -= pad;
-      maxVal += pad;
-    } else {
-      final double span = maxVal - minVal;
-      minVal -= span * 0.09;
-      maxVal += span * 0.09;
-    }
-
-    final DateTime firstDate = points.first.date;
-    final int totalDays = math.max(
-      1,
-      PortfolioSnapshotEntity.calendarDaysBetween(firstDate, points.last.date),
-    );
-    double mapX(DateTime date) =>
-        padLeft +
-        (PortfolioSnapshotEntity.calendarDaysBetween(firstDate, date) /
-                totalDays) *
-            plotW;
-    double mapY(double value) =>
-        padTop + plotH - ((value - minVal) / (maxVal - minVal)) * plotH;
-
-    final List<({double x, double y})> netCoords = <({double x, double y})>[
-      for (final TrendPoint p in points) (x: mapX(p.date), y: mapY(p.netWorth)),
-    ];
-    final List<({double x, double y})> assetCoords = <({double x, double y})>[
-      for (final TrendPoint p in points)
-        (x: mapX(p.date), y: mapY(p.totalAssets)),
-    ];
-    final List<({double x, double y})> liabCoords = <({double x, double y})>[
-      for (final TrendPoint p in points)
-        (x: mapX(p.date), y: mapY(p.totalLiabilities)),
-    ];
+    final List<({double x, double y})> netCoords =
+        List<({double x, double y})>.generate(
+          points.length,
+          (int i) => (
+            x: geometry.xForIndex(i, padLeft, plotW),
+            y: mapY(points[i].netWorth),
+          ),
+          growable: false,
+        );
 
     // Gridlines and compact Y-axis ticks (masked away when hideBalances is on).
     final Paint gridPaint = Paint()
@@ -1675,19 +1824,18 @@ class _TrendLinePainter extends CustomPainter {
           ellipsis: '…',
         )..layout(maxWidth: math.max(0, padRight - 4));
         tp.paint(canvas, Offset(size.width - tp.width - 2, y - tp.height / 2));
+        tp.dispose();
       }
     }
 
     // Dashed zero baseline when the series crosses below zero.
     if (minVal < 0 && maxVal > 0) {
-      final double zeroY = mapY(0);
-      final Path zeroPath = Path()
-        ..moveTo(padLeft, zeroY)
-        ..lineTo(padLeft + plotW, zeroY);
-      _drawDashedPath(
+      _drawDashedHorizontalLine(
         canvas,
-        zeroPath,
-        Paint()
+        startX: padLeft,
+        endX: padLeft + plotW,
+        y: mapY(0),
+        paint: Paint()
           ..color = negativeColor.withValues(alpha: 0.55)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1,
@@ -1715,6 +1863,18 @@ class _TrendLinePainter extends CustomPainter {
 
     // Optional dashed Assets & Liabilities overlay lines.
     if (showBreakdownSeries) {
+      final List<({double x, double y})> assetCoords =
+          List<({double x, double y})>.generate(
+            points.length,
+            (int i) => (x: netCoords[i].x, y: mapY(points[i].totalAssets)),
+            growable: false,
+          );
+      final List<({double x, double y})> liabCoords =
+          List<({double x, double y})>.generate(
+            points.length,
+            (int i) => (x: netCoords[i].x, y: mapY(points[i].totalLiabilities)),
+            growable: false,
+          );
       _drawDashedPath(
         canvas,
         _buildMonotonePath(assetCoords),
@@ -1748,17 +1908,76 @@ class _TrendLinePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
+  }
 
-    final int idx = activeIndex.clamp(0, netCoords.length - 1);
-    final ({double x, double y}) activeNet = netCoords[idx];
+  @override
+  bool shouldRepaint(_TrendBasePainter oldDelegate) =>
+      oldDelegate.hideBalances != hideBalances ||
+      oldDelegate.showBreakdownSeries != showBreakdownSeries ||
+      oldDelegate.displayCurrency != displayCurrency ||
+      oldDelegate.trendColor != trendColor ||
+      oldDelegate.positiveColor != positiveColor ||
+      oldDelegate.negativeColor != negativeColor ||
+      oldDelegate.gridColor != gridColor ||
+      oldDelegate.axisLabelStyle != axisLabelStyle ||
+      oldDelegate.textScaler != textScaler ||
+      oldDelegate.padLeft != padLeft ||
+      oldDelegate.padRight != padRight ||
+      oldDelegate.padTop != padTop ||
+      oldDelegate.padBottom != padBottom ||
+      (!identical(oldDelegate.geometry, geometry) &&
+          !listEquals(oldDelegate.geometry.points, geometry.points));
+}
+
+class _TrendOverlayPainter extends CustomPainter {
+  const _TrendOverlayPainter({
+    required this.geometry,
+    required this.activeIndex,
+    required this.inspecting,
+    required this.showBreakdownSeries,
+    required this.trendColor,
+    required this.positiveColor,
+    required this.negativeColor,
+    required this.surfaceColor,
+    required this.padLeft,
+    required this.padRight,
+    required this.padTop,
+    required this.padBottom,
+  });
+
+  final _TrendGeometry geometry;
+  final int activeIndex;
+  final bool inspecting;
+  final bool showBreakdownSeries;
+  final Color trendColor;
+  final Color positiveColor;
+  final Color negativeColor;
+  final Color surfaceColor;
+  final double padLeft;
+  final double padRight;
+  final double padTop;
+  final double padBottom;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final List<TrendPoint> points = geometry.points;
+    if (points.length < 2) return;
+    final double plotW = math.max(1, size.width - padLeft - padRight);
+    final double plotH = math.max(1, size.height - padTop - padBottom);
+    final double baselineY = padTop + plotH;
+
+    final int idx = activeIndex.clamp(0, points.length - 1);
+    final TrendPoint activePoint = points[idx];
+    final double x = geometry.xForIndex(idx, padLeft, plotW);
+    final double netY = geometry.yForValue(activePoint.netWorth, padTop, plotH);
+
     if (inspecting) {
-      final Path crosshair = Path()
-        ..moveTo(activeNet.x, padTop)
-        ..lineTo(activeNet.x, baselineY);
-      _drawDashedPath(
+      _drawDashedVerticalLine(
         canvas,
-        crosshair,
-        Paint()
+        x: x,
+        startY: padTop,
+        endY: baselineY,
+        paint: Paint()
           ..color = trendColor.withValues(alpha: 0.72)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.15,
@@ -1766,37 +1985,44 @@ class _TrendLinePainter extends CustomPainter {
         gap: 3,
       );
       if (showBreakdownSeries) {
-        for (final (({double x, double y}) pt, Color color)
-            in <(({double x, double y}), Color)>[
-              (assetCoords[idx], positiveColor),
-              (liabCoords[idx], negativeColor),
-            ]) {
-          canvas.drawCircle(Offset(pt.x, pt.y), 3.6, Paint()..color = color);
-          canvas.drawCircle(
-            Offset(pt.x, pt.y),
-            3.6,
-            Paint()
-              ..color = surfaceColor
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.5,
-          );
-        }
+        final Paint ringPaint = Paint()
+          ..color = surfaceColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5;
+        final double assetY = geometry.yForValue(
+          activePoint.totalAssets,
+          padTop,
+          plotH,
+        );
+        final double liabY = geometry.yForValue(
+          activePoint.totalLiabilities,
+          padTop,
+          plotH,
+        );
+        canvas.drawCircle(
+          Offset(x, assetY),
+          3.6,
+          Paint()..color = positiveColor,
+        );
+        canvas.drawCircle(Offset(x, assetY), 3.6, ringPaint);
+        canvas.drawCircle(
+          Offset(x, liabY),
+          3.6,
+          Paint()..color = negativeColor,
+        );
+        canvas.drawCircle(Offset(x, liabY), 3.6, ringPaint);
       }
     }
 
     // Active / latest marker with subtle halo.
     canvas.drawCircle(
-      Offset(activeNet.x, activeNet.y),
+      Offset(x, netY),
       inspecting ? 9.5 : 6.5,
       Paint()..color = trendColor.withValues(alpha: 0.22),
     );
+    canvas.drawCircle(Offset(x, netY), 4.2, Paint()..color = trendColor);
     canvas.drawCircle(
-      Offset(activeNet.x, activeNet.y),
-      4.2,
-      Paint()..color = trendColor,
-    );
-    canvas.drawCircle(
-      Offset(activeNet.x, activeNet.y),
+      Offset(x, netY),
       4.2,
       Paint()
         ..color = surfaceColor
@@ -1806,24 +2032,19 @@ class _TrendLinePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_TrendLinePainter oldDelegate) =>
+  bool shouldRepaint(_TrendOverlayPainter oldDelegate) =>
       oldDelegate.activeIndex != activeIndex ||
       oldDelegate.inspecting != inspecting ||
-      oldDelegate.hideBalances != hideBalances ||
       oldDelegate.showBreakdownSeries != showBreakdownSeries ||
-      oldDelegate.displayCurrency != displayCurrency ||
       oldDelegate.trendColor != trendColor ||
       oldDelegate.positiveColor != positiveColor ||
       oldDelegate.negativeColor != negativeColor ||
       oldDelegate.surfaceColor != surfaceColor ||
-      oldDelegate.gridColor != gridColor ||
-      oldDelegate.axisLabelStyle != axisLabelStyle ||
-      oldDelegate.textScaler != textScaler ||
       oldDelegate.padLeft != padLeft ||
       oldDelegate.padRight != padRight ||
       oldDelegate.padTop != padTop ||
       oldDelegate.padBottom != padBottom ||
-      !listEquals(oldDelegate.points, points);
+      !identical(oldDelegate.geometry, geometry);
 }
 
 class _SparklinePainter extends CustomPainter {
@@ -1841,13 +2062,12 @@ class _SparklinePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (points.length < 2) {
       final double y = size.height * 0.56;
-      final Path guide = Path()
-        ..moveTo(2, y)
-        ..lineTo(size.width - 10, y);
-      _drawDashedPath(
+      _drawDashedHorizontalLine(
         canvas,
-        guide,
-        Paint()
+        startX: 2,
+        endX: size.width - 10,
+        y: y,
+        paint: Paint()
           ..color = gridColor
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.2,
@@ -1950,13 +2170,12 @@ class _InitialDotPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final double y = size.height * 0.55;
     final double dotX = hasPoint ? size.width - 24 : size.width / 2;
-    final Path line = Path()
-      ..moveTo(12, y)
-      ..lineTo(hasPoint ? dotX - 8 : size.width - 12, y);
-    _drawDashedPath(
+    _drawDashedHorizontalLine(
       canvas,
-      line,
-      Paint()
+      startX: 12,
+      endX: hasPoint ? dotX - 8 : size.width - 12,
+      y: y,
+      paint: Paint()
         ..color = lineColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5,

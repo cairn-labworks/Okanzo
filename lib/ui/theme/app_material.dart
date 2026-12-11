@@ -187,24 +187,26 @@ class AppThemeBackground extends StatelessWidget {
         children: <Widget>[
           Positioned.fill(
             child: ambientGlass
-                ? IgnorePointer(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: <Widget>[
-                        for (final (Alignment center, Color color) in lights)
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: RadialGradient(
-                                center: center,
-                                radius: 1.1,
-                                colors: <Color>[
-                                  color,
-                                  color.withValues(alpha: 0),
-                                ],
+                ? RepaintBoundary(
+                    child: IgnorePointer(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: <Widget>[
+                          for (final (Alignment center, Color color) in lights)
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: RadialGradient(
+                                  center: center,
+                                  radius: 1.1,
+                                  colors: <Color>[
+                                    color,
+                                    color.withValues(alpha: 0),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   )
                 : const SizedBox.shrink(),

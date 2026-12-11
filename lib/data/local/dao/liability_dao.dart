@@ -88,13 +88,16 @@ class LiabilityDao {
 
   /// Persists a new order for the given liability ids (index becomes position).
   Future<void> updatePositions(List<int> orderedIds) async {
+    if (orderedIds.isEmpty) return;
     await _db.transaction((Transaction txn) async {
+      final Batch batch = txn.batch();
       for (int index = 0; index < orderedIds.length; index++) {
-        await txn.rawUpdate(
+        batch.rawUpdate(
           'UPDATE ${Tables.liabilities} SET position = ? WHERE id = ?',
           <Object?>[index, orderedIds[index]],
         );
       }
+      await batch.commit(noResult: true);
     });
     _notify();
   }

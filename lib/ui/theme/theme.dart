@@ -159,10 +159,35 @@ const double shapeMedium = 20;
 const double shapeLarge = 20;
 const double shapeExtraLarge = 28;
 
+final Map<(Brightness, AppTheme, bool, TargetPlatform), ThemeData> _themeCache =
+    <(Brightness, AppTheme, bool, TargetPlatform), ThemeData>{};
+
 /// Builds the app theme for the selected [appTheme]. [AppTheme.classic] adapts
 /// to [brightness], while [AppTheme.midnight] keeps the fixed deep-green palette.
 /// [oledDark] applies true-black surfaces to the style's dark palette.
 ThemeData buildTheme({
+  required Brightness brightness,
+  AppTheme appTheme = AppTheme.classic,
+  bool oledDark = false,
+}) {
+  final (Brightness, AppTheme, bool, TargetPlatform) cacheKey = (
+    brightness,
+    appTheme,
+    oledDark,
+    defaultTargetPlatform,
+  );
+  final ThemeData? cached = _themeCache[cacheKey];
+  if (cached != null) return cached;
+  final ThemeData built = _buildThemeUncached(
+    brightness: brightness,
+    appTheme: appTheme,
+    oledDark: oledDark,
+  );
+  _themeCache[cacheKey] = built;
+  return built;
+}
+
+ThemeData _buildThemeUncached({
   required Brightness brightness,
   AppTheme appTheme = AppTheme.classic,
   bool oledDark = false,

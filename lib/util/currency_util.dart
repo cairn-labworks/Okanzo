@@ -24,17 +24,30 @@ class CurrencyUtil {
     growable: false,
   )..sort();
 
+  static final List<String> _pickerCurrencies = () {
+    final Set<String> common = Set<String>.of(commonCurrencies);
+    return List<String>.unmodifiable(<String>[
+      ...commonCurrencies,
+      for (final String code in _allCurrencies)
+        if (!common.contains(code)) code,
+    ]);
+  }();
+
   static final RegExp _localeSeparator = RegExp('[_-]');
   static final RegExp _letterCurrencyPattern = RegExp(
     r'(\p{L})(\p{Sc})',
     unicode: true,
   );
+  static final RegExp _trailingZeros = RegExp(r'0+$');
   static final Map<String, String> _symbolCache = <String, String>{};
   static String? _cachedDeviceLocale;
   static String? _cachedDeviceCurrency;
 
   /// Every ISO-4217 currency code known to the app, sorted.
   static List<String> get allCurrencies => _allCurrencies;
+
+  /// Common currencies first, followed by remaining ISO-4217 codes sorted.
+  static List<String> get pickerCurrencies => _pickerCurrencies;
 
   /// The currency of the current locale's country, falling back to USD.
   static String deviceCurrencyCode() {
@@ -93,9 +106,7 @@ class CurrencyUtil {
   }
 
   static String formatRate(double amount, String code) {
-    final NumberFormat format = NumberFormat.decimalPatternDigits(
-      decimalDigits: 2,
-    );
+    final NumberFormat format = _rateFormat;
     if (_isLargeWhole(amount)) {
       final String prefix = amount < 0
           ? format.negativePrefix
@@ -195,7 +206,7 @@ class CurrencyUtil {
     final String fractionDigits = fraction
         .toString()
         .padLeft(decimalPlaces, '0')
-        .replaceFirst(RegExp(r'0+$'), '');
+        .replaceFirst(_trailingZeros, '');
     return '$wholeText.$fractionDigits';
   }
 
@@ -258,6 +269,27 @@ class CurrencyUtil {
     return _cachedFormat!;
   }
 
+  static NumberFormat get _rateFormat {
+    final String locale = Intl.defaultLocale ?? Intl.systemLocale;
+    if (_cachedRateLocale != locale || _cachedRateFormat == null) {
+      _cachedRateLocale = locale;
+      try {
+        _cachedRateFormat = NumberFormat.decimalPatternDigits(
+          locale: locale,
+          decimalDigits: 2,
+        );
+      } on Exception {
+        _cachedRateFormat = NumberFormat.decimalPatternDigits(
+          locale: 'en_US',
+          decimalDigits: 2,
+        );
+      }
+    }
+    return _cachedRateFormat!;
+  }
+
   static String? _cachedLocale;
   static NumberFormat? _cachedFormat;
+  static String? _cachedRateLocale;
+  static NumberFormat? _cachedRateFormat;
 }

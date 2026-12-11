@@ -78,18 +78,37 @@ class AppLocalizations {
     if (catalog == null) return source;
     final String? exact = catalog[source];
     if (exact != null) return exact;
+    final Map<String, String> cache = _resolvedCache.putIfAbsent(
+      language,
+      () => <String, String>{},
+    );
+    final String? cached = cache[source];
+    if (cached != null) return cached;
+    String resolved = source;
     for (final _TranslationTemplate template in _templatesFor(language)) {
       final String? result = template.translate(source);
-      if (result != null) return result;
+      if (result != null) {
+        resolved = result;
+        break;
+      }
     }
-    return source;
+    if (cache.length >= _maxResolvedCacheEntries) {
+      cache.clear();
+    }
+    cache[source] = resolved;
+    return resolved;
   }
+
+  static const int _maxResolvedCacheEntries = 512;
 
   static final Map<String, Map<String, String>> _catalogs =
       <String, Map<String, String>>{};
 
   static final Map<String, List<_TranslationTemplate>> _templates =
       <String, List<_TranslationTemplate>>{};
+
+  static final Map<String, Map<String, String>> _resolvedCache =
+      <String, Map<String, String>>{};
 
   static Map<String, String>? _catalogFor(String language) {
     final Map<String, String>? cached = _catalogs[language];
@@ -124,10 +143,11 @@ class AppLocalizations {
 
 class _TranslationTemplate {
   _TranslationTemplate(String source, this.translation)
-    : placeholders = tokens
-          .allMatches(source)
-          .map((RegExpMatch match) => match.group(0)!)
-          .toList(),
+    : placeholderGroups = <String, int>{
+        for (final (int idx, RegExpMatch match)
+            in tokens.allMatches(source).indexed)
+          match.group(0)!: idx + 1,
+      },
       literalLength = source.replaceAll(tokens, '').length,
       pattern = RegExp(
         '^${source.splitMapJoin(tokens, onMatch: (_) => '(.*?)', onNonMatch: RegExp.escape)}\$',
@@ -135,7 +155,7 @@ class _TranslationTemplate {
       );
 
   static final RegExp tokens = RegExp(r'\{(\w+)\}');
-  final List<String> placeholders;
+  final Map<String, int> placeholderGroups;
   final int literalLength;
   final RegExp pattern;
   final String translation;
@@ -144,8 +164,8 @@ class _TranslationTemplate {
     final RegExpMatch? match = pattern.firstMatch(source);
     if (match == null) return null;
     return translation.replaceAllMapped(tokens, (Match token) {
-      final int index = placeholders.indexOf(token.group(0)!);
-      return index < 0 ? token.group(0)! : match.group(index + 1)!;
+      final int? group = placeholderGroups[token.group(0)!];
+      return group == null ? token.group(0)! : match.group(group)!;
     });
   }
 }

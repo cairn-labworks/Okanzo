@@ -28,14 +28,17 @@ class FxRateDao {
   }
 
   Future<void> upsertAll(List<FxRateEntity> rates) async {
+    if (rates.isEmpty) return;
     await _db.transaction((Transaction txn) async {
+      final Batch batch = txn.batch();
       for (final FxRateEntity rate in rates) {
-        await txn.insert(
+        batch.insert(
           Tables.fxRates,
           rate.toMap(),
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
       }
+      await batch.commit(noResult: true);
     });
     _database.notify(<String>{Tables.fxRates});
   }

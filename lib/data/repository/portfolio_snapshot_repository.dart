@@ -60,9 +60,14 @@ class PortfolioSnapshotRepository {
 
   /// Records or updates today's local snapshot for every portfolio.
   Future<void> recordAllPortfolios() => _enqueue(() async {
-    final List<PortfolioEntity> portfolios = await _portfolioDao.getAll();
+    final (List<PortfolioEntity> portfolios, CurrencyConverter converter) =
+        await (_portfolioDao.getAll(), _fxRepository.currentConverter()).wait;
     for (final PortfolioEntity portfolio in portfolios) {
-      await _recordPortfolioNow(portfolio.id);
+      await _recordPortfolioNow(
+        portfolio.id,
+        portfolioExists: true,
+        sharedConverter: converter,
+      );
     }
   });
 
@@ -72,30 +77,54 @@ class PortfolioSnapshotRepository {
     return next;
   }
 
-  Future<void> _recordPortfolioNow(int portfolioId) async {
-    final PortfolioEntity? portfolio = await _portfolioDao.getById(portfolioId);
-    if (portfolio == null) return;
-
-    final List<AssetEntity> assets = await _assetDao.getForPortfolio(
+  Future<void> _recordPortfolioNow(
+    int portfolioId, {
+    bool portfolioExists = false,
+    CurrencyConverter? sharedConverter,
+  }) async {
+    final DateTime now = _clock();
+    final String today = PortfolioSnapshotEntity.formatLocalDay(now);
+    final Future<PortfolioEntity?> portfolioFuture = portfolioExists
+        ? Future<PortfolioEntity?>.value(null)
+        : _portfolioDao.getById(portfolioId);
+    final Future<List<AssetEntity>> assetsFuture = _assetDao.getForPortfolio(
       portfolioId,
     );
-    final List<LiabilityEntity> liabilities = await _liabilityDao
+    final Future<List<LiabilityEntity>> liabilitiesFuture = _liabilityDao
         .getForPortfolio(portfolioId);
+    final Future<PortfolioSnapshotEntity?> existingFuture = _snapshotDao
+        .getForPortfolioOnDate(portfolioId, today);
+    final Future<CurrencyConverter> converterFuture = sharedConverter != null
+        ? Future<CurrencyConverter>.value(sharedConverter)
+        : _fxRepository.currentConverter();
+
+    final (
+      PortfolioEntity? portfolio,
+      List<AssetEntity> assets,
+      List<LiabilityEntity> liabilities,
+      PortfolioSnapshotEntity? existing,
+      CurrencyConverter converter,
+    ) = await (
+      portfolioFuture,
+      assetsFuture,
+      liabilitiesFuture,
+      existingFuture,
+      converterFuture,
+    ).wait;
+
+    if (!portfolioExists && portfolio == null) return;
+
     final bool hasValuedHoldings =
         liabilities.isNotEmpty || assets.any((AssetEntity a) => a.isPriced);
 
     if (!hasValuedHoldings) {
-      final bool hasHistory = await _snapshotDao.hasAnyForPortfolio(
-        portfolioId,
-      );
+      final bool hasHistory =
+          existing != null ||
+          await _snapshotDao.hasAnyForPortfolio(portfolioId);
       if (!hasHistory) return;
     }
 
-    final DateTime now = _clock();
-    final String today = PortfolioSnapshotEntity.formatLocalDay(now);
     final SnapshotCadence cadence = _settingsRepository.current.snapshotCadence;
-    final PortfolioSnapshotEntity? existing = await _snapshotDao
-        .getForPortfolioOnDate(portfolioId, today);
     if (existing == null && cadence != SnapshotCadence.daily) {
       final ({String start, String end}) bounds = cadence.periodBounds(now);
       if (await _snapshotDao.hasInDateRange(
@@ -108,7 +137,6 @@ class PortfolioSnapshotRepository {
     }
 
     final String baseCurrency = _settingsRepository.current.baseCurrency;
-    final CurrencyConverter converter = await _fxRepository.currentConverter();
     final NetWorthSummary summary = _calculator.calculate(
       assets: assets,
       liabilities: liabilities,

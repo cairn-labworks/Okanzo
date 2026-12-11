@@ -141,6 +141,8 @@ class OkanzoApp extends StatefulWidget {
 
 class _OkanzoAppState extends State<OkanzoApp> with WidgetsBindingObserver {
   SettingsRepository? _settingsRepository;
+  StreamSubscription<AppSettings>? _settingsSub;
+  AppSettings? _rootSettings;
   AppLockCoordinator? _appLock;
   bool _navigatorCanHandlePop = false;
   bool? _frameworkHandlesBack;
@@ -159,6 +161,7 @@ class _OkanzoAppState extends State<OkanzoApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _settingsSub?.cancel();
     _appLock?.removeListener(_updateBackHandling);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -187,8 +190,25 @@ class _OkanzoAppState extends State<OkanzoApp> with WidgetsBindingObserver {
       _appLock?.removeListener(_updateBackHandling);
       _appLock = nextLock..addListener(_updateBackHandling);
     }
-    _settingsRepository = nextSettings;
+    if (!identical(_settingsRepository, nextSettings)) {
+      _settingsSub?.cancel();
+      _settingsRepository = nextSettings;
+      _rootSettings = nextSettings.current;
+      _settingsSub = nextSettings.settings.listen(_onSettingsChanged);
+    }
     _updateBackHandling();
+  }
+
+  void _onSettingsChanged(AppSettings next) {
+    final AppSettings? prev = _rootSettings;
+    if (prev != null &&
+        prev.themeStyle == next.themeStyle &&
+        prev.appearanceMode == next.appearanceMode &&
+        prev.language == next.language &&
+        prev.appLockEnabled == next.appLockEnabled) {
+      return;
+    }
+    setState(() => _rootSettings = next);
   }
 
   void _updateBackHandling() {
@@ -219,62 +239,54 @@ class _OkanzoAppState extends State<OkanzoApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final SettingsRepository settingsRepository = _settingsRepository!;
+    final AppSettings? settings = _rootSettings;
     final AppLockCoordinator appLock = _appLock!;
-    return StreamBuilder<AppSettings>(
-      stream: settingsRepository.settings,
-      initialData: settingsRepository.current,
-      builder: (BuildContext context, AsyncSnapshot<AppSettings> snapshot) {
-        final AppSettings? settings = snapshot.data;
-        if (settings == null) {
-          // Brief splash while preferences load; avoids flashing the wrong theme.
-          return const SizedBox.shrink();
-        }
+    if (settings == null) {
+      // Brief splash while preferences load; avoids flashing the wrong theme.
+      return const SizedBox.shrink();
+    }
+    _updateBackHandling();
+    final AppTheme themeStyle = settings.themeStyle;
+    final AppThemeMode appearance = settings.appearanceMode;
+    return MaterialApp(
+      title: 'Okanzo',
+      debugShowCheckedModeBanner: false,
+      onNavigationNotification: (NavigationNotification notification) {
+        _navigatorCanHandlePop = notification.canHandlePop;
         _updateBackHandling();
-        final AppTheme themeStyle = settings.themeStyle;
-        final AppThemeMode appearance = settings.appearanceMode;
-        return MaterialApp(
-          title: 'Okanzo',
-          debugShowCheckedModeBanner: false,
-          onNavigationNotification: (NavigationNotification notification) {
-            _navigatorCanHandlePop = notification.canHandlePop;
-            _updateBackHandling();
-            return true;
-          },
-          localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-            AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: AppLocalizations.localeForLanguage(settings.language),
-          theme: buildTheme(brightness: Brightness.light, appTheme: themeStyle),
-          darkTheme: buildTheme(
-            brightness: Brightness.dark,
-            appTheme: themeStyle == AppTheme.classic
-                ? AppTheme.midnight
-                : themeStyle,
-            oledDark: appearance == AppThemeMode.oledDark,
-          ),
-          themeMode: switch (appearance) {
-            AppThemeMode.system => ThemeMode.system,
-            AppThemeMode.light => ThemeMode.light,
-            AppThemeMode.dark || AppThemeMode.oledDark => ThemeMode.dark,
-          },
-          builder: (BuildContext context, Widget? navigator) =>
-              AppThemeBackground(
-                child: AppLockGate(
-                  appLockEnabled: settings.appLockEnabled,
-                  coordinator: appLock,
-                  child: navigator!,
-                ),
-              ),
-          home: widget.isDatabaseReady
-              ? const AppShell()
-              : const Scaffold(body: SizedBox.shrink()),
-        );
+        return true;
       },
+      localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: AppLocalizations.localeForLanguage(settings.language),
+      theme: buildTheme(brightness: Brightness.light, appTheme: themeStyle),
+      darkTheme: buildTheme(
+        brightness: Brightness.dark,
+        appTheme: themeStyle == AppTheme.classic
+            ? AppTheme.midnight
+            : themeStyle,
+        oledDark: appearance == AppThemeMode.oledDark,
+      ),
+      themeMode: switch (appearance) {
+        AppThemeMode.system => ThemeMode.system,
+        AppThemeMode.light => ThemeMode.light,
+        AppThemeMode.dark || AppThemeMode.oledDark => ThemeMode.dark,
+      },
+      builder: (BuildContext context, Widget? navigator) => AppThemeBackground(
+        child: AppLockGate(
+          appLockEnabled: settings.appLockEnabled,
+          coordinator: appLock,
+          child: navigator!,
+        ),
+      ),
+      home: widget.isDatabaseReady
+          ? const AppShell()
+          : const Scaffold(body: SizedBox.shrink()),
     );
   }
 }

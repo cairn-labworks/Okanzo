@@ -123,6 +123,33 @@ class StatisticsViewModel extends ChangeNotifier {
   final Set<int> _recordedPortfolioIds = <int>{};
   bool _disposed = false;
 
+  // Memoized slices keyed by stream revision counters so toggling A&L,
+  // changing trend range, or toggling hideBalances avoids re-converting
+  // holdings or re-parsing snapshot dates.
+  int _assetVersion = 0;
+  int _liabilityVersion = 0;
+  int _snapshotVersion = 0;
+  int _converterVersion = 0;
+
+  int _memoAssetVersion = -1;
+  int _memoAssetConverterVersion = -1;
+  String? _memoAssetCurrency;
+  List<TypeAmount> _memoAssetsByType = const <TypeAmount>[];
+  double _memoTotalAssets = 0;
+
+  int _memoLiabilityVersion = -1;
+  int _memoLiabilityConverterVersion = -1;
+  String? _memoLiabilityCurrency;
+  List<TypeAmount> _memoLiabilitiesByType = const <TypeAmount>[];
+  double _memoTotalLiabilities = 0;
+
+  int _memoSnapshotVersion = -1;
+  int _memoTrendConverterVersion = -1;
+  String? _memoTrendCurrency;
+  List<TrendPoint> _memoConvertedPoints = const <TrendPoint>[];
+  TrendRange? _memoTrendRange;
+  TrendSeries? _memoTrendSeries;
+
   StatisticsState _state = const StatisticsState();
 
   StatisticsState get state => _state;
@@ -161,6 +188,7 @@ class StatisticsViewModel extends ChangeNotifier {
     });
     _converterSub = _fxRepository.converter.listen((CurrencyConverter value) {
       _converter = value;
+      _converterVersion++;
       _rebuild();
     });
     unawaited(_fxRepository.ensureFreshRates());
@@ -217,27 +245,62 @@ class StatisticsViewModel extends ChangeNotifier {
     }
 
     final String base = settings.baseCurrency;
-    final List<TypeAmount> assetsByType = _amounts<AssetType, AssetEntity>(
-      _assets,
-      (AssetEntity a) => a.type.displayCategory,
-      (AssetType t) => t.displayName,
-      (AssetType t) => t.storageName,
-      (AssetEntity a) => _converter.convert(a.value, a.currency, base),
-    );
-    final List<TypeAmount> liabilitiesByType =
-        _amounts<LiabilityType, LiabilityEntity>(
-          _liabilities,
-          (LiabilityEntity l) => l.type,
-          (LiabilityType t) => t.displayName,
-          (LiabilityType t) => t.storageName,
-          (LiabilityEntity l) => _converter.convert(l.value, l.currency, base),
-        );
-    final TrendSeries trendSeries = buildTrendSeries(
-      snapshots: _snapshots,
-      displayCurrency: base,
-      converter: _converter,
-      range: _trendRange,
-    );
+    if (_memoAssetVersion != _assetVersion ||
+        _memoAssetConverterVersion != _converterVersion ||
+        _memoAssetCurrency != base) {
+      _memoAssetVersion = _assetVersion;
+      _memoAssetConverterVersion = _converterVersion;
+      _memoAssetCurrency = base;
+      _memoAssetsByType = _amounts<AssetType, AssetEntity>(
+        _assets,
+        (AssetEntity a) => a.type.displayCategory,
+        (AssetType t) => t.displayName,
+        (AssetType t) => t.storageName,
+        (AssetEntity a) => _converter.convert(a.value, a.currency, base),
+      );
+      _memoTotalAssets = _sum(_memoAssetsByType);
+    }
+
+    if (_memoLiabilityVersion != _liabilityVersion ||
+        _memoLiabilityConverterVersion != _converterVersion ||
+        _memoLiabilityCurrency != base) {
+      _memoLiabilityVersion = _liabilityVersion;
+      _memoLiabilityConverterVersion = _converterVersion;
+      _memoLiabilityCurrency = base;
+      _memoLiabilitiesByType = _amounts<LiabilityType, LiabilityEntity>(
+        _liabilities,
+        (LiabilityEntity l) => l.type,
+        (LiabilityType t) => t.displayName,
+        (LiabilityType t) => t.storageName,
+        (LiabilityEntity l) => _converter.convert(l.value, l.currency, base),
+      );
+      _memoTotalLiabilities = _sum(_memoLiabilitiesByType);
+    }
+
+    final bool snapshotsChanged =
+        _memoSnapshotVersion != _snapshotVersion ||
+        _memoTrendConverterVersion != _converterVersion ||
+        _memoTrendCurrency != base;
+    if (snapshotsChanged) {
+      _memoSnapshotVersion = _snapshotVersion;
+      _memoTrendConverterVersion = _converterVersion;
+      _memoTrendCurrency = base;
+      _memoConvertedPoints = convertTrendPoints(
+        snapshots: _snapshots,
+        displayCurrency: base,
+        converter: _converter,
+      );
+    }
+    if (snapshotsChanged ||
+        _memoTrendRange != _trendRange ||
+        _memoTrendSeries == null) {
+      _memoTrendRange = _trendRange;
+      _memoTrendSeries = sliceTrendSeries(
+        sortedPoints: _memoConvertedPoints,
+        displayCurrency: base,
+        range: _trendRange,
+      );
+    }
 
     _state = StatisticsState(
       loading: false,
@@ -246,11 +309,11 @@ class StatisticsViewModel extends ChangeNotifier {
       baseCurrency: base,
       hideBalances: settings.hideBalances,
       simpleNetWorth: settings.simpleNetWorth,
-      totalAssets: _sum(assetsByType),
-      totalLiabilities: _sum(liabilitiesByType),
-      assetsByType: assetsByType,
-      liabilitiesByType: liabilitiesByType,
-      trendSeries: trendSeries,
+      totalAssets: _memoTotalAssets,
+      totalLiabilities: _memoTotalLiabilities,
+      assetsByType: _memoAssetsByType,
+      liabilitiesByType: _memoLiabilitiesByType,
+      trendSeries: _memoTrendSeries,
       showTrendBreakdown: _showTrendBreakdown,
       snapshotCadence: settings.snapshotCadence,
     );
@@ -304,22 +367,28 @@ class StatisticsViewModel extends ChangeNotifier {
     _assets = const <AssetEntity>[];
     _liabilities = const <LiabilityEntity>[];
     _snapshots = const <PortfolioSnapshotEntity>[];
+    _assetVersion++;
+    _liabilityVersion++;
+    _snapshotVersion++;
     if (portfolioId == null) return;
     _assetSub = _assetRepository.observeForPortfolio(portfolioId).listen((
       List<AssetEntity> assets,
     ) {
       _assets = assets;
+      _assetVersion++;
       _rebuild();
     });
     _liabilitySub = _liabilityRepository
         .observeForPortfolio(portfolioId)
         .listen((List<LiabilityEntity> liabilities) {
           _liabilities = liabilities;
+          _liabilityVersion++;
           _rebuild();
         });
     _snapshotSub = _snapshotRepository?.observeForPortfolio(portfolioId).listen(
       (List<PortfolioSnapshotEntity> snapshots) {
         _snapshots = snapshots;
+        _snapshotVersion++;
         _rebuild();
       },
     );

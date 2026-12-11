@@ -10,7 +10,6 @@ import '../../data/repository/asset_repository.dart';
 import '../../data/repository/currency_converter.dart';
 import '../../data/repository/fx_repository.dart';
 import '../../data/repository/liability_repository.dart';
-import '../../data/repository/net_worth_calculator.dart';
 import '../../data/repository/portfolio_repository.dart';
 import '../../data/repository/portfolio_snapshot_repository.dart';
 import '../../data/repository/settings_repository.dart';
@@ -103,8 +102,6 @@ class HomeViewModel extends ChangeNotifier {
   final FxRepository _fxRepository;
   final PortfolioSnapshotRepository? _snapshotRepository;
 
-  static const NetWorthCalculator _calculator = NetWorthCalculator();
-
   StreamSubscription<AppSettings>? _settingsSub;
   StreamSubscription<List<PortfolioEntity>>? _portfolioSub;
   StreamSubscription<CurrencyConverter>? _converterSub;
@@ -130,6 +127,43 @@ class HomeViewModel extends ChangeNotifier {
   bool _recordedOpenSnapshot = false;
   final Set<int> _recordedPortfolioIds = <int>{};
   bool _disposed = false;
+
+  // Memoized derived slices keyed by stream revision counters so toggling
+  // UI-only flags (hideBalances, simpleNetWorth, isRefreshing) or updating
+  // snapshots/order never re-converts holdings, even if a test mutates a list.
+  int _assetVersion = 0;
+  int _liabilityVersion = 0;
+  int _snapshotVersion = 0;
+  int _converterVersion = 0;
+
+  int _memoAssetVersion = -1;
+  int _memoAssetConverterVersion = -1;
+  String? _memoAssetCurrency;
+  Map<AssetType, AssetCategoryGroup> _memoAssetGroupMap =
+      const <AssetType, AssetCategoryGroup>{};
+  List<CategoryTotal> _memoAssetBreakdown = const <CategoryTotal>[];
+  double _memoTotalAssets = 0;
+  bool _memoAssetSummaryApprox = false;
+  List<AssetCategoryGroup> _memoOrderedAssetGroups =
+      const <AssetCategoryGroup>[];
+  int? _memoAssetOrderPortfolioId;
+
+  int _memoLiabilityVersion = -1;
+  int _memoLiabilityConverterVersion = -1;
+  String? _memoLiabilityCurrency;
+  Map<LiabilityType, LiabilityCategoryGroup> _memoLiabilityGroupMap =
+      const <LiabilityType, LiabilityCategoryGroup>{};
+  List<CategoryTotal> _memoLiabilityBreakdown = const <CategoryTotal>[];
+  double _memoTotalLiabilities = 0;
+  bool _memoLiabilitySummaryApprox = false;
+  List<LiabilityCategoryGroup> _memoOrderedLiabilityGroups =
+      const <LiabilityCategoryGroup>[];
+  int? _memoLiabilityOrderPortfolioId;
+
+  int _memoSnapshotVersion = -1;
+  int _memoTrendConverterVersion = -1;
+  String? _memoTrendCurrency;
+  TrendSeries? _memoTrendSeries;
 
   HomeState _state = const HomeState();
   String? _message;
@@ -187,6 +221,7 @@ class HomeViewModel extends ChangeNotifier {
     });
     _converterSub = _fxRepository.converter.listen((CurrencyConverter value) {
       _converter = value;
+      _converterVersion++;
       _rebuild();
     });
   }
@@ -227,10 +262,12 @@ class HomeViewModel extends ChangeNotifier {
     if (active == null || _refreshing) return;
     _refreshing = true;
     _rebuild();
-    final Result<void> fxResult = await _fxRepository.refreshRates();
-    final PriceRefreshResult result = await _assetRepository.refreshAllPrices(
-      active.id,
-    );
+    // Run FX fetch and market quote fetches concurrently; FxRepository awaits
+    // the in-flight FX refresh before converting any fetched quote.
+    final (Result<void> fxResult, PriceRefreshResult result) = await (
+      _fxRepository.refreshRates(),
+      _assetRepository.refreshAllPrices(active.id),
+    ).wait;
     try {
       await _snapshotRepository?.recordForPortfolio(active.id);
     } on Object {
@@ -348,20 +385,22 @@ class HomeViewModel extends ChangeNotifier {
     _scheduleBackgroundFxCheck();
     _scheduleOpenSnapshot(active.id);
 
-    final NetWorthSummary summary = _calculator.calculate(
-      assets: _assets,
-      liabilities: _liabilities,
-      baseCurrency: effectiveCurrency,
-      converter: _converter,
+    final List<AssetCategoryGroup> assetGroups = _resolveAssetGroups(
+      active.id,
+      effectiveCurrency,
     );
-    final TrendSeries? trendSeries = _snapshotRepository == null
-        ? null
-        : buildTrendSeries(
-            snapshots: _snapshots,
-            displayCurrency: effectiveCurrency,
-            converter: _converter,
-            range: TrendRange.threeMonths,
-          );
+    final List<LiabilityCategoryGroup> liabilityGroups =
+        _resolveLiabilityGroups(active.id, effectiveCurrency);
+    final NetWorthSummary summary = NetWorthSummary(
+      baseCurrency: effectiveCurrency,
+      totalAssets: _memoTotalAssets,
+      totalLiabilities: _memoTotalLiabilities,
+      assetBreakdown: _memoAssetBreakdown,
+      liabilityBreakdown: _memoLiabilityBreakdown,
+      hasApproximateConversions:
+          _memoAssetSummaryApprox || _memoLiabilitySummaryApprox,
+    );
+    final TrendSeries? trendSeries = _resolveTrendSeries(effectiveCurrency);
 
     _state = HomeState(
       loading: false,
@@ -371,8 +410,8 @@ class HomeViewModel extends ChangeNotifier {
       displayInUsd: effectiveDisplayUsd,
       summary: summary,
       trendSeries: trendSeries,
-      assetGroups: _buildAssetGroups(active.id, effectiveCurrency),
-      liabilityGroups: _buildLiabilityGroups(active.id, effectiveCurrency),
+      assetGroups: assetGroups,
+      liabilityGroups: liabilityGroups,
       isRefreshing: _refreshing,
       hideBalances: settings.hideBalances,
       simpleNetWorth: settings.simpleNetWorth,
@@ -418,6 +457,9 @@ class HomeViewModel extends ChangeNotifier {
     _assets = const <AssetEntity>[];
     _liabilities = const <LiabilityEntity>[];
     _snapshots = const <PortfolioSnapshotEntity>[];
+    _assetVersion++;
+    _liabilityVersion++;
+    _snapshotVersion++;
     _loadedAssets = false;
     _loadedLiabilities = false;
     if (portfolioId == null) return;
@@ -425,6 +467,7 @@ class HomeViewModel extends ChangeNotifier {
       List<AssetEntity> assets,
     ) {
       _assets = assets;
+      _assetVersion++;
       _loadedAssets = true;
       _rebuild();
     });
@@ -432,89 +475,221 @@ class HomeViewModel extends ChangeNotifier {
         .observeForPortfolio(portfolioId)
         .listen((List<LiabilityEntity> liabilities) {
           _liabilities = liabilities;
+          _liabilityVersion++;
           _loadedLiabilities = true;
           _rebuild();
         });
     _snapshotSub = _snapshotRepository?.observeForPortfolio(portfolioId).listen(
       (List<PortfolioSnapshotEntity> snapshots) {
         _snapshots = snapshots;
+        _snapshotVersion++;
         _rebuild();
       },
     );
   }
 
-  List<AssetCategoryGroup> _buildAssetGroups(
+  TrendSeries? _resolveTrendSeries(String baseCurrency) {
+    if (_snapshotRepository == null) return null;
+    if (_memoSnapshotVersion == _snapshotVersion &&
+        _memoTrendConverterVersion == _converterVersion &&
+        _memoTrendCurrency == baseCurrency) {
+      return _memoTrendSeries;
+    }
+    _memoSnapshotVersion = _snapshotVersion;
+    _memoTrendConverterVersion = _converterVersion;
+    _memoTrendCurrency = baseCurrency;
+    return _memoTrendSeries = buildTrendSeries(
+      snapshots: _snapshots,
+      displayCurrency: baseCurrency,
+      converter: _converter,
+      range: TrendRange.threeMonths,
+    );
+  }
+
+  List<AssetCategoryGroup> _resolveAssetGroups(
     int portfolioId,
     String baseCurrency,
   ) {
+    final bool dataChanged =
+        _memoAssetVersion != _assetVersion ||
+        _memoAssetConverterVersion != _converterVersion ||
+        _memoAssetCurrency != baseCurrency;
+    if (dataChanged) {
+      _memoAssetVersion = _assetVersion;
+      _memoAssetConverterVersion = _converterVersion;
+      _memoAssetCurrency = baseCurrency;
+      final Map<AssetType, List<AssetEntity>> byType =
+          groupBy<AssetType, AssetEntity>(
+            _assets,
+            (AssetEntity a) => a.type.displayCategory,
+          );
+      final Map<AssetType, AssetCategoryGroup> groupMap =
+          <AssetType, AssetCategoryGroup>{};
+      final List<CategoryTotal> breakdown = <CategoryTotal>[];
+      double totalAssets = 0;
+      bool anyApprox = false;
+      byType.forEach((AssetType type, List<AssetEntity> items) {
+        final List<AssetLine> lines = <AssetLine>[];
+        double groupTotal = 0;
+        for (final AssetEntity asset in items) {
+          final bool canConvert = _converter.canConvertPair(
+            asset.currency,
+            baseCurrency,
+          );
+          if (!canConvert) anyApprox = true;
+          final double converted = _converter.convert(
+            asset.value,
+            asset.currency,
+            baseCurrency,
+          );
+          groupTotal += converted;
+          lines.add(
+            AssetLine(
+              asset: asset,
+              convertedValue: converted,
+              isConversionApproximate: asset.isPriced && !canConvert,
+            ),
+          );
+        }
+        totalAssets += groupTotal;
+        groupMap[type] = AssetCategoryGroup(
+          type: type,
+          total: groupTotal,
+          baseCurrency: baseCurrency,
+          items: lines,
+        );
+        breakdown.add(
+          CategoryTotal(
+            typeName: type.storageName,
+            label: items.first.type.displayName,
+            amount: groupTotal,
+            count: items.length,
+          ),
+        );
+      });
+      _memoAssetGroupMap = groupMap;
+      _memoAssetBreakdown = sortedByDescending<CategoryTotal>(
+        breakdown,
+        (CategoryTotal total) => total.amount,
+      );
+      _memoTotalAssets = totalAssets;
+      _memoAssetSummaryApprox = anyApprox;
+    }
+
     final List<String> savedOrder = _settingsRepository.categoryOrder(
       portfolioId,
       CategorySection.asset,
     );
+    if (!dataChanged &&
+        _memoAssetOrderPortfolioId == portfolioId &&
+        listEquals(_lastAssetCategoryOrder, savedOrder)) {
+      return _memoOrderedAssetGroups;
+    }
     _lastAssetCategoryOrder = savedOrder;
-    final Map<AssetType, List<AssetEntity>> byType =
-        groupBy<AssetType, AssetEntity>(
-          _assets,
-          (AssetEntity a) => a.type.displayCategory,
-        );
+    _memoAssetOrderPortfolioId = portfolioId;
     final List<AssetType> ordered = orderTypes<AssetType>(
-      byType.keys,
+      _memoAssetGroupMap.keys,
       savedOrder,
-      (key) => AssetType.fromName(key).displayCategory,
+      (String key) => AssetType.fromName(key).displayCategory,
     );
-    return <AssetCategoryGroup>[
-      for (final AssetType type in ordered)
-        () {
-          final List<AssetLine> lines = buildAssetLines(
-            byType[type]!,
-            _converter,
-            baseCurrency,
-          );
-          return AssetCategoryGroup(
-            type: type,
-            total: sumAssetLines(lines),
-            baseCurrency: baseCurrency,
-            items: lines,
-          );
-        }(),
-    ];
+    return _memoOrderedAssetGroups = List<AssetCategoryGroup>.unmodifiable(
+      <AssetCategoryGroup>[
+        for (final AssetType type in ordered) _memoAssetGroupMap[type]!,
+      ],
+    );
   }
 
-  List<LiabilityCategoryGroup> _buildLiabilityGroups(
+  List<LiabilityCategoryGroup> _resolveLiabilityGroups(
     int portfolioId,
     String baseCurrency,
   ) {
+    final bool dataChanged =
+        _memoLiabilityVersion != _liabilityVersion ||
+        _memoLiabilityConverterVersion != _converterVersion ||
+        _memoLiabilityCurrency != baseCurrency;
+    if (dataChanged) {
+      _memoLiabilityVersion = _liabilityVersion;
+      _memoLiabilityConverterVersion = _converterVersion;
+      _memoLiabilityCurrency = baseCurrency;
+      final Map<LiabilityType, List<LiabilityEntity>> byType =
+          groupBy<LiabilityType, LiabilityEntity>(
+            _liabilities,
+            (LiabilityEntity l) => l.type,
+          );
+      final Map<LiabilityType, LiabilityCategoryGroup> groupMap =
+          <LiabilityType, LiabilityCategoryGroup>{};
+      final List<CategoryTotal> breakdown = <CategoryTotal>[];
+      double totalLiabilities = 0;
+      bool anyApprox = false;
+      byType.forEach((LiabilityType type, List<LiabilityEntity> items) {
+        final List<LiabilityLine> lines = <LiabilityLine>[];
+        double groupTotal = 0;
+        for (final LiabilityEntity liability in items) {
+          final bool canConvert = _converter.canConvertPair(
+            liability.currency,
+            baseCurrency,
+          );
+          if (!canConvert) anyApprox = true;
+          final double converted = _converter.convert(
+            liability.value,
+            liability.currency,
+            baseCurrency,
+          );
+          groupTotal += converted;
+          lines.add(
+            LiabilityLine(
+              liability: liability,
+              convertedValue: converted,
+              isConversionApproximate: !canConvert,
+            ),
+          );
+        }
+        totalLiabilities += groupTotal;
+        groupMap[type] = LiabilityCategoryGroup(
+          type: type,
+          total: groupTotal,
+          baseCurrency: baseCurrency,
+          items: lines,
+        );
+        breakdown.add(
+          CategoryTotal(
+            typeName: type.storageName,
+            label: items.first.type.displayName,
+            amount: groupTotal,
+            count: items.length,
+          ),
+        );
+      });
+      _memoLiabilityGroupMap = groupMap;
+      _memoLiabilityBreakdown = sortedByDescending<CategoryTotal>(
+        breakdown,
+        (CategoryTotal total) => total.amount,
+      );
+      _memoTotalLiabilities = totalLiabilities;
+      _memoLiabilitySummaryApprox = anyApprox;
+    }
+
     final List<String> savedOrder = _settingsRepository.categoryOrder(
       portfolioId,
       CategorySection.liability,
     );
+    if (!dataChanged &&
+        _memoLiabilityOrderPortfolioId == portfolioId &&
+        listEquals(_lastLiabilityCategoryOrder, savedOrder)) {
+      return _memoOrderedLiabilityGroups;
+    }
     _lastLiabilityCategoryOrder = savedOrder;
-    final Map<LiabilityType, List<LiabilityEntity>> byType =
-        groupBy<LiabilityType, LiabilityEntity>(
-          _liabilities,
-          (LiabilityEntity l) => l.type,
-        );
+    _memoLiabilityOrderPortfolioId = portfolioId;
     final List<LiabilityType> ordered = orderTypes<LiabilityType>(
-      byType.keys,
+      _memoLiabilityGroupMap.keys,
       savedOrder,
       LiabilityType.fromName,
     );
-    return <LiabilityCategoryGroup>[
-      for (final LiabilityType type in ordered)
-        () {
-          final List<LiabilityLine> lines = buildLiabilityLines(
-            byType[type]!,
-            _converter,
-            baseCurrency,
-          );
-          return LiabilityCategoryGroup(
-            type: type,
-            total: sumLiabilityLines(lines),
-            baseCurrency: baseCurrency,
-            items: lines,
-          );
-        }(),
-    ];
+    return _memoOrderedLiabilityGroups =
+        List<LiabilityCategoryGroup>.unmodifiable(<LiabilityCategoryGroup>[
+          for (final LiabilityType type in ordered)
+            _memoLiabilityGroupMap[type]!,
+        ]);
   }
 
   @override

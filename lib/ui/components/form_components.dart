@@ -860,12 +860,7 @@ Future<String?> showCurrencyPickerDialog(
   title: 'Choose currency'.tr(context),
   searchPlaceholder: 'e.g. INR, USD, Euro, Yen'.tr(context),
   selected: selected,
-  options: <String>[
-    ...CurrencyUtil.commonCurrencies,
-    ...CurrencyUtil.allCurrencies.where(
-      (String code) => !CurrencyUtil.commonCurrencies.contains(code),
-    ),
-  ],
+  options: CurrencyUtil.pickerCurrencies,
   optionLabel: (String code) => '$code — ${CurrencyUtil.displayName(code)}',
   optionIcon: currencyIcon,
 );
@@ -936,6 +931,91 @@ class _SelectionPickerDialogState<T> extends State<_SelectionPickerDialog<T>> {
   final FocusNode _searchFocus = FocusNode();
   final ScrollController _scroll = ScrollController();
 
+  late List<
+    ({
+      T option,
+      String label,
+      String upperLabel,
+      String? subtitle,
+      String? upperSubtitle,
+    })
+  >
+  _indexedOptions;
+  String _cachedQuery = '';
+  late List<
+    ({
+      T option,
+      String label,
+      String upperLabel,
+      String? subtitle,
+      String? upperSubtitle,
+    })
+  >
+  _cachedResults;
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuildIndex();
+  }
+
+  @override
+  void didUpdateWidget(_SelectionPickerDialog<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.options, widget.options) ||
+        oldWidget.optionLabel != widget.optionLabel ||
+        oldWidget.optionSubtitle != widget.optionSubtitle) {
+      _rebuildIndex();
+    }
+  }
+
+  void _rebuildIndex() {
+    _indexedOptions =
+        <
+          ({
+            T option,
+            String label,
+            String upperLabel,
+            String? subtitle,
+            String? upperSubtitle,
+          })
+        >[
+          for (final T option in widget.options)
+            () {
+              final String label = widget.optionLabel(option);
+              final String? subtitle = widget.optionSubtitle?.call(option);
+              return (
+                option: option,
+                label: label,
+                upperLabel: label.toUpperCase(),
+                subtitle: subtitle,
+                upperSubtitle: subtitle?.toUpperCase(),
+              );
+            }(),
+        ];
+    _cachedQuery = '';
+    _cachedResults = _indexedOptions;
+    _applyQuery(_query.text);
+  }
+
+  void _applyQuery(String raw) {
+    final String normalized = raw.trim().toUpperCase();
+    if (normalized == _cachedQuery) return;
+    _cachedQuery = normalized;
+    if (normalized.isEmpty) {
+      _cachedResults = _indexedOptions;
+    } else {
+      _cachedResults = _indexedOptions
+          .where(
+            (entry) =>
+                entry.upperLabel.contains(normalized) ||
+                (entry.upperSubtitle != null &&
+                    entry.upperSubtitle!.contains(normalized)),
+          )
+          .toList(growable: false);
+    }
+  }
+
   @override
   void dispose() {
     _query.dispose();
@@ -944,25 +1024,25 @@ class _SelectionPickerDialogState<T> extends State<_SelectionPickerDialog<T>> {
     super.dispose();
   }
 
-  List<T> get _results {
-    final String query = _query.text.trim().toUpperCase();
-    if (query.isEmpty) return widget.options;
-    return widget.options
-        .where((T option) {
-          if (widget.optionLabel(option).toUpperCase().contains(query)) {
-            return true;
-          }
-          final String? subtitle = widget.optionSubtitle?.call(option);
-          return subtitle != null && subtitle.toUpperCase().contains(query);
-        })
-        .toList(growable: false);
-  }
-
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
-    final List<T> results = _results;
+    final List<
+      ({
+        T option,
+        String label,
+        String upperLabel,
+        String? subtitle,
+        String? upperSubtitle,
+      })
+    >
+    results = _cachedResults;
+    final double maxListHeight = widget.optionSubtitle != null ? 318 : 342;
+    // Small pickers shrink to fit their items; larger lists (e.g. 160+
+    // currencies) always exceed maxListHeight so lazy viewport rendering avoids
+    // laying out every item up front.
+    final bool shrinkWrap = results.length <= 6;
     final String searchLabel = 'Search'.tr(context);
     final Color boxBorder = canvasBoxBorderColor(colors);
     final OutlineInputBorder searchBorder = OutlineInputBorder(
@@ -1045,7 +1125,10 @@ class _SelectionPickerDialogState<T> extends State<_SelectionPickerDialog<T>> {
                 child: TextField(
                   controller: _query,
                   focusNode: _searchFocus,
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (String value) {
+                    _applyQuery(value);
+                    setState(() {});
+                  },
                   style: theme.textTheme.bodyLarge?.copyWith(
                     color: colors.onSurface,
                   ),
@@ -1068,6 +1151,7 @@ class _SelectionPickerDialogState<T> extends State<_SelectionPickerDialog<T>> {
                             visualDensity: VisualDensity.compact,
                             onPressed: () {
                               _query.clear();
+                              _applyQuery('');
                               setState(() {});
                               _searchFocus.requestFocus();
                             },
@@ -1094,9 +1178,7 @@ class _SelectionPickerDialogState<T> extends State<_SelectionPickerDialog<T>> {
             ],
             Flexible(
               child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: widget.optionSubtitle != null ? 318 : 342,
-                ),
+                constraints: BoxConstraints(maxHeight: maxListHeight),
                 child: results.isEmpty
                     ? Padding(
                         padding: const EdgeInsets.symmetric(
@@ -1119,21 +1201,22 @@ class _SelectionPickerDialogState<T> extends State<_SelectionPickerDialog<T>> {
                             child: ListView.builder(
                               controller: _scroll,
                               padding: EdgeInsets.zero,
-                              shrinkWrap: true,
+                              shrinkWrap: shrinkWrap,
                               itemCount: results.length,
                               itemBuilder: (BuildContext context, int index) {
-                                final T option = results[index];
+                                final entry = results[index];
+                                final T option = entry.option;
                                 final bool isSelected =
                                     option == widget.selected;
                                 final bool nextIsSelected =
                                     index + 1 < results.length &&
-                                    results[index + 1] == widget.selected;
+                                    results[index + 1].option ==
+                                        widget.selected;
                                 final bool showDivider =
                                     !isSelected &&
                                     !nextIsSelected &&
                                     index < results.length - 1;
-                                final String? subtitle = widget.optionSubtitle
-                                    ?.call(option);
+                                final String? subtitle = entry.subtitle;
                                 final bool hasSubtitle =
                                     subtitle != null && subtitle.isNotEmpty;
                                 final Widget tile = ListTile(
@@ -1157,7 +1240,7 @@ class _SelectionPickerDialogState<T> extends State<_SelectionPickerDialog<T>> {
                                           color: colors.primary,
                                         ),
                                   title: Text(
-                                    widget.optionLabel(option),
+                                    entry.label,
                                     style: theme.textTheme.bodyLarge?.copyWith(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w500,

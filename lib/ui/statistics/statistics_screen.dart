@@ -38,10 +38,10 @@ class StatisticsScreen extends StatefulWidget {
 
 class _StatisticsScreenState extends State<StatisticsScreen> {
   StatisticsViewModel? _viewModel;
-  int? _trendSelection;
-  int? _overviewSelection;
-  int? _assetsSelection;
-  int? _liabilitiesSelection;
+  final ValueNotifier<int?> _trendSelection = ValueNotifier<int?>(null);
+  final ValueNotifier<int?> _overviewSelection = ValueNotifier<int?>(null);
+  final ValueNotifier<int?> _assetsSelection = ValueNotifier<int?>(null);
+  final ValueNotifier<int?> _liabilitiesSelection = ValueNotifier<int?>(null);
 
   @override
   void didChangeDependencies() {
@@ -60,17 +60,19 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
   @override
   void dispose() {
+    _trendSelection.dispose();
+    _overviewSelection.dispose();
+    _assetsSelection.dispose();
+    _liabilitiesSelection.dispose();
     _viewModel?.dispose();
     super.dispose();
   }
 
   void _clearAllSelections() {
-    setState(() {
-      _trendSelection = null;
-      _overviewSelection = null;
-      _assetsSelection = null;
-      _liabilitiesSelection = null;
-    });
+    _trendSelection.value = null;
+    _overviewSelection.value = null;
+    _assetsSelection.value = null;
+    _liabilitiesSelection.value = null;
   }
 
   @override
@@ -140,107 +142,143 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                       right: 24,
                     ),
                     children: <Widget>[
-                      NetWorthTrendCard(
-                        series: state.trendSeries,
-                        hideBalances: state.hideBalances,
-                        simpleNetWorth: state.simpleNetWorth,
-                        showBreakdownSeries: state.showTrendBreakdown,
-                        snapshotCadence: state.snapshotCadence,
-                        tourKey: widget.showcaseTourKey,
-                        plotTourKey: widget.plotTourKey,
-                        compactTourSpotlight: compactTrendSpotlight,
-                        pinnedIndex: widget.previewState != null
-                            ? widget.previewSelectedIndex
-                            : _trendSelection,
-                        onPinnedIndexChanged: widget.previewState != null
-                            ? (_) {}
-                            : (int? index) =>
-                                  setState(() => _trendSelection = index),
-                        onRangeChanged: widget.previewState != null
-                            ? (_) {}
-                            : (TrendRange range) {
-                                setState(() => _trendSelection = null);
-                                viewModel.setTrendRange(range);
-                              },
-                        onToggleBreakdownSeries: widget.previewState != null
-                            ? () {}
-                            : viewModel.toggleTrendBreakdown,
+                      ValueListenableBuilder<int?>(
+                        valueListenable: _trendSelection,
+                        builder:
+                            (BuildContext context, int? trendSelection, _) =>
+                                NetWorthTrendCard(
+                                  series: state.trendSeries,
+                                  hideBalances: state.hideBalances,
+                                  simpleNetWorth: state.simpleNetWorth,
+                                  showBreakdownSeries: state.showTrendBreakdown,
+                                  snapshotCadence: state.snapshotCadence,
+                                  tourKey: widget.showcaseTourKey,
+                                  plotTourKey: widget.plotTourKey,
+                                  compactTourSpotlight: compactTrendSpotlight,
+                                  pinnedIndex: widget.previewState != null
+                                      ? widget.previewSelectedIndex
+                                      : trendSelection,
+                                  onPinnedIndexChanged:
+                                      widget.previewState != null
+                                      ? (_) {}
+                                      : (int? index) =>
+                                            _trendSelection.value = index,
+                                  onRangeChanged: widget.previewState != null
+                                      ? (_) {}
+                                      : (TrendRange range) {
+                                          _trendSelection.value = null;
+                                          viewModel.setTrendRange(range);
+                                        },
+                                  onToggleBreakdownSeries:
+                                      widget.previewState != null
+                                      ? () {}
+                                      : viewModel.toggleTrendBreakdown,
+                                ),
                       ),
                       if (state.hasHoldings) ...<Widget>[
                         const SizedBox(height: 16),
-                        _ChartCard(
-                          title: 'Overview'.tr(context),
-                          subtitle: 'Assets vs. liabilities'.tr(context),
-                          slices: <PieSlice>[
-                            if (state.totalAssets > 0)
-                              PieSlice(
-                                'Assets'.tr(context),
-                                state.totalAssets,
-                                finance.positive,
+                        ValueListenableBuilder<int?>(
+                          valueListenable: _overviewSelection,
+                          builder:
+                              (
+                                BuildContext context,
+                                int? overviewSelection,
+                                _,
+                              ) => _ChartCard(
+                                title: 'Overview'.tr(context),
+                                subtitle: 'Assets vs. liabilities'.tr(context),
+                                slices: <PieSlice>[
+                                  if (state.totalAssets > 0)
+                                    PieSlice(
+                                      'Assets'.tr(context),
+                                      state.totalAssets,
+                                      finance.positive,
+                                    ),
+                                  if (state.totalLiabilities > 0)
+                                    PieSlice(
+                                      'Liabilities'.tr(context),
+                                      state.totalLiabilities,
+                                      finance.negative,
+                                    ),
+                                ],
+                                defaultCenterLabel: 'Net worth'.tr(context),
+                                defaultCenterValue: state.netWorth,
+                                baseCurrency: state.baseCurrency,
+                                hideBalances: state.hideBalances,
+                                selectedIndex: overviewSelection,
+                                onSelectedChange: (int? index) =>
+                                    _overviewSelection.value = index,
                               ),
-                            if (state.totalLiabilities > 0)
-                              PieSlice(
-                                'Liabilities'.tr(context),
-                                state.totalLiabilities,
-                                finance.negative,
-                              ),
-                          ],
-                          defaultCenterLabel: 'Net worth'.tr(context),
-                          defaultCenterValue: state.netWorth,
-                          baseCurrency: state.baseCurrency,
-                          hideBalances: state.hideBalances,
-                          selectedIndex: _overviewSelection,
-                          onSelectedChange: (int? index) =>
-                              setState(() => _overviewSelection = index),
                         ),
                       ],
                       if (state.hasAssets) ...<Widget>[
                         const SizedBox(height: 16),
-                        _ChartCard(
-                          title: 'Assets'.tr(context),
-                          subtitle: 'By type'.tr(context),
-                          slices: <PieSlice>[
-                            for (int i = 0; i < state.assetsByType.length; i++)
-                              PieSlice(
-                                state.assetsByType[i].label.tr(context),
-                                state.assetsByType[i].amount,
-                                assetChartColorAt(i, dark: dark),
-                              ),
-                          ],
-                          defaultCenterLabel: 'Assets'.tr(context),
-                          defaultCenterValue: state.totalAssets,
-                          baseCurrency: state.baseCurrency,
-                          hideBalances: state.hideBalances,
-                          selectedIndex: _assetsSelection,
-                          onSelectedChange: (int? index) =>
-                              setState(() => _assetsSelection = index),
+                        ValueListenableBuilder<int?>(
+                          valueListenable: _assetsSelection,
+                          builder:
+                              (BuildContext context, int? assetsSelection, _) =>
+                                  _ChartCard(
+                                    title: 'Assets'.tr(context),
+                                    subtitle: 'By type'.tr(context),
+                                    slices: <PieSlice>[
+                                      for (
+                                        int i = 0;
+                                        i < state.assetsByType.length;
+                                        i++
+                                      )
+                                        PieSlice(
+                                          state.assetsByType[i].label.tr(
+                                            context,
+                                          ),
+                                          state.assetsByType[i].amount,
+                                          assetChartColorAt(i, dark: dark),
+                                        ),
+                                    ],
+                                    defaultCenterLabel: 'Assets'.tr(context),
+                                    defaultCenterValue: state.totalAssets,
+                                    baseCurrency: state.baseCurrency,
+                                    hideBalances: state.hideBalances,
+                                    selectedIndex: assetsSelection,
+                                    onSelectedChange: (int? index) =>
+                                        _assetsSelection.value = index,
+                                  ),
                         ),
                       ],
                       if (state.hasLiabilities) ...<Widget>[
                         const SizedBox(height: 16),
-                        _ChartCard(
-                          title: 'Liabilities'.tr(context),
-                          subtitle: 'By type'.tr(context),
-                          isLiabilityCard: true,
-                          slices: <PieSlice>[
-                            for (
-                              int i = 0;
-                              i < state.liabilitiesByType.length;
-                              i++
-                            )
-                              PieSlice(
-                                state.liabilitiesByType[i].label.tr(context),
-                                state.liabilitiesByType[i].amount,
-                                liabilityChartColorAt(i, dark: dark),
+                        ValueListenableBuilder<int?>(
+                          valueListenable: _liabilitiesSelection,
+                          builder:
+                              (
+                                BuildContext context,
+                                int? liabilitiesSelection,
+                                _,
+                              ) => _ChartCard(
+                                title: 'Liabilities'.tr(context),
+                                subtitle: 'By type'.tr(context),
+                                isLiabilityCard: true,
+                                slices: <PieSlice>[
+                                  for (
+                                    int i = 0;
+                                    i < state.liabilitiesByType.length;
+                                    i++
+                                  )
+                                    PieSlice(
+                                      state.liabilitiesByType[i].label.tr(
+                                        context,
+                                      ),
+                                      state.liabilitiesByType[i].amount,
+                                      liabilityChartColorAt(i, dark: dark),
+                                    ),
+                                ],
+                                defaultCenterLabel: 'Liabilities'.tr(context),
+                                defaultCenterValue: state.totalLiabilities,
+                                baseCurrency: state.baseCurrency,
+                                hideBalances: state.hideBalances,
+                                selectedIndex: liabilitiesSelection,
+                                onSelectedChange: (int? index) =>
+                                    _liabilitiesSelection.value = index,
                               ),
-                          ],
-                          defaultCenterLabel: 'Liabilities'.tr(context),
-                          defaultCenterValue: state.totalLiabilities,
-                          baseCurrency: state.baseCurrency,
-                          hideBalances: state.hideBalances,
-                          selectedIndex: _liabilitiesSelection,
-                          onSelectedChange: (int? index) =>
-                              setState(() => _liabilitiesSelection = index),
                         ),
                       ],
                     ],
