@@ -46,7 +46,6 @@ class HoldingGroupList<T> extends StatelessWidget {
 
   List<T> get sorted {
     if (sort == HoldingSort.custom) return items;
-    final List<T> result = List<T>.of(items);
     if (sort == HoldingSort.nameAscending ||
         sort == HoldingSort.nameDescending) {
       final List<({T item, String lower})> keyed = <({T item, String lower})>[
@@ -60,6 +59,7 @@ class HoldingGroupList<T> extends StatelessWidget {
       );
       return <T>[for (final entry in keyed) entry.item];
     }
+    final List<T> result = List<T>.of(items);
     result.sort((T a, T b) {
       if (priced(a) != priced(b)) return priced(a) ? -1 : 1;
       final int comparison = value(a).compareTo(value(b));

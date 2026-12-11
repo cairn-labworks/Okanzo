@@ -112,10 +112,36 @@ class _DelayedObserveFxRateDao extends FakeFxRateDao {
 
   final Completer<List<FxRateEntity>> initialLoad =
       Completer<List<FxRateEntity>>();
+  Completer<void>? upsertGate;
+  Completer<List<FxRateEntity>>? getAllGate;
+  Completer<int?>? latestTimestampGate;
+  bool failNextUpsert = false;
 
   @override
   Stream<List<FxRateEntity>> observeAll() async* {
     yield await initialLoad.future;
+  }
+
+  @override
+  Future<List<FxRateEntity>> getAll() async {
+    if (getAllGate != null) return getAllGate!.future;
+    return super.getAll();
+  }
+
+  @override
+  Future<int?> latestTimestamp() async {
+    if (latestTimestampGate != null) return latestTimestampGate!.future;
+    return super.latestTimestamp();
+  }
+
+  @override
+  Future<void> upsertAll(List<FxRateEntity> rates) async {
+    if (upsertGate != null) await upsertGate!.future;
+    if (failNextUpsert) {
+      failNextUpsert = false;
+      throw StateError('Disk write failed');
+    }
+    await super.upsertAll(rates);
   }
 }
 
@@ -412,5 +438,137 @@ void main() {
       90,
     );
     await sub.cancel();
+  });
+
+  test('FxRepository.converter delivers rates to new subscribers during unchanged-rate refresh and after failed upsertAll', () async {
+    final _DelayedObserveFxRateDao dao = _DelayedObserveFxRateDao(
+      const <String, double>{'EUR': 0.5},
+    );
+    final Completer<void> upsertGate = Completer<void>();
+    dao.upsertGate = upsertGate;
+    final FxRepository repository = FxRepository(
+      dao,
+      FxApi(
+        client: MockClient(
+          (_) async =>
+              http.Response('{"result":"success","rates":{"EUR":0.5}}', 200),
+        ),
+      ),
+    );
+
+    final List<double> first = <double>[];
+    final StreamSubscription<CurrencyConverter> sub1 = repository.converter
+        .listen(
+          (CurrencyConverter c) => first.add(c.convert(100, 'USD', 'EUR')),
+        );
+    dao.initialLoad.complete(const <FxRateEntity>[
+      FxRateEntity(currency: 'EUR', unitsPerUsd: 0.5, timestamp: 1),
+    ]);
+    await Future<void>.delayed(Duration.zero);
+    expect(first, <double>[50]);
+
+    // Start an unchanged-rate refresh and subscribe a second listener mid-upsert.
+    final Future<Result<void>> refresh = repository.refreshRates();
+    await Future<void>.delayed(Duration.zero);
+
+    final List<double> second = <double>[];
+    final StreamSubscription<CurrencyConverter> sub2 = repository.converter
+        .listen(
+          (CurrencyConverter c) => second.add(c.convert(100, 'USD', 'EUR')),
+        );
+    upsertGate.complete();
+    expect((await refresh).isSuccess, isTrue);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(second, <double>[50]);
+    await sub1.cancel();
+    await sub2.cancel();
+
+    // Failed upsertAll preserves cached rates and does not stall later subscribers.
+    dao.upsertGate = null;
+    dao.failNextUpsert = true;
+    expect((await repository.refreshRates()).isFailure, isTrue);
+    final List<double> third = <double>[];
+    final StreamSubscription<CurrencyConverter> sub3 = repository.converter
+        .listen(
+          (CurrencyConverter c) => third.add(c.convert(100, 'USD', 'EUR')),
+        );
+    await Future<void>.delayed(Duration.zero);
+    expect(third, <double>[50]);
+    await sub3.cancel();
+  });
+
+  test('currentConverter and latestTimestamp do not overwrite fresher refreshRates cache with stale in-flight reads', () async {
+    final _DelayedObserveFxRateDao dao = _DelayedObserveFxRateDao(
+      const <String, double>{'EUR': 0.5},
+    );
+    final Completer<List<FxRateEntity>> getAllGate =
+        Completer<List<FxRateEntity>>();
+    final Completer<int?> tsGate = Completer<int?>();
+    dao.getAllGate = getAllGate;
+    dao.latestTimestampGate = tsGate;
+
+    final FxRepository repository = FxRepository(
+      dao,
+      FxApi(
+        client: MockClient(
+          (_) async =>
+              http.Response('{"result":"success","rates":{"EUR":0.9}}', 200),
+        ),
+      ),
+    );
+
+    final Future<CurrencyConverter> staleConverterFuture = repository
+        .currentConverter();
+    final Future<int?> staleTsFuture = repository.latestTimestamp();
+
+    // Concurrent refresh commits newer rate (0.9) and fresh timestamp.
+    expect((await repository.refreshRates()).isSuccess, isTrue);
+    final int? freshTs = await repository.latestTimestamp();
+    expect(freshTs, greaterThan(1000));
+
+    // Now the older DAO reads complete with stale data.
+    getAllGate.complete(const <FxRateEntity>[
+      FxRateEntity(currency: 'EUR', unitsPerUsd: 0.5, timestamp: 1),
+    ]);
+    tsGate.complete(1);
+
+    expect((await staleConverterFuture).convert(100, 'USD', 'EUR'), 90);
+    expect(await staleTsFuture, freshTs);
+    expect(
+      (await repository.currentConverter()).convert(100, 'USD', 'EUR'),
+      90,
+    );
+    expect(await repository.latestTimestamp(), freshTs);
+  });
+
+  test('convertAmount does not fire a second refreshRates call when awaited refresh succeeded without target currency', () async {
+    int requests = 0;
+    final Completer<http.Response> gate = Completer<http.Response>();
+    final FxRepository repository = FxRepository(
+      FakeFxRateDao(const <String, double>{}),
+      FxApi(
+        client: MockClient((_) {
+          requests++;
+          return gate.future;
+        }),
+      ),
+    );
+
+    final Future<Result<void>> refreshFuture = repository.refreshRates();
+    final Future<Result<double>> convertFuture = repository.convertAmount(
+      100,
+      'USD',
+      'XYZ',
+    );
+    gate.complete(
+      http.Response('{"result":"success","rates":{"EUR":0.5}}', 200),
+    );
+    expect((await refreshFuture).isSuccess, isTrue);
+    final Result<double> result = await convertFuture;
+
+    expect(result.isFailure, isTrue);
+    expect(result.errorMessage, 'Exchange rates unavailable for USD/XYZ');
+    expect(requests, 1);
   });
 }

@@ -19,7 +19,6 @@ class FxRepository {
   final FxApi _api;
   final Future<void> Function()? _onRatesUpdated;
   CurrencyConverter? _cachedConverter;
-  CurrencyConverter? _lastBroadcastConverter;
   int? _cachedLatestTimestamp;
   int _writeRevision = 0;
   Future<CurrencyConverter>? _inFlightLoad;
@@ -96,11 +95,6 @@ class FxRepository {
   }
 
   void _broadcastConverter(CurrencyConverter next) {
-    final CurrencyConverter? previous = _lastBroadcastConverter;
-    if (previous != null && mapEquals(previous.unitsPerUsd, next.unitsPerUsd)) {
-      return;
-    }
-    _lastBroadcastConverter = next;
     final StreamController<CurrencyConverter>? controller =
         _converterController;
     if (controller != null && controller.hasListener && !controller.isClosed) {
@@ -119,7 +113,16 @@ class FxRepository {
     if (cached != null) return Future<CurrencyConverter>.value(cached);
     final Future<CurrencyConverter>? pending = _inFlightLoad;
     if (pending != null) return pending;
-    final Future<CurrencyConverter> load = _dao.getAll().then(_toConverter);
+    final int startedWriteRevision = _writeRevision;
+    final Future<CurrencyConverter> load = _dao.getAll().then((
+      List<FxRateEntity> rates,
+    ) {
+      if (_writeRevision != startedWriteRevision) {
+        final CurrencyConverter? fresher = _cachedConverter;
+        if (fresher != null) return fresher;
+      }
+      return _toConverter(rates);
+    });
     _inFlightLoad = load;
     return load.whenComplete(() {
       if (identical(_inFlightLoad, load)) {
@@ -131,7 +134,11 @@ class FxRepository {
   Future<int?> latestTimestamp() async {
     final int? cached = _cachedLatestTimestamp;
     if (cached != null) return cached;
+    final int startedWriteRevision = _writeRevision;
     final int? latest = await _dao.latestTimestamp();
+    if (_writeRevision != startedWriteRevision) {
+      return _cachedLatestTimestamp;
+    }
     if (latest != null) _cachedLatestTimestamp = latest;
     return latest;
   }
@@ -154,20 +161,23 @@ class FxRepository {
     }
     CurrencyConverter rates = await currentConverter();
     if (!rates.canConvert(from) || !rates.canConvert(to)) {
-      if (pendingResult != null && pendingResult.isFailure) {
-        return Result<double>.failure(
-          pendingResult.errorMessage!,
-          isOffline: pendingResult.isOffline,
-        );
+      if (pendingResult != null) {
+        if (pendingResult.isFailure) {
+          return Result<double>.failure(
+            pendingResult.errorMessage!,
+            isOffline: pendingResult.isOffline,
+          );
+        }
+      } else {
+        final Result<void> refreshed = await refreshRates();
+        if (refreshed.isFailure) {
+          return Result<double>.failure(
+            refreshed.errorMessage!,
+            isOffline: refreshed.isOffline,
+          );
+        }
+        rates = await currentConverter();
       }
-      final Result<void> refreshed = await refreshRates();
-      if (refreshed.isFailure) {
-        return Result<double>.failure(
-          refreshed.errorMessage!,
-          isOffline: refreshed.isOffline,
-        );
-      }
-      rates = await currentConverter();
     }
     if (!rates.canConvert(from) || !rates.canConvert(to)) {
       return Result<double>.failure('Exchange rates unavailable for $from/$to');
@@ -207,8 +217,6 @@ class FxRepository {
             timestamp: now,
           ),
       ];
-      _cachedConverter = null;
-      _cachedLatestTimestamp = null;
       await _dao.upsertAll(entities);
       _writeRevision++;
       final CurrencyConverter fresh = _toConverter(entities);
