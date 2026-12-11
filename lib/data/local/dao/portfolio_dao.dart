@@ -110,6 +110,7 @@ class PortfolioDao {
       Tables.portfolios,
       Tables.assets,
       Tables.liabilities,
+      Tables.portfolioSnapshots,
     });
   }
 

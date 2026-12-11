@@ -11,6 +11,7 @@ class Tables {
   static const String assets = 'assets';
   static const String liabilities = 'liabilities';
   static const String fxRates = 'fx_rates';
+  static const String portfolioSnapshots = 'portfolio_snapshots';
 }
 
 /// The encrypted SQLCipher database holding every portfolio, asset, liability
@@ -26,7 +27,7 @@ class AppDatabase {
   /// The pre-rebrand database filename. Kept only so upgrading users' data can
   /// be migrated to [databaseName] (see AppContainer); it is not a brand name.
   static const String legacyDatabaseName = 'mywealth.db';
-  static const int schemaVersion = 5;
+  static const int schemaVersion = 6;
 
   final Database db;
 
@@ -111,6 +112,14 @@ class AppDatabase {
         await txn.execute(
           'ALTER TABLE assets ADD COLUMN useTotalValue INTEGER NOT NULL DEFAULT 0',
         );
+        await txn.execute('PRAGMA user_version = 5');
+      });
+    }
+    if (currentVersion < 6) {
+      await db.transaction((Transaction txn) async {
+        for (final String statement in _snapshotTableStatements) {
+          await txn.execute(statement);
+        }
         await txn.execute('PRAGMA user_version = $schemaVersion');
       });
     }
@@ -196,6 +205,24 @@ class AppDatabase {
         'unitsPerUsd REAL NOT NULL, '
         'timestamp INTEGER NOT NULL, '
         'PRIMARY KEY(currency))',
+    ..._snapshotTableStatements,
+  ];
+
+  static const List<String> _snapshotTableStatements = <String>[
+    'CREATE TABLE IF NOT EXISTS portfolio_snapshots ('
+        'id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, '
+        'portfolioId INTEGER NOT NULL, '
+        'snapshotDate TEXT NOT NULL, '
+        'totalAssets REAL NOT NULL, '
+        'totalLiabilities REAL NOT NULL, '
+        'netWorth REAL NOT NULL, '
+        'baseCurrency TEXT NOT NULL, '
+        'updatedAt INTEGER NOT NULL, '
+        'FOREIGN KEY(portfolioId) REFERENCES portfolios(id) '
+        'ON UPDATE NO ACTION ON DELETE CASCADE)',
+    'CREATE UNIQUE INDEX IF NOT EXISTS '
+        'index_portfolio_snapshots_portfolioId_date '
+        'ON portfolio_snapshots (portfolioId, snapshotDate ASC)',
   ];
 
   static const List<String> _orderingIndexStatements = <String>[

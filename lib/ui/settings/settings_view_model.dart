@@ -7,9 +7,11 @@ import '../../data/backup/backup_repository.dart';
 import '../../data/local/entity/portfolio_entity.dart';
 import '../../data/repository/fx_repository.dart';
 import '../../data/repository/portfolio_repository.dart';
+import '../../data/repository/portfolio_snapshot_repository.dart';
 import '../../data/repository/settings_repository.dart';
 import '../../domain/model/app_language.dart';
 import '../../domain/model/app_theme.dart';
+import '../../domain/model/snapshot_cadence.dart';
 import '../../domain/model/theme_mode.dart';
 import '../../util/result.dart';
 
@@ -19,10 +21,12 @@ class SettingsViewModel extends ChangeNotifier {
     required PortfolioRepository portfolioRepository,
     required FxRepository fxRepository,
     required BackupRepository backupRepository,
+    PortfolioSnapshotRepository? snapshotRepository,
   }) : _settingsRepository = settingsRepository,
        _portfolioRepository = portfolioRepository,
        _fxRepository = fxRepository,
        _backupRepository = backupRepository,
+       _snapshotRepository = snapshotRepository,
        _settings = settingsRepository.current {
     _settingsSub = settingsRepository.settings.listen((AppSettings settings) {
       _settings = settings;
@@ -41,6 +45,7 @@ class SettingsViewModel extends ChangeNotifier {
   final PortfolioRepository _portfolioRepository;
   final FxRepository _fxRepository;
   final BackupRepository _backupRepository;
+  final PortfolioSnapshotRepository? _snapshotRepository;
 
   StreamSubscription<AppSettings>? _settingsSub;
   StreamSubscription<List<PortfolioEntity>>? _portfolioSub;
@@ -79,11 +84,26 @@ class SettingsViewModel extends ChangeNotifier {
   Future<void> setLanguage(AppLanguage language) =>
       _settingsRepository.setLanguage(language);
 
+  Future<void> setSnapshotCadence(SnapshotCadence cadence) async {
+    await _settingsRepository.setSnapshotCadence(cadence);
+    try {
+      await _snapshotRepository?.recordAllPortfolios();
+    } on Object {
+      // Snapshot recording is non-fatal when changing snapshot cadence.
+    }
+  }
+
   Future<void> markWhatsNewSeen(String version) =>
       _settingsRepository.setLastSeenVersion(version);
 
-  void setBaseCurrency(String code) =>
-      unawaited(_settingsRepository.setBaseCurrency(code));
+  void setBaseCurrency(String code) => unawaited(() async {
+    await _settingsRepository.setBaseCurrency(code);
+    try {
+      await _snapshotRepository?.recordAllPortfolios();
+    } on Object {
+      // Snapshot recording is non-fatal when switching base currency.
+    }
+  }());
 
   Future<void> setSimpleNetWorth(bool enabled) async {
     if (_savingSimpleNetWorth) return;

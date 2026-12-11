@@ -158,6 +158,8 @@ class _AppShellState extends State<AppShell> {
               onManagePortfolios: () =>
                   _select(TopLevelDestination.portfolios.index),
               onOpenSettings: _openSettings,
+              onOpenStatistics: () =>
+                  _select(TopLevelDestination.statistics.index),
               showBrandMark: !useRail,
             ),
             _index == TopLevelDestination.statistics.index

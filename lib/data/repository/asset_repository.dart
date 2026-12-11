@@ -22,11 +22,28 @@ class PriceRefreshResult {
 }
 
 class AssetRepository {
-  const AssetRepository(this._dao, this._stockPriceService, this._fxRepository);
+  const AssetRepository(
+    this._dao,
+    this._stockPriceService,
+    this._fxRepository, {
+    Future<void> Function(int portfolioId)? onPortfolioChanged,
+  }) : _onPortfolioChanged = onPortfolioChanged;
 
   final AssetDao _dao;
   final StockPriceService _stockPriceService;
   final FxRepository _fxRepository;
+  final Future<void> Function(int portfolioId)? _onPortfolioChanged;
+
+  Future<void> _notifyPortfolioChanged(int portfolioId) async {
+    final Future<void> Function(int portfolioId)? callback =
+        _onPortfolioChanged;
+    if (callback == null) return;
+    try {
+      await callback(portfolioId);
+    } on Object {
+      // Snapshot recording must never interrupt holding writes or refreshes.
+    }
+  }
 
   Stream<List<AssetEntity>> observeForPortfolio(int portfolioId) =>
       _dao.observeForPortfolio(portfolioId);
@@ -42,16 +59,26 @@ class AssetRepository {
     final AssetEntity stamped = asset.copyWith(
       updatedAt: DateTime.now().millisecondsSinceEpoch,
     );
+    final int id;
     if (asset.id == 0) {
       final int position =
           await _dao.maxPosition(asset.portfolioId, asset.type) + 1;
-      return _dao.insert(stamped.copyWith(position: position));
+      id = await _dao.insert(stamped.copyWith(position: position));
+    } else {
+      await _dao.update(stamped);
+      id = asset.id;
     }
-    await _dao.update(stamped);
-    return asset.id;
+    await _notifyPortfolioChanged(asset.portfolioId);
+    return id;
   }
 
-  Future<void> delete(int id) => _dao.deleteById(id);
+  Future<void> delete(int id) async {
+    final AssetEntity? existing = await _dao.getById(id);
+    await _dao.deleteById(id);
+    if (existing != null) {
+      await _notifyPortfolioChanged(existing.portfolioId);
+    }
+  }
 
   /// Persists a new custom order for a set of assets (typically one type).
   Future<void> updateOrder(List<int> orderedIds) =>
@@ -197,6 +224,7 @@ class AssetRepository {
         if (written == 0) {
           return Result<double>.failure('Metal holding changed; refresh again');
         }
+        await _notifyPortfolioChanged(asset.portfolioId);
       }
       return rate;
     }
@@ -223,6 +251,7 @@ class AssetRepository {
       currency: quote.value.currency,
       name: _backfillName(asset, quote.value),
     );
+    await _notifyPortfolioChanged(asset.portfolioId);
     return Result<double>.success(quote.value.price);
   }
 
@@ -341,6 +370,9 @@ class AssetRepository {
       updates,
       expectedMetals: expectedMetals,
     );
+    if (updated > 0) {
+      await _notifyPortfolioChanged(portfolioId);
+    }
     failed += updates.length - updated;
     return PriceRefreshResult(
       updated: updated,

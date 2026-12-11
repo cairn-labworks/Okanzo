@@ -44,6 +44,7 @@ class BackupPortfolio {
     required this.isDefault,
     required this.assets,
     required this.liabilities,
+    this.snapshots,
   });
 
   factory BackupPortfolio.fromJson(Map<String, Object?> json) =>
@@ -58,12 +59,17 @@ class BackupPortfolio {
             ?.whereType<Map<String, Object?>>()
             .map(BackupLiability.fromJson)
             .toList(growable: false),
+        snapshots: (json['snapshots'] as List<Object?>?)
+            ?.whereType<Map<String, Object?>>()
+            .map(BackupSnapshot.fromJson)
+            .toList(growable: false),
       );
 
   final String name;
   final bool isDefault;
   final List<BackupAsset>? assets;
   final List<BackupLiability>? liabilities;
+  final List<BackupSnapshot>? snapshots;
 
   Map<String, Object?> toJson() => <String, Object?>{
     'name': name,
@@ -76,6 +82,10 @@ class BackupPortfolio {
       'liabilities': <Object?>[
         for (final BackupLiability liability in liabilities!)
           liability.toJson(),
+      ],
+    if (snapshots != null && snapshots!.isNotEmpty)
+      'snapshots': <Object?>[
+        for (final BackupSnapshot snapshot in snapshots!) snapshot.toJson(),
       ],
   };
 }
@@ -196,15 +206,63 @@ class BackupLiability {
   };
 }
 
+class BackupSnapshot {
+  const BackupSnapshot({
+    required this.snapshotDate,
+    required this.totalAssets,
+    required this.totalLiabilities,
+    required this.netWorth,
+    required this.baseCurrency,
+    this.updatedAt,
+  });
+
+  factory BackupSnapshot.fromJson(Map<String, Object?> json) {
+    final Object? rawDate = json['snapshotDate'];
+    final Object? rawAssets = json['totalAssets'];
+    final Object? rawLiabilities = json['totalLiabilities'];
+    final Object? rawNetWorth = json['netWorth'];
+    final Object? rawCurrency = json['baseCurrency'];
+    final Object? rawUpdatedAt = json['updatedAt'];
+    return BackupSnapshot(
+      snapshotDate: rawDate is String ? rawDate : '',
+      totalAssets: rawAssets is num ? rawAssets.toDouble() : double.nan,
+      totalLiabilities: rawLiabilities is num
+          ? rawLiabilities.toDouble()
+          : double.nan,
+      netWorth: rawNetWorth is num ? rawNetWorth.toDouble() : double.nan,
+      baseCurrency: rawCurrency is String ? rawCurrency : '',
+      updatedAt: rawUpdatedAt is num ? rawUpdatedAt.toInt() : null,
+    );
+  }
+
+  final String snapshotDate;
+  final double totalAssets;
+  final double totalLiabilities;
+  final double netWorth;
+  final String baseCurrency;
+  final int? updatedAt;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'snapshotDate': snapshotDate,
+    'totalAssets': totalAssets,
+    'totalLiabilities': totalLiabilities,
+    'netWorth': netWorth,
+    'baseCurrency': baseCurrency,
+    if (updatedAt != null) 'updatedAt': updatedAt,
+  };
+}
+
 /// Counts of everything created by an import.
 class ImportResult {
   const ImportResult({
     required this.portfolios,
     required this.assets,
     required this.liabilities,
+    this.snapshots = 0,
   });
 
   final int portfolios;
   final int assets;
   final int liabilities;
+  final int snapshots;
 }

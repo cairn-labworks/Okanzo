@@ -5,14 +5,18 @@ import 'package:flutter/foundation.dart';
 import '../../data/local/entity/asset_entity.dart';
 import '../../data/local/entity/liability_entity.dart';
 import '../../data/local/entity/portfolio_entity.dart';
+import '../../data/local/entity/portfolio_snapshot_entity.dart';
 import '../../data/repository/asset_repository.dart';
 import '../../data/repository/currency_converter.dart';
 import '../../data/repository/fx_repository.dart';
 import '../../data/repository/liability_repository.dart';
 import '../../data/repository/portfolio_repository.dart';
+import '../../data/repository/portfolio_snapshot_repository.dart';
 import '../../data/repository/settings_repository.dart';
 import '../../domain/model/asset_type.dart';
 import '../../domain/model/liability_type.dart';
+import '../../domain/model/net_worth_trend.dart';
+import '../../domain/model/snapshot_cadence.dart';
 import '../../util/category_order.dart';
 import '../../util/collections.dart';
 
@@ -36,21 +40,32 @@ class StatisticsState {
     this.activePortfolio,
     this.baseCurrency = 'USD',
     this.hideBalances = false,
+    this.simpleNetWorth = false,
     this.totalAssets = 0.0,
     this.totalLiabilities = 0.0,
     this.assetsByType = const <TypeAmount>[],
     this.liabilitiesByType = const <TypeAmount>[],
-  });
+    TrendSeries? trendSeries,
+    this.showTrendBreakdown = false,
+    this.snapshotCadence = SnapshotCadence.daily,
+  }) : _trendSeries = trendSeries;
 
   final bool loading;
   final List<PortfolioEntity> portfolios;
   final PortfolioEntity? activePortfolio;
   final String baseCurrency;
   final bool hideBalances;
+  final bool simpleNetWorth;
   final double totalAssets;
   final double totalLiabilities;
   final List<TypeAmount> assetsByType;
   final List<TypeAmount> liabilitiesByType;
+  final TrendSeries? _trendSeries;
+  final bool showTrendBreakdown;
+  final SnapshotCadence snapshotCadence;
+
+  TrendSeries get trendSeries =>
+      _trendSeries ?? TrendSeries.empty(displayCurrency: baseCurrency);
 
   double get netWorth => totalAssets - totalLiabilities;
 
@@ -58,7 +73,9 @@ class StatisticsState {
 
   bool get hasLiabilities => liabilitiesByType.isNotEmpty;
 
-  bool get hasAnything => hasAssets || hasLiabilities;
+  bool get hasHoldings => hasAssets || hasLiabilities;
+
+  bool get hasAnything => hasHoldings || !trendSeries.isEmpty;
 }
 
 class StatisticsViewModel extends ChangeNotifier {
@@ -68,11 +85,13 @@ class StatisticsViewModel extends ChangeNotifier {
     required AssetRepository assetRepository,
     required LiabilityRepository liabilityRepository,
     required FxRepository fxRepository,
+    PortfolioSnapshotRepository? snapshotRepository,
   }) : _settingsRepository = settingsRepository,
        _portfolioRepository = portfolioRepository,
        _assetRepository = assetRepository,
        _liabilityRepository = liabilityRepository,
-       _fxRepository = fxRepository {
+       _fxRepository = fxRepository,
+       _snapshotRepository = snapshotRepository {
     _start();
   }
 
@@ -81,21 +100,28 @@ class StatisticsViewModel extends ChangeNotifier {
   final AssetRepository _assetRepository;
   final LiabilityRepository _liabilityRepository;
   final FxRepository _fxRepository;
+  final PortfolioSnapshotRepository? _snapshotRepository;
 
   StreamSubscription<AppSettings>? _settingsSub;
   StreamSubscription<List<PortfolioEntity>>? _portfolioSub;
   StreamSubscription<CurrencyConverter>? _converterSub;
   StreamSubscription<List<AssetEntity>>? _assetSub;
   StreamSubscription<List<LiabilityEntity>>? _liabilitySub;
+  StreamSubscription<List<PortfolioSnapshotEntity>>? _snapshotSub;
 
   AppSettings? _settings;
   List<PortfolioEntity> _portfolios = const <PortfolioEntity>[];
   CurrencyConverter _converter = const CurrencyConverter.empty();
   List<AssetEntity> _assets = const <AssetEntity>[];
   List<LiabilityEntity> _liabilities = const <LiabilityEntity>[];
+  List<PortfolioSnapshotEntity> _snapshots = const <PortfolioSnapshotEntity>[];
+  TrendRange _trendRange = TrendRange.threeMonths;
+  bool _showTrendBreakdown = false;
   int? _defaultPortfolioId;
   int? _watchedPortfolioId;
   bool _loadedPortfolios = false;
+  final Set<int> _recordedPortfolioIds = <int>{};
+  bool _disposed = false;
 
   StatisticsState _state = const StatisticsState();
 
@@ -108,7 +134,9 @@ class StatisticsViewModel extends ChangeNotifier {
       if (previous != null &&
           previous.selectedPortfolioId == settings.selectedPortfolioId &&
           previous.baseCurrency == settings.baseCurrency &&
-          previous.hideBalances == settings.hideBalances) {
+          previous.hideBalances == settings.hideBalances &&
+          previous.simpleNetWorth == settings.simpleNetWorth &&
+          previous.snapshotCadence == settings.snapshotCadence) {
         return;
       }
       _rebuild();
@@ -144,7 +172,19 @@ class StatisticsViewModel extends ChangeNotifier {
   void toggleHideBalances() =>
       unawaited(_settingsRepository.setHideBalances(!_state.hideBalances));
 
+  void setTrendRange(TrendRange range) {
+    if (_trendRange == range) return;
+    _trendRange = range;
+    _rebuild();
+  }
+
+  void toggleTrendBreakdown() {
+    _showTrendBreakdown = !_showTrendBreakdown;
+    _rebuild();
+  }
+
   void _rebuild() {
+    if (_disposed) return;
     final AppSettings? settings = _settings;
     if (settings == null || !_loadedPortfolios) return;
 
@@ -160,9 +200,20 @@ class StatisticsViewModel extends ChangeNotifier {
         portfolios: _portfolios,
         baseCurrency: settings.baseCurrency,
         hideBalances: settings.hideBalances,
+        simpleNetWorth: settings.simpleNetWorth,
+        showTrendBreakdown: _showTrendBreakdown,
+        snapshotCadence: settings.snapshotCadence,
       );
       notifyListeners();
       return;
+    }
+
+    if (_snapshotRepository != null && _recordedPortfolioIds.add(active.id)) {
+      unawaited(
+        _snapshotRepository
+            .recordForPortfolio(active.id)
+            .catchError((Object _) {}),
+      );
     }
 
     final String base = settings.baseCurrency;
@@ -181,6 +232,12 @@ class StatisticsViewModel extends ChangeNotifier {
           (LiabilityType t) => t.storageName,
           (LiabilityEntity l) => _converter.convert(l.value, l.currency, base),
         );
+    final TrendSeries trendSeries = buildTrendSeries(
+      snapshots: _snapshots,
+      displayCurrency: base,
+      converter: _converter,
+      range: _trendRange,
+    );
 
     _state = StatisticsState(
       loading: false,
@@ -188,10 +245,14 @@ class StatisticsViewModel extends ChangeNotifier {
       activePortfolio: active,
       baseCurrency: base,
       hideBalances: settings.hideBalances,
+      simpleNetWorth: settings.simpleNetWorth,
       totalAssets: _sum(assetsByType),
       totalLiabilities: _sum(liabilitiesByType),
       assetsByType: assetsByType,
       liabilitiesByType: liabilitiesByType,
+      trendSeries: trendSeries,
+      showTrendBreakdown: _showTrendBreakdown,
+      snapshotCadence: settings.snapshotCadence,
     );
     notifyListeners();
   }
@@ -239,8 +300,10 @@ class StatisticsViewModel extends ChangeNotifier {
     _watchedPortfolioId = portfolioId;
     _assetSub?.cancel();
     _liabilitySub?.cancel();
+    _snapshotSub?.cancel();
     _assets = const <AssetEntity>[];
     _liabilities = const <LiabilityEntity>[];
+    _snapshots = const <PortfolioSnapshotEntity>[];
     if (portfolioId == null) return;
     _assetSub = _assetRepository.observeForPortfolio(portfolioId).listen((
       List<AssetEntity> assets,
@@ -254,15 +317,23 @@ class StatisticsViewModel extends ChangeNotifier {
           _liabilities = liabilities;
           _rebuild();
         });
+    _snapshotSub = _snapshotRepository?.observeForPortfolio(portfolioId).listen(
+      (List<PortfolioSnapshotEntity> snapshots) {
+        _snapshots = snapshots;
+        _rebuild();
+      },
+    );
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _settingsSub?.cancel();
     _portfolioSub?.cancel();
     _converterSub?.cancel();
     _assetSub?.cancel();
     _liabilitySub?.cancel();
+    _snapshotSub?.cancel();
     super.dispose();
   }
 }

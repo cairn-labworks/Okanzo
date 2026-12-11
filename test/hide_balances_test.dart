@@ -13,6 +13,7 @@ import 'package:okanzo/data/repository/currency_converter.dart';
 import 'package:okanzo/data/repository/fx_repository.dart';
 import 'package:okanzo/data/repository/liability_repository.dart';
 import 'package:okanzo/data/repository/portfolio_repository.dart';
+import 'package:okanzo/data/repository/portfolio_snapshot_repository.dart';
 import 'package:okanzo/data/repository/settings_repository.dart';
 import 'package:okanzo/di/app_container.dart';
 import 'package:okanzo/domain/model/app_theme.dart';
@@ -34,6 +35,7 @@ import 'package:okanzo/util/result.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'helpers/fake_biometric_authenticator.dart';
+import 'helpers/fake_snapshot_repository.dart';
 
 typedef CaptureScreenshot = Future<void> Function(
   WidgetTester tester,
@@ -249,6 +251,10 @@ class _Container extends Fake implements AppContainer {
 
   @override
   final FxRepository fxRepository = _Fx();
+
+  @override
+  final PortfolioSnapshotRepository snapshotRepository =
+      FakeSnapshotRepository();
 
   @override
   final BackupRepository backupRepository = _Backups();
