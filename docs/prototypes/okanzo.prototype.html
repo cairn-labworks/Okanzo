@@ -698,6 +698,7 @@ body[data-resolved-theme="dark"] .tone-tile.is-neg { background: color-mix(in sr
 .trend-breakdown {
   display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px;
 }
+.device[data-large="true"] .trend-breakdown { grid-template-columns: 1fr; }
 .trend-chip {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
   padding: 7px 10px; border-radius: 12px; font-size: 0.72em; min-width: 0;
@@ -3372,7 +3373,7 @@ function startGuidedTour() {
     homeTab:'asset',filterOpen:false,quickFind:'',filterCollapsed:{},portfolioMenuOpen:false,portfolioCardMenu:null,
     hidden:false,errors:{},message:'',addLayout:'expand',addOpen:false,busy:false,phase:'details',
     portfolios:['Personal','Family','Business'],expanded:{},sorts:{},statSelections:{overview:null,assets:null,liabilities:null},
-    trendRange:'3M',trendShowSeries:false,trendPinnedIndex:null,
+    trendPlacement:'hybrid',trendRange:'3M',trendShowSeries:false,trendPinnedIndex:null,
     snapshots:{Personal:tourTrendSnapshots,Family:[],Business:[]},
     holdings:[
       {id:-101,portfolio:'Personal',kind:'asset',type:'stock',name:'Apple Inc.',quoteName:'Apple Inc.',symbol:'AAPL',exchange:'us',quantity:'240',price:225.83,amount:54200,currency,priced:true,order:0},
@@ -3460,6 +3461,11 @@ function showGuidedTourSteps() {
     </div><button class="tour-back" data-action="tour-close-menu">Close</button>`, '#tour-step-picker');
 }
 
+function guidedTourTargetSelector(step,layer) {
+  const compactTrend=step.target==='statistics'&&(layer.clientHeight<720||document.getElementById('device').dataset.large==='true');
+  return compactTrend&&step.tapSelector?step.tapSelector:step.selector;
+}
+
 function renderGuidedTour() {
   const layer=document.getElementById('tour-layer'),step=GUIDED_TOUR_STEPS[guidedTour.index],last=guidedTour.index===GUIDED_TOUR_STEPS.length-1;
   layer.hidden=false;
@@ -3483,7 +3489,7 @@ function renderGuidedTour() {
   document.getElementById('tour-tap').hidden=state.reducedMotion||[0,6].includes(guidedTour.index);
   guidedTour.observer.disconnect();
   guidedTour.observer.observe(document.getElementById('device'));
-  const target=document.querySelector('#app '+step.selector);
+  const target=document.querySelector('#app '+guidedTourTargetSelector(step,layer));
   if(target)guidedTour.observer.observe(target);
   positionGuidedTour();
   requestGuidedTourLayout();
@@ -3497,8 +3503,7 @@ function requestGuidedTourLayout() {
 
 function positionGuidedTour() {
   const layer=document.getElementById('tour-layer'),step=GUIDED_TOUR_STEPS[guidedTour.index];
-  const compactTrend=step.target==='statistics'&&(layer.clientHeight<720||parseFloat(getComputedStyle(document.documentElement).fontSize)>20);
-  const target=document.querySelector('#app '+(compactTrend&&step.tapSelector?step.tapSelector:step.selector));
+  const target=document.querySelector('#app '+guidedTourTargetSelector(step,layer));
   if(!target){stopGuidedTour();state.message='The tour target is unavailable. Please try again.';render();announce(state.message);return;}
   const scroll=target.closest('.app-scroll');
   if(scroll){
