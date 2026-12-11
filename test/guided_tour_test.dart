@@ -23,6 +23,7 @@ import 'package:okanzo/domain/model/asset_type.dart';
 import 'package:okanzo/domain/model/guided_tour.dart';
 import 'package:okanzo/domain/model/liability_type.dart';
 import 'package:okanzo/domain/model/release_notes.dart';
+import 'package:okanzo/domain/model/theme_mode.dart';
 import 'package:okanzo/l10n/app_localizations.dart';
 import 'package:okanzo/main.dart';
 import 'package:okanzo/ui/components/form_components.dart';
@@ -40,6 +41,7 @@ import 'package:okanzo/ui/navigation/guided_tour_view_model.dart';
 import 'package:okanzo/ui/portfolio/portfolio_screen.dart';
 import 'package:okanzo/ui/settings/settings_screen.dart';
 import 'package:okanzo/ui/statistics/statistics_screen.dart';
+import 'package:okanzo/ui/theme/app_material.dart';
 import 'package:okanzo/ui/theme/theme.dart';
 import 'package:okanzo/util/app_lock_coordinator.dart';
 import 'package:okanzo/util/result.dart';
@@ -676,17 +678,43 @@ void main() {
     }
 
     testWidgets(
-      'Net worth over time tour step keeps tip unobstructed on phone and short wide windows',
+      'Net worth over time tour step keeps tip and Next button unobstructed across phone viewports with system bars and short wide windows',
       (WidgetTester tester) async {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetDevicePixelRatio);
         addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetPadding);
+        addTearDown(tester.view.resetViewPadding);
 
-        for (final Size viewport in const <Size>[
-          Size(390, 844),
-          Size(840, 550),
-        ]) {
-          tester.view.physicalSize = viewport;
+        for (final ({Size size, FakeViewPadding insets, bool expectFullCard})
+            scenario
+            in const <
+              ({Size size, FakeViewPadding insets, bool expectFullCard})
+            >[
+              (
+                size: Size(390, 844),
+                insets: FakeViewPadding.zero,
+                expectFullCard: true,
+              ),
+              (
+                size: Size(360, 740),
+                insets: FakeViewPadding(top: 40, bottom: 48),
+                expectFullCard: false,
+              ),
+              (
+                size: Size(390, 780),
+                insets: FakeViewPadding(top: 40, bottom: 48),
+                expectFullCard: false,
+              ),
+              (
+                size: Size(840, 550),
+                insets: FakeViewPadding.zero,
+                expectFullCard: false,
+              ),
+            ]) {
+          tester.view.physicalSize = scenario.size;
+          tester.view.padding = scenario.insets;
+          tester.view.viewPadding = scenario.insets;
           SharedPreferences.setMockInitialValues(<String, Object>{
             'base_currency': 'USD',
           });
@@ -716,7 +744,13 @@ void main() {
           final Rect tip = _tourTip(tester);
           final Rect highlight = _tourHighlight(tester);
           expect(tip.overlaps(highlight), isFalse);
-          if (viewport.height >= 720) {
+          final Finder primaryButton = find.byKey(
+            const ValueKey<String>('guided-tour-primary'),
+          );
+          final Rect primaryRect = tester.getRect(primaryButton);
+          expect(primaryRect.top, greaterThanOrEqualTo(tip.top));
+          expect(primaryRect.bottom, lessThanOrEqualTo(tip.bottom));
+          if (scenario.expectFullCard) {
             expect(
               highlight.height,
               greaterThanOrEqualTo(
@@ -729,10 +763,44 @@ void main() {
               lessThan(tester.getRect(find.byType(NetWorthTrendCard)).height),
             );
           }
-          await tester.tap(find.text('Next'));
+          await tester.tap(primaryButton);
           await tester.pumpAndSettle();
           expect(find.text('7 of 8'), findsOneWidget);
         }
+      },
+    );
+
+    testWidgets(
+      'OLED Dark lifts the Guided Tour coach card and pointer above true black',
+      (WidgetTester tester) async {
+        await repository.setAppearanceMode(AppThemeMode.oledDark);
+        await tester.pumpWidget(
+          AppScope(
+            container: _TourTestContainer(repository),
+            child: const OkanzoApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Start tour'));
+        await tester.pumpAndSettle();
+
+        final BuildContext cardContext = tester.element(
+          find.byKey(const ValueKey<String>('guided-tour-card')),
+        );
+        final Color expectedColor = Theme.of(cardContext)
+            .colorScheme
+            .surfaceContainerLow;
+        expect(expectedColor, isNot(Colors.black));
+
+        final Material card = tester.widget<Material>(
+          find.byKey(const ValueKey<String>('guided-tour-card')),
+        );
+        expect(card.color, expectedColor);
+
+        final DecoratedBox pointer = tester.widget<DecoratedBox>(
+          find.byKey(const ValueKey<String>('guided-tour-pointer')),
+        );
+        expect((pointer.decoration as BoxDecoration).color, expectedColor);
       },
     );
 
@@ -2006,14 +2074,17 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(SettingsScreen), findsOneWidget);
         expect(find.byType(ListTile), findsNWidgets(5));
+        final Finder tourCard = find.byKey(
+          const ValueKey<String>('settings-guided-tour-card'),
+        );
+        expect(tourCard, findsOneWidget);
+        expect(tester.widget(tourCard), isA<AppCard>());
         expect(
-          find.byKey(const ValueKey<String>('settings-guided-tour-card')),
+          find.descendant(of: tourCard, matching: find.byType(AppSurface)),
           findsOneWidget,
         );
 
-        await tester.tap(
-          find.byKey(const ValueKey<String>('settings-guided-tour-card')),
-        );
+        await tester.tap(tourCard);
         await tester.pumpAndSettle();
         expect(find.byType(SettingsScreen), findsNothing);
         expect(find.byType(HomeScreen), findsOneWidget);

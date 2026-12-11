@@ -399,6 +399,7 @@ body[data-style="liquid-glass"]:not([data-mode="oled-dark"]) .device::before {
 .tour-back { padding: 0 8px; color: var(--accent); }
 .tour-footer .tour-next { width: auto; padding: 0 14px; display: inline-flex; align-items: center; gap: 8px; }
 .tour-pointer { position: absolute; z-index: 1; width: 12px; height: 12px; background: var(--bg); border: 0.8px solid var(--line); transform: rotate(45deg); pointer-events: none; }
+body[data-mode="oled-dark"] :is(.tour-tip, .tour-pointer) { background: var(--surface); }
 .tour-tap { position: absolute; z-index: 1; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); border: 1.5px solid white; pointer-events: none; animation: tour-tap 1200ms linear both; }
 .tour-tap span { width: 10px; height: 10px; border-radius: 50%; background: white; }
 .tour-tap::after { content: ""; position: absolute; inset: -4px; border: 2px solid white; border-radius: 50%; animation: tour-ripple 1200ms linear both; }
@@ -3462,7 +3463,8 @@ function showGuidedTourSteps() {
 }
 
 function guidedTourTargetSelector(step,layer) {
-  const compactTrend=step.target==='statistics'&&(layer.clientHeight<720||document.getElementById('device').dataset.large==='true');
+  const statusBar=document.querySelector('#device .status-bar')?.offsetHeight||0;
+  const compactTrend=step.target==='statistics'&&((layer.clientHeight-statusBar)<780||document.getElementById('device').dataset.large==='true');
   return compactTrend&&step.tapSelector?step.tapSelector:step.selector;
 }
 

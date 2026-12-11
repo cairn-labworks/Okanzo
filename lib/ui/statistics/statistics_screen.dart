@@ -82,9 +82,12 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       listenable: viewModel,
       builder: (BuildContext context, _) {
         final StatisticsState state = widget.previewState ?? viewModel.state;
+        final double usableHeight =
+            MediaQuery.sizeOf(context).height -
+            MediaQuery.viewPaddingOf(context).vertical;
         final bool compactTrendSpotlight =
             widget.showcaseTourKey != null &&
-            (MediaQuery.sizeOf(context).height < 720 ||
+            (usableHeight < 780 ||
                 MediaQuery.textScalerOf(context).scale(1) > 1.3);
         return Scaffold(
           appBar: AppBar(

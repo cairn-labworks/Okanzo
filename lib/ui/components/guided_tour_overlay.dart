@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../domain/model/guided_tour.dart';
 import '../../l10n/app_localizations.dart';
+import '../theme/app_material.dart';
 import '../theme/theme.dart';
 import 'type_icons.dart';
 
@@ -469,8 +470,11 @@ class _GuidedTourOverlayState extends State<GuidedTourOverlay>
                               child: Transform.rotate(
                                 angle: math.pi / 4,
                                 child: DecoratedBox(
+                                  key: const ValueKey<String>(
+                                    'guided-tour-pointer',
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: colors.surface,
+                                    color: appDialogBackgroundColor(context),
                                     border: Border.all(
                                       color: colors.outlineVariant,
                                       width: 0.8,
@@ -767,7 +771,7 @@ class _CoachCard extends StatelessWidget {
       liveRegion: true,
       child: Material(
         key: const ValueKey<String>('guided-tour-card'),
-        color: colors.surface,
+        color: appDialogBackgroundColor(context),
         elevation: 8,
         shadowColor: Colors.black.withValues(alpha: 0.35),
         shape: RoundedRectangleBorder(

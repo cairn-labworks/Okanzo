@@ -1464,7 +1464,7 @@ class _SettingsActionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    return Card(
+    return AppCard(
       key: cardKey,
       clipBehavior: Clip.antiAlias,
       child: Semantics(
