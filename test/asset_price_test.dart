@@ -173,6 +173,9 @@ class _PriceTransaction implements Transaction {
   final _Database database;
 
   @override
+  Batch batch() => _PriceBatch(database);
+
+  @override
   Future<int> update(
     String table,
     Map<String, Object?> values, {
@@ -180,6 +183,48 @@ class _PriceTransaction implements Transaction {
     List<Object?>? whereArgs,
     ConflictAlgorithm? conflictAlgorithm,
   }) => database.update(table, values, where: where, whereArgs: whereArgs);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _PriceBatch implements Batch {
+  _PriceBatch(this._database);
+
+  final _Database _database;
+  final List<Future<Object?> Function()> _ops = <Future<Object?> Function()>[];
+
+  @override
+  void update(
+    String table,
+    Map<String, Object?> values, {
+    String? where,
+    List<Object?>? whereArgs,
+    ConflictAlgorithm? conflictAlgorithm,
+  }) {
+    _ops.add(
+      () => _database.update(
+        table,
+        values,
+        where: where,
+        whereArgs: whereArgs,
+        conflictAlgorithm: conflictAlgorithm,
+      ),
+    );
+  }
+
+  @override
+  Future<List<Object?>> commit({
+    bool? exclusive,
+    bool? noResult,
+    bool? continueOnError,
+  }) async {
+    final List<Object?> results = <Object?>[];
+    for (final Future<Object?> Function() op in _ops) {
+      results.add(await op());
+    }
+    return noResult == true ? const <Object?>[] : results;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

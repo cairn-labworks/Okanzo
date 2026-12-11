@@ -315,8 +315,53 @@ class _RecordingTxn extends Fake implements Transaction {
       _db.rawInsert(sql, arguments);
 
   @override
+  Batch batch() => _RecordingBatch(_db);
+
+  @override
   Future<int> rawUpdate(String sql, [List<Object?>? arguments]) =>
       _db.rawUpdate(sql, arguments);
+}
+
+class _RecordingBatch extends Fake implements Batch {
+  _RecordingBatch(this._db);
+
+  final _RecordingDb _db;
+  final List<Future<Object?> Function()> _ops = <Future<Object?> Function()>[];
+
+  @override
+  void insert(
+    String table,
+    Map<String, Object?> values, {
+    String? nullColumnHack,
+    ConflictAlgorithm? conflictAlgorithm,
+  }) {
+    _ops.add(
+      () => _db.insert(
+        table,
+        values,
+        nullColumnHack: nullColumnHack,
+        conflictAlgorithm: conflictAlgorithm,
+      ),
+    );
+  }
+
+  @override
+  void rawInsert(String sql, [List<Object?>? arguments]) {
+    _ops.add(() => _db.rawInsert(sql, arguments));
+  }
+
+  @override
+  Future<List<Object?>> commit({
+    bool? exclusive,
+    bool? noResult,
+    bool? continueOnError,
+  }) async {
+    final List<Object?> results = <Object?>[];
+    for (final Future<Object?> Function() op in _ops) {
+      results.add(await op());
+    }
+    return noResult == true ? const <Object?>[] : results;
+  }
 }
 
 class _InMemoryPortfolioDao extends Fake implements PortfolioDao {

@@ -37,12 +37,26 @@ class BackupRepository {
     for (final int id in portfolioIds) {
       final PortfolioEntity? portfolio = await _portfolioDao.getById(id);
       if (portfolio == null) continue;
-      final List<AssetEntity> assets = await _assetDao.getForPortfolio(id);
-      final List<LiabilityEntity> liabilities = await _liabilityDao
+      final Future<List<AssetEntity>> assetsFuture = _assetDao.getForPortfolio(
+        id,
+      );
+      final Future<List<LiabilityEntity>> liabilitiesFuture = _liabilityDao
           .getForPortfolio(id);
-      final List<PortfolioSnapshotEntity> snapshots = _snapshotDao == null
-          ? const <PortfolioSnapshotEntity>[]
-          : await _snapshotDao.getForPortfolio(id);
+      final Future<List<PortfolioSnapshotEntity>> snapshotsFuture =
+          _snapshotDao == null
+          ? Future<List<PortfolioSnapshotEntity>>.value(
+              const <PortfolioSnapshotEntity>[],
+            )
+          : _snapshotDao.getForPortfolio(id);
+      final (
+        List<AssetEntity> assets,
+        List<LiabilityEntity> liabilities,
+        List<PortfolioSnapshotEntity> snapshots,
+      ) = await (
+        assetsFuture,
+        liabilitiesFuture,
+        snapshotsFuture,
+      ).wait;
       portfolios.add(
         BackupPortfolio(
           name: portfolio.name,
@@ -129,57 +143,66 @@ class BackupRepository {
           ).toMap(),
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
-        for (final BackupAsset asset
-            in portfolio.assets ?? const <BackupAsset>[]) {
-          await txn.insert(
-            Tables.assets,
-            backupToAsset(asset, portfolioId, now).toMap(),
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
-          assetCount++;
-        }
-        for (final BackupLiability liability
-            in portfolio.liabilities ?? const <BackupLiability>[]) {
-          await txn.insert(
-            Tables.liabilities,
-            backupToLiability(liability, portfolioId, now).toMap(),
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
-          liabilityCount++;
-        }
-        final Set<String> importedDates = <String>{};
-        for (final BackupSnapshot snapshot
-            in portfolio.snapshots ?? const <BackupSnapshot>[]) {
-          final PortfolioSnapshotEntity? entity = backupToSnapshot(
-            snapshot,
-            portfolioId,
-            now,
-          );
-          if (entity == null) continue;
-          await txn.rawInsert(
-            'INSERT INTO ${Tables.portfolioSnapshots} '
-            '(portfolioId, snapshotDate, totalAssets, totalLiabilities, '
-            'netWorth, baseCurrency, updatedAt) '
-            'VALUES (?, ?, ?, ?, ?, ?, ?) '
-            'ON CONFLICT(portfolioId, snapshotDate) DO UPDATE SET '
-            'totalAssets = excluded.totalAssets, '
-            'totalLiabilities = excluded.totalLiabilities, '
-            'netWorth = excluded.netWorth, '
-            'baseCurrency = excluded.baseCurrency, '
-            'updatedAt = excluded.updatedAt',
-            <Object?>[
-              entity.portfolioId,
-              entity.snapshotDate,
-              entity.totalAssets,
-              entity.totalLiabilities,
-              entity.netWorth,
-              entity.baseCurrency,
-              entity.updatedAt,
-            ],
-          );
-          if (importedDates.add(entity.snapshotDate)) {
-            snapshotCount++;
+        final List<BackupAsset> portfolioAssets =
+            portfolio.assets ?? const <BackupAsset>[];
+        final List<BackupLiability> portfolioLiabilities =
+            portfolio.liabilities ?? const <BackupLiability>[];
+        final List<BackupSnapshot> portfolioSnapshots =
+            portfolio.snapshots ?? const <BackupSnapshot>[];
+        if (portfolioAssets.isNotEmpty ||
+            portfolioLiabilities.isNotEmpty ||
+            portfolioSnapshots.isNotEmpty) {
+          final Batch batch = txn.batch();
+          for (final BackupAsset asset in portfolioAssets) {
+            batch.insert(
+              Tables.assets,
+              backupToAsset(asset, portfolioId, now).toMap(),
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+            assetCount++;
           }
+          for (final BackupLiability liability in portfolioLiabilities) {
+            batch.insert(
+              Tables.liabilities,
+              backupToLiability(liability, portfolioId, now).toMap(),
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+            liabilityCount++;
+          }
+          final Set<String> importedDates = <String>{};
+          for (final BackupSnapshot snapshot in portfolioSnapshots) {
+            final PortfolioSnapshotEntity? entity = backupToSnapshot(
+              snapshot,
+              portfolioId,
+              now,
+            );
+            if (entity == null) continue;
+            batch.rawInsert(
+              'INSERT INTO ${Tables.portfolioSnapshots} '
+              '(portfolioId, snapshotDate, totalAssets, totalLiabilities, '
+              'netWorth, baseCurrency, updatedAt) '
+              'VALUES (?, ?, ?, ?, ?, ?, ?) '
+              'ON CONFLICT(portfolioId, snapshotDate) DO UPDATE SET '
+              'totalAssets = excluded.totalAssets, '
+              'totalLiabilities = excluded.totalLiabilities, '
+              'netWorth = excluded.netWorth, '
+              'baseCurrency = excluded.baseCurrency, '
+              'updatedAt = excluded.updatedAt',
+              <Object?>[
+                entity.portfolioId,
+                entity.snapshotDate,
+                entity.totalAssets,
+                entity.totalLiabilities,
+                entity.netWorth,
+                entity.baseCurrency,
+                entity.updatedAt,
+              ],
+            );
+            if (importedDates.add(entity.snapshotDate)) {
+              snapshotCount++;
+            }
+          }
+          await batch.commit(noResult: true);
         }
       }
 

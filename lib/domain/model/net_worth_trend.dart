@@ -201,20 +201,20 @@ class TrendSeries {
   );
 }
 
-/// Converts raw [snapshots] into [displayCurrency] using [converter] and slices
-/// them for [range], keeping one preceding anchor point when available so the
-/// rendered curve spans smoothly across the window's leading edge.
-TrendSeries buildTrendSeries({
+/// Converts raw [snapshots] into sorted [TrendPoint]s in [displayCurrency].
+///
+/// Separate from [sliceTrendSeries] so callers can cache converted points and
+/// switch [TrendRange] windows without re-parsing dates or re-converting FX.
+List<TrendPoint> convertTrendPoints({
   required List<PortfolioSnapshotEntity> snapshots,
   required String displayCurrency,
   required CurrencyConverter converter,
-  required TrendRange range,
 }) {
-  if (snapshots.isEmpty) {
-    return TrendSeries.empty(displayCurrency: displayCurrency, range: range);
-  }
+  if (snapshots.isEmpty) return const <TrendPoint>[];
 
   final List<TrendPoint> converted = <TrendPoint>[];
+  bool alreadySorted = true;
+  DateTime? previousDate;
   for (final PortfolioSnapshotEntity snap in snapshots) {
     final DateTime? parsed = PortfolioSnapshotEntity.parseLocalDay(
       snap.snapshotDate,
@@ -225,6 +225,10 @@ TrendSeries buildTrendSeries({
         !snap.netWorth.isFinite) {
       continue;
     }
+    if (previousDate != null && parsed.isBefore(previousDate)) {
+      alreadySorted = false;
+    }
+    previousDate = parsed;
     final bool isConverted = snap.baseCurrency != displayCurrency;
     final bool approximate =
         isConverted &&
@@ -259,14 +263,27 @@ TrendSeries buildTrendSeries({
     );
   }
 
-  if (converted.isEmpty) {
+  if (converted.isEmpty) return const <TrendPoint>[];
+  if (!alreadySorted) {
+    converted.sort((TrendPoint a, TrendPoint b) => a.date.compareTo(b.date));
+  }
+  return List<TrendPoint>.unmodifiable(converted);
+}
+
+/// Slices pre-converted, ascending-date [sortedPoints] for [range], keeping
+/// one preceding anchor point when available so the rendered curve spans
+/// smoothly across the window's leading edge.
+TrendSeries sliceTrendSeries({
+  required List<TrendPoint> sortedPoints,
+  required String displayCurrency,
+  required TrendRange range,
+}) {
+  if (sortedPoints.isEmpty) {
     return TrendSeries.empty(displayCurrency: displayCurrency, range: range);
   }
 
-  converted.sort((TrendPoint a, TrendPoint b) => a.date.compareTo(b.date));
-
-  final DateTime oldest = converted.first.date;
-  final DateTime latest = converted.last.date;
+  final DateTime oldest = sortedPoints.first.date;
+  final DateTime latest = sortedPoints.last.date;
   final int totalSpanDays = math.max(
     0,
     PortfolioSnapshotEntity.calendarDaysBetween(oldest, latest),
@@ -276,42 +293,55 @@ TrendSeries buildTrendSeries({
   bool shorterThanRange = false;
   final int? windowDays = range.days;
   if (windowDays == null) {
-    visible = List<TrendPoint>.unmodifiable(converted);
+    visible = sortedPoints;
   } else {
     final DateTime cutoff = PortfolioSnapshotEntity.addCalendarDays(
       latest,
       -windowDays,
     );
-    int startIndex = converted.indexWhere(
-      (TrendPoint point) => !point.date.isBefore(cutoff),
-    );
-    if (startIndex < 0) startIndex = converted.length - 1;
+    // Binary search for the first point on or after [cutoff].
+    int low = 0;
+    int high = sortedPoints.length;
+    while (low < high) {
+      final int mid = (low + high) >> 1;
+      if (sortedPoints[mid].date.isBefore(cutoff)) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    int startIndex = low < sortedPoints.length ? low : sortedPoints.length - 1;
     // Include one anchor snapshot immediately before cutoff when it is close
     // enough (at most 1 month before cutoff) so weekly/monthly history still
     // bridges the window boundary without stretching short ranges across years.
     final int maxAnchorLagDays = math.min(windowDays, 31);
     if (startIndex > 0 &&
-        converted[startIndex].date.isAfter(cutoff) &&
+        sortedPoints[startIndex].date.isAfter(cutoff) &&
         PortfolioSnapshotEntity.calendarDaysBetween(
-              converted[startIndex - 1].date,
+              sortedPoints[startIndex - 1].date,
               cutoff,
             ) <=
             maxAnchorLagDays) {
       startIndex--;
     }
-    visible = List<TrendPoint>.unmodifiable(converted.sublist(startIndex));
+    visible = startIndex == 0
+        ? sortedPoints
+        : List<TrendPoint>.unmodifiable(sortedPoints.sublist(startIndex));
     shorterThanRange = totalSpanDays < windowDays - 2;
   }
 
-  final bool hasConvertedPoints = visible.any((TrendPoint p) => p.isConverted);
-  final bool hasApproximate = visible.any(
-    (TrendPoint p) => p.isConversionApproximate,
-  );
+  bool hasConvertedPoints = false;
+  bool hasApproximate = false;
+  for (final TrendPoint p in visible) {
+    if (p.isConverted) hasConvertedPoints = true;
+    if (p.isConversionApproximate) hasApproximate = true;
+    if (hasConvertedPoints && hasApproximate) break;
+  }
 
   return TrendSeries(
     range: range,
     displayCurrency: displayCurrency,
-    allPoints: List<TrendPoint>.unmodifiable(converted),
+    allPoints: sortedPoints,
     visiblePoints: visible,
     totalSpanDays: totalSpanDays,
     isShorterThanRange: shorterThanRange,
@@ -319,6 +349,24 @@ TrendSeries buildTrendSeries({
     hasApproximateConversions: hasApproximate,
   );
 }
+
+/// Converts raw [snapshots] into [displayCurrency] using [converter] and slices
+/// them for [range], keeping one preceding anchor point when available so the
+/// rendered curve spans smoothly across the window's leading edge.
+TrendSeries buildTrendSeries({
+  required List<PortfolioSnapshotEntity> snapshots,
+  required String displayCurrency,
+  required CurrencyConverter converter,
+  required TrendRange range,
+}) => sliceTrendSeries(
+  sortedPoints: convertTrendPoints(
+    snapshots: snapshots,
+    displayCurrency: displayCurrency,
+    converter: converter,
+  ),
+  displayCurrency: displayCurrency,
+  range: range,
+);
 
 /// A cubic Bézier segment `(c1x, c1y) -> (c2x, c2y) -> (x2, y2)` computed by
 /// the Fritsch-Carlson monotone cubic Hermite spline solver (no overshoot).

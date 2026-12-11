@@ -2,6 +2,11 @@ import 'package:intl/intl.dart';
 
 import '../l10n/app_localizations.dart';
 
+final Map<String, DateFormat> _relativeDateFormatCache = <String, DateFormat>{};
+
+DateFormat _yMMMdForLocale(String locale) => _relativeDateFormatCache
+    .putIfAbsent(locale, () => DateFormat.yMMMd(locale));
+
 /// Human-friendly "time ago" label for the exchange-rate timestamp.
 ///
 /// Mirrors Android's `DateUtils.getRelativeTimeSpanString` closely enough for
@@ -17,7 +22,7 @@ String relativeTimeSpan(
   final int deltaMillis = reference.millisecondsSinceEpoch - epochMillis;
   final AppLocalizations strings =
       localizations ?? AppLocalizations.fromLocaleName(Intl.getCurrentLocale());
-  String date() => DateFormat.yMMMd(strings.locale.toString()).format(moment);
+  String date() => _yMMMdForLocale(strings.locale.toString()).format(moment);
   if (deltaMillis < 0) return date();
 
   const int minute = 60 * 1000;

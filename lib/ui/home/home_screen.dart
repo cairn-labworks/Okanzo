@@ -594,9 +594,12 @@ class _HomeContent extends StatelessWidget {
       final String shareText = !allPending && state.summary.totalAssets > 0
           ? oneDecimalPercentageLabel(group.total, state.summary.totalAssets)
           : '';
-      return ListenableBuilder(
-        listenable: Listenable.merge(<Listenable>[expanded, filterCollapsed]),
-        builder: (BuildContext context, _) => _CategoryCardShell(
+      return _BoolSelector(
+        listenable: needle.isNotEmpty ? filterCollapsed : expanded,
+        select: () => needle.isNotEmpty
+            ? !filterCollapsed.value.contains(key)
+            : expanded.value.contains(key),
+        builder: (BuildContext context, bool isExpanded) => _CategoryCardShell(
           tourKey: group.type == visibleAssetGroups.first.type
               ? categoriesTourKey
               : null,
@@ -613,9 +616,7 @@ class _HomeContent extends StatelessWidget {
               : state.hideBalances
               ? CurrencyUtil.maskShort
               : CurrencyUtil.format(group.total, group.baseCurrency),
-          isExpanded: needle.isNotEmpty
-              ? !filterCollapsed.value.contains(key)
-              : expanded.value.contains(key),
+          isExpanded: isExpanded,
           isDragging: dragging,
           showDivider: group.type != visibleAssetGroups.first.type,
           onToggle: () => onToggleExpanded(key),
@@ -670,9 +671,12 @@ class _HomeContent extends StatelessWidget {
               state.summary.totalLiabilities,
             )
           : '';
-      return ListenableBuilder(
-        listenable: Listenable.merge(<Listenable>[expanded, filterCollapsed]),
-        builder: (BuildContext context, _) => _CategoryCardShell(
+      return _BoolSelector(
+        listenable: needle.isNotEmpty ? filterCollapsed : expanded,
+        select: () => needle.isNotEmpty
+            ? !filterCollapsed.value.contains(key)
+            : expanded.value.contains(key),
+        builder: (BuildContext context, bool isExpanded) => _CategoryCardShell(
           icon: liabilityTypeIcon(group.type),
           accent: colorful ? categoryColorAt(group.type.index + 5) : null,
           avatarAccent: colorful ? null : finance.negative,
@@ -682,9 +686,7 @@ class _HomeContent extends StatelessWidget {
           totalText: state.hideBalances
               ? CurrencyUtil.maskShort
               : CurrencyUtil.format(group.total, group.baseCurrency),
-          isExpanded: needle.isNotEmpty
-              ? !filterCollapsed.value.contains(key)
-              : expanded.value.contains(key),
+          isExpanded: isExpanded,
           isDragging: dragging,
           showDivider: group.type != visibleLiabilityGroups.first.type,
           onToggle: () => onToggleExpanded(key),
@@ -839,40 +841,38 @@ class _HomeContent extends StatelessWidget {
                               : colors.onSurfaceVariant,
                         ),
                       ),
-                      ListenableBuilder(
-                        listenable: Listenable.merge(<Listenable>[
-                          expanded,
-                          filterCollapsed,
-                        ]),
-                        builder: (BuildContext context, _) {
-                          final bool allExpanded =
-                              visibleKeys.isNotEmpty &&
-                              (needle.isNotEmpty
-                                  ? visibleKeys.every(
-                                      (String k) =>
-                                          !filterCollapsed.value.contains(k),
-                                    )
-                                  : visibleKeys.every(expanded.value.contains));
-                          return IconButton(
-                            key: const ValueKey<String>(
-                              'home-expand-all-toggle',
+                      _BoolSelector(
+                        listenable: needle.isNotEmpty
+                            ? filterCollapsed
+                            : expanded,
+                        select: () =>
+                            visibleKeys.isNotEmpty &&
+                            (needle.isNotEmpty
+                                ? visibleKeys.every(
+                                    (String k) =>
+                                        !filterCollapsed.value.contains(k),
+                                  )
+                                : visibleKeys.every(expanded.value.contains)),
+                        builder: (BuildContext context, bool allExpanded) =>
+                            IconButton(
+                              key: const ValueKey<String>(
+                                'home-expand-all-toggle',
+                              ),
+                              tooltip:
+                                  (allExpanded ? 'Collapse all' : 'Expand all')
+                                      .tr(context),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: visibleKeys.isEmpty
+                                  ? null
+                                  : () => onToggleExpandAll(visibleKeys),
+                              icon: Icon(
+                                allExpanded
+                                    ? Icons.unfold_less
+                                    : Icons.unfold_more,
+                                size: 19,
+                                color: colors.onSurfaceVariant,
+                              ),
                             ),
-                            tooltip:
-                                (allExpanded ? 'Collapse all' : 'Expand all')
-                                    .tr(context),
-                            visualDensity: VisualDensity.compact,
-                            onPressed: visibleKeys.isEmpty
-                                ? null
-                                : () => onToggleExpandAll(visibleKeys),
-                            icon: Icon(
-                              allExpanded
-                                  ? Icons.unfold_less
-                                  : Icons.unfold_more,
-                              size: 19,
-                              color: colors.onSurfaceVariant,
-                            ),
-                          );
-                        },
                       ),
                     ],
                   ],
@@ -1082,6 +1082,7 @@ class _HomeBounceRefreshState extends State<_HomeBounceRefresh>
 
   late final AnimationController _bannerController;
   late final AnimationController _bounceController;
+  late final Listenable _refreshAnimation;
   late final Animation<double> _bounceAnim;
   bool _pullLatched = false;
   bool _refreshInFlight = false;
@@ -1098,6 +1099,10 @@ class _HomeBounceRefreshState extends State<_HomeBounceRefresh>
       vsync: this,
       duration: const Duration(milliseconds: 420),
     );
+    _refreshAnimation = Listenable.merge(<Listenable>[
+      _bannerController,
+      _bounceController,
+    ]);
     _bounceAnim = TweenSequence<double>(<TweenSequenceItem<double>>[
       TweenSequenceItem<double>(
         tween: Tween<double>(
@@ -1234,10 +1239,7 @@ class _HomeBounceRefreshState extends State<_HomeBounceRefresh>
     return NotificationListener<ScrollNotification>(
       onNotification: _onScrollNotification,
       child: AnimatedBuilder(
-        animation: Listenable.merge(<Listenable>[
-          _bannerController,
-          _bounceController,
-        ]),
+        animation: _refreshAnimation,
         builder: (BuildContext context, Widget? child) {
           final double progress = Curves.easeOutCubic.transform(
             _bannerController.value,
@@ -1721,4 +1723,57 @@ class _HoldingItemRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Rebuilds only when the selected boolean derived from [listenable] flips,
+/// preventing expanding one category from rebuilding every sibling category.
+class _BoolSelector extends StatefulWidget {
+  const _BoolSelector({
+    required this.listenable,
+    required this.select,
+    required this.builder,
+  });
+
+  final Listenable listenable;
+  final bool Function() select;
+  final Widget Function(BuildContext context, bool value) builder;
+
+  @override
+  State<_BoolSelector> createState() => _BoolSelectorState();
+}
+
+class _BoolSelectorState extends State<_BoolSelector> {
+  late bool _value;
+
+  @override
+  void initState() {
+    super.initState();
+    _value = widget.select();
+    widget.listenable.addListener(_onChanged);
+  }
+
+  @override
+  void didUpdateWidget(_BoolSelector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.listenable != widget.listenable) {
+      oldWidget.listenable.removeListener(_onChanged);
+      widget.listenable.addListener(_onChanged);
+    }
+    _value = widget.select();
+  }
+
+  void _onChanged() {
+    final bool next = widget.select();
+    if (next == _value) return;
+    setState(() => _value = next);
+  }
+
+  @override
+  void dispose() {
+    widget.listenable.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _value);
 }

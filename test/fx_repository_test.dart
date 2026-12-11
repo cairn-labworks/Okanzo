@@ -4,11 +4,120 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:okanzo/data/local/app_database.dart';
+import 'package:okanzo/data/local/dao/fx_rate_dao.dart';
+import 'package:okanzo/data/local/entity/fx_rate_entity.dart';
 import 'package:okanzo/data/remote/fx/fx_api.dart';
+import 'package:okanzo/data/repository/currency_converter.dart';
 import 'package:okanzo/data/repository/fx_repository.dart';
 import 'package:okanzo/util/result.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import 'helpers/fx_test_helpers.dart';
+
+class _BatchRecordingDb extends Fake implements Database {
+  int directInsertCalls = 0;
+  int batchCommitCalls = 0;
+  bool? lastNoResult;
+  final List<Map<String, Object?>> insertedRows = <Map<String, Object?>>[];
+
+  @override
+  Future<T> transaction<T>(
+    Future<T> Function(Transaction txn) action, {
+    bool? exclusive,
+  }) => action(_BatchRecordingTxn(this));
+}
+
+class _BatchRecordingTxn extends Fake implements Transaction {
+  _BatchRecordingTxn(this._db);
+
+  final _BatchRecordingDb _db;
+
+  @override
+  Future<int> insert(
+    String table,
+    Map<String, Object?> values, {
+    String? nullColumnHack,
+    ConflictAlgorithm? conflictAlgorithm,
+  }) async {
+    _db.directInsertCalls++;
+    return 1;
+  }
+
+  @override
+  Batch batch() => _BatchRecordingBatch(_db);
+}
+
+class _BatchRecordingBatch extends Fake implements Batch {
+  _BatchRecordingBatch(this._db);
+
+  final _BatchRecordingDb _db;
+  final List<Map<String, Object?>> _queued = <Map<String, Object?>>[];
+
+  @override
+  void insert(
+    String table,
+    Map<String, Object?> values, {
+    String? nullColumnHack,
+    ConflictAlgorithm? conflictAlgorithm,
+  }) {
+    _queued.add(values);
+  }
+
+  @override
+  Future<List<Object?>> commit({
+    bool? exclusive,
+    bool? noResult,
+    bool? continueOnError,
+  }) async {
+    _db.batchCommitCalls++;
+    _db.lastNoResult = noResult;
+    _db.insertedRows.addAll(_queued);
+    return const <Object?>[];
+  }
+}
+
+class _CountingObserveFxRateDao extends FakeFxRateDao {
+  _CountingObserveFxRateDao(super.rates, {required int timestamp})
+    : _timestamp = timestamp;
+
+  final int _timestamp;
+  final StreamController<List<FxRateEntity>> controller =
+      StreamController<List<FxRateEntity>>.broadcast();
+  int observeAllCalls = 0;
+  int latestTimestampCalls = 0;
+
+  @override
+  Stream<List<FxRateEntity>> observeAll() {
+    observeAllCalls++;
+    return (() async* {
+      yield <FxRateEntity>[
+        FxRateEntity(currency: 'EUR', unitsPerUsd: 0.5, timestamp: _timestamp),
+      ];
+      yield* controller.stream;
+    })();
+  }
+
+  @override
+  Future<int?> latestTimestamp() async {
+    latestTimestampCalls++;
+    return _timestamp;
+  }
+
+  Future<void> dispose() => controller.close();
+}
+
+class _DelayedObserveFxRateDao extends FakeFxRateDao {
+  _DelayedObserveFxRateDao(super.rates);
+
+  final Completer<List<FxRateEntity>> initialLoad =
+      Completer<List<FxRateEntity>>();
+
+  @override
+  Stream<List<FxRateEntity>> observeAll() async* {
+    yield await initialLoad.future;
+  }
+}
 
 void main() {
   test('converts from cached rates without a network request', () async {
@@ -144,4 +253,164 @@ void main() {
       expect(dao.upsertCalls, 1);
     },
   );
+
+  test(
+    'FxRateDao.upsertAll batches all rate inserts into a single Batch.commit',
+    () async {
+      final _BatchRecordingDb db = _BatchRecordingDb();
+      final FxRateDao dao = FxRateDao(AppDatabase(db));
+      final List<FxRateEntity> rates = <FxRateEntity>[
+        for (int i = 0; i < 50; i++)
+          FxRateEntity(currency: 'C$i', unitsPerUsd: 1.0 + i, timestamp: 100),
+      ];
+
+      await dao.upsertAll(rates);
+
+      expect(db.directInsertCalls, 0);
+      expect(db.batchCommitCalls, 1);
+      expect(db.lastNoResult, isTrue);
+      expect(db.insertedRows, hasLength(50));
+
+      // Empty batch does not start a transaction at all.
+      await dao.upsertAll(const <FxRateEntity>[]);
+      expect(db.batchCommitCalls, 1);
+    },
+  );
+
+  test('FxRepository.converter shares one DAO subscription and caches latestTimestamp', () async {
+    final int freshNow = DateTime.now().millisecondsSinceEpoch;
+    final _CountingObserveFxRateDao dao = _CountingObserveFxRateDao(
+      const <String, double>{'EUR': 0.5},
+      timestamp: freshNow,
+    );
+    addTearDown(dao.dispose);
+    final FxRepository repository = FxRepository(
+      dao,
+      FxApi(client: MockClient((_) async => throw StateError('No network'))),
+    );
+
+    final List<CurrencyConverter> firstEvents = <CurrencyConverter>[];
+    final List<CurrencyConverter> secondEvents = <CurrencyConverter>[];
+    final StreamSubscription<CurrencyConverter> sub1 = repository.converter
+        .listen(firstEvents.add);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+
+    final StreamSubscription<CurrencyConverter> sub2 = repository.converter
+        .listen(secondEvents.add);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(dao.observeAllCalls, 1);
+    expect(firstEvents, hasLength(1));
+    expect(secondEvents, hasLength(1));
+    expect(secondEvents.first.convert(100, 'USD', 'EUR'), 50);
+
+    // ensureFreshRates uses the cached timestamp without querying the DB.
+    final Result<void> fresh = await repository.ensureFreshRates();
+    expect(fresh.isSuccess, isTrue);
+    expect(dao.latestTimestampCalls, 0);
+
+    await sub1.cancel();
+    await sub2.cancel();
+  });
+
+  test('FxRepository.convertAmount awaits an in-flight refresh and avoids retrying an immediate failure', () async {
+    int requests = 0;
+    final Completer<http.Response> gate = Completer<http.Response>();
+    final FakeFxRateDao dao = FakeFxRateDao(const <String, double>{'EUR': 0.5});
+    final FxRepository repository = FxRepository(
+      dao,
+      FxApi(
+        client: MockClient((_) {
+          requests++;
+          return gate.future;
+        }),
+      ),
+    );
+
+    final Future<Result<void>> refreshFuture = repository.refreshRates();
+    final Future<Result<double>> convertFuture = repository.convertAmount(
+      100,
+      'USD',
+      'EUR',
+    );
+    gate.complete(
+      http.Response('{"result":"success","rates":{"EUR":0.8}}', 200),
+    );
+    await refreshFuture;
+    final Result<double> converted = await convertFuture;
+
+    expect(converted.isSuccess, isTrue);
+    expect(converted.value, 80);
+    expect(requests, 1);
+
+    // Failed in-flight refresh short-circuits missing-rate conversion without a second request.
+    int failedRequests = 0;
+    final Completer<http.Response> failGate = Completer<http.Response>();
+    final FxRepository failingRepo = FxRepository(
+      FakeFxRateDao(const <String, double>{}),
+      FxApi(
+        client: MockClient((_) {
+          failedRequests++;
+          return failGate.future;
+        }),
+      ),
+    );
+    final Future<Result<void>> failRefresh = failingRepo.refreshRates();
+    final Future<Result<double>> failConvert = failingRepo.convertAmount(
+      100,
+      'USD',
+      'EUR',
+    );
+    failGate.complete(http.Response('Offline', 503));
+    await failRefresh;
+    final Result<double> failed = await failConvert;
+    expect(failed.isFailure, isTrue);
+    expect(failedRequests, 1);
+  });
+
+  test('FxRepository.converter delivers fresh refreshRates even when initial DAO read completes late with stale rows', () async {
+    final _DelayedObserveFxRateDao dao = _DelayedObserveFxRateDao(
+      const <String, double>{'EUR': 0.5},
+    );
+    final FxRepository repository = FxRepository(
+      dao,
+      FxApi(
+        client: MockClient(
+          (_) async =>
+              http.Response('{"result":"success","rates":{"EUR":0.9}}', 200),
+        ),
+      ),
+    );
+
+    // Seed cache via currentConverter() before attaching a stream listener.
+    expect(
+      (await repository.currentConverter()).convert(100, 'USD', 'EUR'),
+      50,
+    );
+
+    final List<double> seen = <double>[];
+    final StreamSubscription<CurrencyConverter> sub = repository.converter
+        .listen(
+          (CurrencyConverter c) => seen.add(c.convert(100, 'USD', 'EUR')),
+        );
+
+    // Refresh completes while the initial DAO query is still pending.
+    expect((await repository.refreshRates()).isSuccess, isTrue);
+    await Future<void>.delayed(Duration.zero);
+
+    // Late stale initial DAO read arrives AFTER refreshRates() committed 0.9.
+    dao.initialLoad.complete(const <FxRateEntity>[
+      FxRateEntity(currency: 'EUR', unitsPerUsd: 0.5, timestamp: 1),
+    ]);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(seen.last, 90);
+    expect(
+      (await repository.currentConverter()).convert(100, 'USD', 'EUR'),
+      90,
+    );
+    await sub.cancel();
+  });
 }

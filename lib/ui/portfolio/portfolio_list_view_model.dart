@@ -76,6 +76,7 @@ class PortfolioListViewModel extends ChangeNotifier {
   CurrencyConverter _converter = const CurrencyConverter.empty();
   List<PortfolioRow> _rows = const <PortfolioRow>[];
   String? _message;
+  int _reloadGeneration = 0;
   bool _disposed = false;
 
   List<PortfolioRow> get rows => _rows;
@@ -119,25 +120,33 @@ class PortfolioListViewModel extends ChangeNotifier {
       unawaited(_settingsRepository.setHideBalances(!_hideBalances));
 
   Future<void> _reloadHoldingsAndRecompute() async {
+    final int generation = ++_reloadGeneration;
     final List<PortfolioEntity> snapshot = _portfolios;
-    final Map<int, List<AssetEntity>> assetsMap = <int, List<AssetEntity>>{};
-    final Map<int, List<LiabilityEntity>> liabilitiesMap =
-        <int, List<LiabilityEntity>>{};
-    for (final PortfolioEntity portfolio in snapshot) {
-      assetsMap[portfolio.id] = await _assetRepository.getForPortfolio(
-        portfolio.id,
-      );
-      liabilitiesMap[portfolio.id] = await _liabilityRepository.getForPortfolio(
-        portfolio.id,
-      );
-      if (_disposed) return;
+    final List<(int, List<AssetEntity>, List<LiabilityEntity>)> loaded =
+        await Future.wait(
+          <Future<(int, List<AssetEntity>, List<LiabilityEntity>)>>[
+            for (final PortfolioEntity portfolio in snapshot)
+              (
+                _assetRepository.getForPortfolio(portfolio.id),
+                _liabilityRepository.getForPortfolio(portfolio.id),
+              ).wait.then(
+                ((List<AssetEntity>, List<LiabilityEntity>) pair) =>
+                    (portfolio.id, pair.$1, pair.$2),
+              ),
+          ],
+        );
+    if (_disposed || generation != _reloadGeneration) return;
+    _assetsByPortfolio.clear();
+    _liabilitiesByPortfolio.clear();
+    for (final (
+          int id,
+          List<AssetEntity> assets,
+          List<LiabilityEntity> liabilities,
+        )
+        in loaded) {
+      _assetsByPortfolio[id] = assets;
+      _liabilitiesByPortfolio[id] = liabilities;
     }
-    _assetsByPortfolio
-      ..clear()
-      ..addAll(assetsMap);
-    _liabilitiesByPortfolio
-      ..clear()
-      ..addAll(liabilitiesMap);
     _recomputeFromCache();
   }
 

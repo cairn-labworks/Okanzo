@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:okanzo/data/backup/backup_repository.dart';
 import 'package:okanzo/data/local/app_database.dart';
+import 'package:okanzo/data/local/dao/asset_dao.dart';
+import 'package:okanzo/data/local/dao/liability_dao.dart';
 import 'package:okanzo/data/local/entity/asset_entity.dart';
 import 'package:okanzo/data/local/entity/liability_entity.dart';
 import 'package:okanzo/data/local/entity/portfolio_entity.dart';
+import 'package:okanzo/data/local/entity/portfolio_snapshot_entity.dart';
 import 'package:okanzo/data/repository/asset_repository.dart';
 import 'package:okanzo/data/repository/currency_converter.dart';
 import 'package:okanzo/data/repository/fx_repository.dart';
@@ -15,15 +18,23 @@ import 'package:okanzo/data/repository/portfolio_repository.dart';
 import 'package:okanzo/data/repository/portfolio_snapshot_repository.dart';
 import 'package:okanzo/data/repository/settings_repository.dart';
 import 'package:okanzo/di/app_container.dart';
+import 'package:okanzo/domain/model/app_theme.dart';
 import 'package:okanzo/domain/model/asset_type.dart';
 import 'package:okanzo/domain/model/liability_type.dart';
+import 'package:okanzo/domain/model/net_worth_trend.dart';
 import 'package:okanzo/domain/model/release_notes.dart';
+import 'package:okanzo/domain/model/theme_mode.dart';
 import 'package:okanzo/main.dart';
+import 'package:okanzo/ui/components/form_components.dart';
+import 'package:okanzo/ui/components/net_worth_trend_card.dart';
 import 'package:okanzo/ui/home/home_view_model.dart';
 import 'package:okanzo/ui/lock/lock_screen.dart';
 import 'package:okanzo/ui/navigation/app_shell.dart';
+import 'package:okanzo/ui/statistics/statistics_view_model.dart';
+import 'package:okanzo/ui/theme/theme.dart';
 import 'package:okanzo/util/app_lock_coordinator.dart';
 import 'package:okanzo/util/biometric_authenticator.dart';
+import 'package:okanzo/util/currency_util.dart';
 import 'package:okanzo/util/result.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
@@ -189,6 +200,8 @@ class _DecoupledFreshPortfolioRepository extends Fake
 
 class _SequencedFxRepository extends Fake implements FxRepository {
   int ensureFreshCalls = 0;
+  Completer<Result<void>>? refreshCompleter;
+  int refreshCalls = 0;
 
   @override
   Stream<CurrencyConverter> get converter =>
@@ -198,6 +211,75 @@ class _SequencedFxRepository extends Fake implements FxRepository {
   Future<Result<void>> ensureFreshRates([int maxAgeMillis = 0]) async {
     ensureFreshCalls++;
     return Result<void>.success(null);
+  }
+
+  @override
+  Future<Result<void>> refreshRates() {
+    refreshCalls++;
+    return refreshCompleter?.future ??
+        Future<Result<void>>.value(Result<void>.success(null));
+  }
+}
+
+class _OverlappingPriceAssetRepository extends _DelayedHoldingsAssetRepository {
+  int refreshPriceCalls = 0;
+  bool fxWasStillPendingWhenPricesStarted = false;
+  Completer<Result<void>>? observedFxCompleter;
+
+  @override
+  Future<PriceRefreshResult> refreshAllPrices(int portfolioId) async {
+    refreshPriceCalls++;
+    fxWasStillPendingWhenPricesStarted =
+        observedFxCompleter != null && !observedFxCompleter!.isCompleted;
+    return const PriceRefreshResult(updated: 1, failed: 0, total: 1);
+  }
+}
+
+class _BatchPositionDb extends Fake implements Database {
+  int directRawUpdates = 0;
+  int batchCommits = 0;
+  int queuedRawUpdates = 0;
+
+  @override
+  Future<T> transaction<T>(
+    Future<T> Function(Transaction txn) action, {
+    bool? exclusive,
+  }) => action(_BatchPositionTxn(this));
+}
+
+class _BatchPositionTxn extends Fake implements Transaction {
+  _BatchPositionTxn(this._db);
+
+  final _BatchPositionDb _db;
+
+  @override
+  Future<int> rawUpdate(String sql, [List<Object?>? arguments]) async {
+    _db.directRawUpdates++;
+    return 1;
+  }
+
+  @override
+  Batch batch() => _BatchPositionBatch(_db);
+}
+
+class _BatchPositionBatch extends Fake implements Batch {
+  _BatchPositionBatch(this._db);
+
+  final _BatchPositionDb _db;
+
+  @override
+  void rawUpdate(String sql, [List<Object?>? arguments]) {
+    _db.queuedRawUpdates++;
+  }
+
+  @override
+  Future<List<Object?>> commit({
+    bool? exclusive,
+    bool? noResult,
+    bool? continueOnError,
+  }) async {
+    _db.batchCommits++;
+    return const <Object?>[];
   }
 }
 
@@ -679,6 +761,388 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(AppShell), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'OkanzoApp caches ThemeData and skips MaterialApp rebuilds on non-root settings',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'base_currency': 'USD',
+        'last_seen_version': AppReleaseNotes.currentVersion,
+        'guided_tour_seen': true,
+      });
+      final SettingsRepository settings = SettingsRepository(
+        await SharedPreferences.getInstance(),
+      );
+      addTearDown(settings.dispose);
+      final AppLockCoordinator appLock = AppLockCoordinator(
+        authenticator: FakeBiometricAuthenticator(),
+      );
+      addTearDown(appLock.dispose);
+
+      expect(
+        identical(
+          buildTheme(brightness: Brightness.dark, appTheme: AppTheme.midnight),
+          buildTheme(brightness: Brightness.dark, appTheme: AppTheme.midnight),
+        ),
+        isTrue,
+      );
+
+      await tester.pumpWidget(
+        OkanzoApp(
+          settingsRepository: settings,
+          appLock: appLock,
+          isDatabaseReady: false,
+        ),
+      );
+      await tester.pump();
+
+      final MaterialApp initialApp = tester.widget<MaterialApp>(
+        find.byType(MaterialApp),
+      );
+
+      // Non-root settings must NOT rebuild MaterialApp.
+      await settings.setHideBalances(true);
+      await settings.setBaseCurrency('EUR');
+      await settings.setSimpleNetWorth(true);
+      await settings.setSelectedPortfolioId(2);
+      await tester.pumpAndSettle();
+      expect(
+        identical(
+          tester.widget<MaterialApp>(find.byType(MaterialApp)),
+          initialApp,
+        ),
+        isTrue,
+      );
+
+      // Root appearance changes MUST rebuild MaterialApp with updated ThemeMode.
+      await settings.setAppearanceMode(AppThemeMode.dark);
+      await tester.pumpAndSettle();
+      final MaterialApp darkApp = tester.widget<MaterialApp>(
+        find.byType(MaterialApp),
+      );
+      expect(identical(darkApp, initialApp), isFalse);
+      expect(darkApp.themeMode, ThemeMode.dark);
+    },
+  );
+
+  test('HomeViewModel memoizes groups and trend across UI-only toggles and overlaps refresh network calls', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'base_currency': 'USD',
+    });
+    final SettingsRepository settings = SettingsRepository(
+      await SharedPreferences.getInstance(),
+    );
+    addTearDown(settings.dispose);
+
+    final _CountingPortfolioRepository portfolios =
+        _CountingPortfolioRepository(const <PortfolioEntity>[
+          PortfolioEntity(
+            id: 1,
+            name: 'Main',
+            isDefault: true,
+            createdAt: 0,
+            updatedAt: 0,
+          ),
+        ]);
+    addTearDown(portfolios.dispose);
+    final Completer<Result<void>> fxCompleter = Completer<Result<void>>();
+    final _SequencedFxRepository fx = _SequencedFxRepository()
+      ..refreshCompleter = fxCompleter;
+    final _OverlappingPriceAssetRepository assets =
+        _OverlappingPriceAssetRepository()
+          ..observedFxCompleter = fxCompleter
+          ..initial.complete(const <AssetEntity>[
+            AssetEntity(
+              id: 1,
+              portfolioId: 1,
+              type: AssetType.cash,
+              name: 'Cash',
+              currency: 'USD',
+              manualValue: 1000,
+              createdAt: 0,
+              updatedAt: 0,
+            ),
+          ]);
+    final _DelayedHoldingsLiabilityRepository liabilities =
+        _DelayedHoldingsLiabilityRepository()
+          ..initial.complete(const <LiabilityEntity>[]);
+    final FakeSnapshotRepository snapshots = FakeSnapshotRepository();
+    addTearDown(snapshots.dispose);
+
+    final HomeViewModel vm = HomeViewModel(
+      settingsRepository: settings,
+      portfolioRepository: portfolios,
+      assetRepository: assets,
+      liabilityRepository: liabilities,
+      fxRepository: fx,
+      snapshotRepository: snapshots,
+    );
+    addTearDown(vm.dispose);
+
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+
+    final HomeState before = vm.state;
+    expect(before.loading, isFalse);
+
+    // Toggling hideBalances and simpleNetWorth must reuse memoized groups & trendSeries.
+    vm.toggleHideBalances();
+    await settings.setSimpleNetWorth(true);
+    await Future<void>.delayed(Duration.zero);
+    final HomeState after = vm.state;
+    expect(after.hideBalances, isTrue);
+    expect(after.simpleNetWorth, isTrue);
+    expect(identical(after.assetGroups, before.assetGroups), isTrue);
+    expect(identical(after.liabilityGroups, before.liabilityGroups), isTrue);
+    expect(identical(after.trendSeries, before.trendSeries), isTrue);
+
+    // Pull-to-refresh starts quote fetching before FX finishes.
+    final Future<void> refreshFuture = vm.refresh();
+    await Future<void>.delayed(Duration.zero);
+    expect(assets.refreshPriceCalls, 1);
+    expect(assets.fxWasStillPendingWhenPricesStarted, isTrue);
+    fxCompleter.complete(Result<void>.success(null));
+    await refreshFuture;
+  });
+
+  test('StatisticsViewModel memoizes holdings breakdown across range and A&L toggles', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'base_currency': 'USD',
+    });
+    final SettingsRepository settings = SettingsRepository(
+      await SharedPreferences.getInstance(),
+    );
+    addTearDown(settings.dispose);
+
+    final _CountingPortfolioRepository portfolios =
+        _CountingPortfolioRepository(const <PortfolioEntity>[
+          PortfolioEntity(
+            id: 1,
+            name: 'Main',
+            isDefault: true,
+            createdAt: 0,
+            updatedAt: 0,
+          ),
+        ]);
+    addTearDown(portfolios.dispose);
+    final _DelayedHoldingsAssetRepository assets =
+        _DelayedHoldingsAssetRepository()
+          ..initial.complete(const <AssetEntity>[
+            AssetEntity(
+              id: 1,
+              portfolioId: 1,
+              type: AssetType.cash,
+              name: 'Cash',
+              currency: 'USD',
+              manualValue: 5000,
+              createdAt: 0,
+              updatedAt: 0,
+            ),
+          ]);
+    final _DelayedHoldingsLiabilityRepository liabilities =
+        _DelayedHoldingsLiabilityRepository()
+          ..initial.complete(const <LiabilityEntity>[
+            LiabilityEntity(
+              id: 1,
+              portfolioId: 1,
+              type: LiabilityType.loan,
+              name: 'Loan',
+              currency: 'USD',
+              amount: 1000,
+              createdAt: 0,
+              updatedAt: 0,
+            ),
+          ]);
+    final FakeSnapshotRepository snapshots = FakeSnapshotRepository();
+    addTearDown(snapshots.dispose);
+    snapshots.setSnapshots(1, <PortfolioSnapshotEntity>[
+      const PortfolioSnapshotEntity(
+        portfolioId: 1,
+        snapshotDate: '2026-01-01',
+        totalAssets: 4000,
+        totalLiabilities: 1000,
+        netWorth: 3000,
+        baseCurrency: 'USD',
+        updatedAt: 1,
+      ),
+      const PortfolioSnapshotEntity(
+        portfolioId: 1,
+        snapshotDate: '2026-06-01',
+        totalAssets: 5000,
+        totalLiabilities: 1000,
+        netWorth: 4000,
+        baseCurrency: 'USD',
+        updatedAt: 2,
+      ),
+    ]);
+
+    final StatisticsViewModel vm = StatisticsViewModel(
+      settingsRepository: settings,
+      portfolioRepository: portfolios,
+      assetRepository: assets,
+      liabilityRepository: liabilities,
+      fxRepository: _SequencedFxRepository(),
+      snapshotRepository: snapshots,
+    );
+    addTearDown(vm.dispose);
+
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+
+    final StatisticsState initial = vm.state;
+    vm.setTrendRange(TrendRange.all);
+    final StatisticsState allRange = vm.state;
+    expect(identical(allRange.assetsByType, initial.assetsByType), isTrue);
+    expect(
+      identical(allRange.liabilitiesByType, initial.liabilitiesByType),
+      isTrue,
+    );
+    expect(
+      identical(allRange.trendSeries.allPoints, initial.trendSeries.allPoints),
+      isTrue,
+    );
+
+    vm.toggleTrendBreakdown();
+    final StatisticsState toggled = vm.state;
+    expect(identical(toggled.assetsByType, allRange.assetsByType), isTrue);
+    expect(identical(toggled.trendSeries, allRange.trendSeries), isTrue);
+  });
+
+  test('AssetDao and LiabilityDao batch updatePositions in one Batch.commit and skip empty lists', () async {
+    final _BatchPositionDb db = _BatchPositionDb();
+    final AppDatabase appDb = AppDatabase(db);
+    final AssetDao assetDao = AssetDao(appDb);
+    final LiabilityDao liabilityDao = LiabilityDao(appDb);
+
+    await assetDao.updatePositions(const <int>[]);
+    await liabilityDao.updatePositions(const <int>[]);
+    expect(db.batchCommits, 0);
+
+    await assetDao.updatePositions(const <int>[10, 20, 30]);
+    await liabilityDao.updatePositions(const <int>[1, 2]);
+    expect(db.directRawUpdates, 0);
+    expect(db.batchCommits, 2);
+    expect(db.queuedRawUpdates, 5);
+  });
+
+  testWidgets(
+    'NetWorthTrendCard isolates static base curve from scrub overlay repaints',
+    (WidgetTester tester) async {
+      final TrendSeries series = buildTrendSeries(
+        snapshots: <PortfolioSnapshotEntity>[
+          for (int day = 1; day <= 30; day++)
+            PortfolioSnapshotEntity(
+              portfolioId: 1,
+              snapshotDate: '2026-11-${day.toString().padLeft(2, '0')}',
+              totalAssets: 10000 + day * 250.0,
+              totalLiabilities: 2000,
+              netWorth: 8000 + day * 250.0,
+              baseCurrency: 'USD',
+              updatedAt: day,
+            ),
+        ],
+        displayCurrency: 'USD',
+        converter: const CurrencyConverter.empty(),
+        range: TrendRange.oneMonth,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(brightness: Brightness.light),
+          home: Scaffold(
+            body: NetWorthTrendCard(
+              series: series,
+              hideBalances: false,
+              simpleNetWorth: false,
+              showBreakdownSeries: true,
+              now: DateTime(2026, 11, 30),
+              onRangeChanged: (_) {},
+              onToggleBreakdownSeries: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final Finder canvasFinder = find.byKey(
+        const ValueKey<String>('trend-chart-canvas'),
+      );
+      final List<CustomPaint> beforePaints = tester
+          .widgetList<CustomPaint>(
+            find.descendant(
+              of: canvasFinder,
+              matching: find.byType(CustomPaint),
+            ),
+          )
+          .toList();
+      expect(beforePaints, hasLength(2));
+      final CustomPainter beforeBase = beforePaints.first.painter!;
+      final CustomPainter beforeOverlay = beforePaints.last.painter!;
+
+      // Tap near left edge to scrub/pin an earlier snapshot.
+      final Offset tapPos =
+          tester.getTopLeft(canvasFinder) + const Offset(20, 80);
+      await tester.tapAt(tapPos);
+      await tester.pump();
+
+      final List<CustomPaint> afterPaints = tester
+          .widgetList<CustomPaint>(
+            find.descendant(
+              of: canvasFinder,
+              matching: find.byType(CustomPaint),
+            ),
+          )
+          .toList();
+      expect(afterPaints, hasLength(2));
+      // Base chart layer MUST NOT repaint during scrubbing; overlay DOES repaint.
+      expect(afterPaints.first.painter!.shouldRepaint(beforeBase), isFalse);
+      expect(afterPaints.last.painter!.shouldRepaint(beforeOverlay), isTrue);
+    },
+  );
+
+  testWidgets(
+    'Currency picker renders 160+ options lazily without eager full-list layout',
+    (WidgetTester tester) async {
+      expect(CurrencyUtil.pickerCurrencies.length, greaterThan(100));
+      String? picked;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(brightness: Brightness.light),
+          home: Scaffold(
+            body: Builder(
+              builder: (BuildContext context) => TextButton(
+                onPressed: () async {
+                  picked = await showCurrencyPickerDialog(
+                    context,
+                    selected: 'USD',
+                  );
+                },
+                child: const Text('Open picker'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open picker'));
+      await tester.pumpAndSettle();
+
+      // Lazy viewport mounts only visible tiles + cache extent, far fewer than all currencies.
+      final int mountedTiles = tester
+          .widgetList<ListTile>(find.byType(ListTile))
+          .length;
+      expect(mountedTiles, greaterThan(0));
+      expect(mountedTiles, lessThan(30));
+
+      // Searching still finds a deep non-common currency accurately.
+      await tester.enterText(find.byType(TextField), 'KZT');
+      await tester.pump();
+      expect(find.text('KZT — Kazakhstani Tenge'), findsOneWidget);
+      await tester.tap(find.text('KZT — Kazakhstani Tenge'));
+      await tester.pumpAndSettle();
+      expect(picked, 'KZT');
     },
   );
 }

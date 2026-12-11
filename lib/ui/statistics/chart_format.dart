@@ -2,6 +2,8 @@
 /// before switching to compact currency units.
 const double kMinFullChartAmountScale = 0.75;
 
+final RegExp _trailingZeros = RegExp(r'0+$');
+
 /// Percentage label shown under the donut's center value: whole numbers at or
 /// above 10%, with extra precision for small but nonzero shares.
 String percentageLabel(double value, double total) {
@@ -11,7 +13,7 @@ String percentageLabel(double value, double total) {
   if (pct > 0 && pct < 0.05) {
     final String digits = pct
         .toStringAsFixed(3)
-        .replaceFirst(RegExp(r'0+$'), '');
+        .replaceFirst(_trailingZeros, '');
     return '$digits%';
   }
   return pct >= 10.0 ? '${pct.truncate()}%' : '${pct.toStringAsFixed(1)}%';

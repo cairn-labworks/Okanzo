@@ -104,7 +104,7 @@ class AssetDao {
   }) async {
     if (updates.isEmpty) return 0;
     final int changed = await _db.transaction((Transaction txn) async {
-      int rows = 0;
+      final Batch batch = txn.batch();
       for (final ({
             int id,
             double price,
@@ -115,7 +115,7 @@ class AssetDao {
           update
           in updates) {
         final AssetEntity? expected = expectedMetals[update.id];
-        rows += await txn.update(
+        batch.update(
           Tables.assets,
           <String, Object?>{
             'lastPrice': update.price,
@@ -139,6 +139,11 @@ class AssetDao {
             ],
           ],
         );
+      }
+      final List<Object?> results = await batch.commit();
+      int rows = 0;
+      for (final Object? count in results) {
+        if (count is int) rows += count;
       }
       return rows;
     });
@@ -164,13 +169,16 @@ class AssetDao {
 
   /// Persists a new order for the given asset ids (index becomes position).
   Future<void> updatePositions(List<int> orderedIds) async {
+    if (orderedIds.isEmpty) return;
     await _db.transaction((Transaction txn) async {
+      final Batch batch = txn.batch();
       for (int index = 0; index < orderedIds.length; index++) {
-        await txn.rawUpdate(
+        batch.rawUpdate(
           'UPDATE ${Tables.assets} SET position = ? WHERE id = ?',
           <Object?>[index, orderedIds[index]],
         );
       }
+      await batch.commit(noResult: true);
     });
     _notify();
   }
