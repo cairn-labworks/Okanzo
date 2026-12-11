@@ -4,6 +4,20 @@ import 'package:flutter/material.dart';
 
 import 'app_style.dart';
 
+Color appDialogBarrierColor(BuildContext context) {
+  if (AppStyle.of(context).isOledDark) return const Color(0xAA000000);
+  return Theme.of(context).brightness == Brightness.dark
+      ? const Color(0xAA10231B)
+      : const Color(0x7310231B);
+}
+
+Color appDialogBackgroundColor(BuildContext context) {
+  final ColorScheme colors = Theme.of(context).colorScheme;
+  return AppStyle.of(context).isOledDark
+      ? colors.surfaceContainerLow
+      : colors.surface;
+}
+
 class AppCard extends StatelessWidget {
   const AppCard({
     required this.child,
@@ -65,6 +79,12 @@ class AppSurface extends StatelessWidget {
           colors.surfaceContainerLow,
         ),
       ];
+    } else if (style.isGlass && style.isOledDark) {
+      fills = <Color>[
+        colors.surfaceContainerHigh.withValues(alpha: .76),
+        colors.surfaceContainerLowest.withValues(alpha: .74),
+        colors.surfaceContainerLow.withValues(alpha: .68),
+      ];
     } else if (style.isGlass) {
       fills = dark
           ? const <Color>[
@@ -87,11 +107,16 @@ class AppSurface extends StatelessWidget {
                       colors.onSurface,
                       .02,
                     )!,
-              hero ? colors.surface : colors.surfaceContainerLow,
+              if (hero)
+                style.isOledDark
+                    ? colors.surfaceContainerLowest
+                    : colors.surface
+              else
+                colors.surfaceContainerLow,
             ]
           : <Color>[colors.surfaceContainerLowest, colors.surfaceContainerLow];
     }
-    final Color rim = style.isGlass
+    final Color rim = style.isGlass && !style.isOledDark
         ? (dark ? const Color(0x5CE2FAEB) : const Color(0xC9FCFFF9))
         : Color.lerp(colors.outlineVariant, colors.primary, .18)!;
     final BoxDecoration decoration = BoxDecoration(
@@ -140,7 +165,8 @@ class AppThemeBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool glass = AppStyle.of(context).isGlass;
+    final AppStyle style = AppStyle.of(context);
+    final bool ambientGlass = style.isGlass && !style.isOledDark;
     final ColorScheme colors = Theme.of(context).colorScheme;
     final bool dark = colors.brightness == Brightness.dark;
     final List<(Alignment, Color)> lights = dark
@@ -160,7 +186,7 @@ class AppThemeBackground extends StatelessWidget {
         fit: StackFit.expand,
         children: <Widget>[
           Positioned.fill(
-            child: glass
+            child: ambientGlass
                 ? IgnorePointer(
                     child: Stack(
                       fit: StackFit.expand,

@@ -232,6 +232,7 @@ class _OkanzoAppState extends State<OkanzoApp> with WidgetsBindingObserver {
         }
         _updateBackHandling();
         final AppTheme themeStyle = settings.themeStyle;
+        final AppThemeMode appearance = settings.appearanceMode;
         return MaterialApp(
           title: 'Okanzo',
           debugShowCheckedModeBanner: false,
@@ -254,11 +255,12 @@ class _OkanzoAppState extends State<OkanzoApp> with WidgetsBindingObserver {
             appTheme: themeStyle == AppTheme.classic
                 ? AppTheme.midnight
                 : themeStyle,
+            oledDark: appearance == AppThemeMode.oledDark,
           ),
-          themeMode: switch (settings.appearanceMode) {
+          themeMode: switch (appearance) {
             AppThemeMode.system => ThemeMode.system,
             AppThemeMode.light => ThemeMode.light,
-            AppThemeMode.dark => ThemeMode.dark,
+            AppThemeMode.dark || AppThemeMode.oledDark => ThemeMode.dark,
           },
           builder: (BuildContext context, Widget? navigator) =>
               AppThemeBackground(

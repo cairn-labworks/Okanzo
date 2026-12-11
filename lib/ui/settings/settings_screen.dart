@@ -507,10 +507,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _showLanguageDialog(AppLanguage selected) {
-    final bool dark = Theme.of(context).brightness == Brightness.dark;
     return showDialog<void>(
       context: context,
-      barrierColor: dark ? const Color(0xAA10231B) : const Color(0x7310231B),
+      barrierColor: appDialogBarrierColor(context),
       builder: (_) => BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
         child: _LanguageDialog(
@@ -687,6 +686,7 @@ class _ThemeSegmentedRowState extends State<_ThemeSegmentedRow> {
   static const List<AppThemeMode> _modes = <AppThemeMode>[
     AppThemeMode.light,
     AppThemeMode.dark,
+    AppThemeMode.oledDark,
     AppThemeMode.system,
   ];
 
@@ -696,6 +696,7 @@ class _ThemeSegmentedRowState extends State<_ThemeSegmentedRow> {
   static IconData _iconFor(AppThemeMode mode) => switch (mode) {
     AppThemeMode.light => Icons.wb_sunny_outlined,
     AppThemeMode.dark => Icons.dark_mode_outlined,
+    AppThemeMode.oledDark => Icons.contrast,
     AppThemeMode.system => Icons.brightness_auto_outlined,
   };
 
@@ -725,12 +726,10 @@ class _ThemeSegmentedRowState extends State<_ThemeSegmentedRow> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
-    final int selectedIndex = _modes.indexOf(widget.selected).clamp(0, 2);
-    // Maps 0 -> -1.0 (start), 1 -> 0.0 (center), 2 -> 1.0 (end).
-    final double alignmentX = (selectedIndex - 1).toDouble();
-    final bool compactIcons =
-        MediaQuery.sizeOf(context).width >= 350 &&
-        MediaQuery.textScalerOf(context).scale(12) <= 18;
+    final TextStyle labelStyle = theme.textTheme.bodySmall ?? const TextStyle();
+    final double labelSize = MediaQuery.textScalerOf(context)
+        .scale(labelStyle.fontSize ?? 12);
+    final int selectedIndex = _modes.indexOf(widget.selected);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
@@ -748,109 +747,80 @@ class _ThemeSegmentedRowState extends State<_ThemeSegmentedRow> {
             ),
             child: Padding(
               padding: const EdgeInsets.all(3),
-              child: Stack(
-                children: <Widget>[
-                  Positioned.fill(
-                    child: AnimatedAlign(
-                      alignment: AlignmentDirectional(alignmentX, 0),
-                      duration: interactionDuration(context),
-                      curve: interactionCurve,
-                      child: FractionallySizedBox(
-                        widthFactor: 1 / 3,
-                        heightFactor: 1.0,
-                        child: DecoratedBox(
-                          key: const ValueKey<String>('settings-theme-thumb'),
-                          decoration: BoxDecoration(
-                            color: colors.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(11),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Row(
+              child: LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints constraints) {
+                  final int columns =
+                      constraints.maxWidth >= 440 && labelSize <= 18
+                      ? _modes.length
+                      : 2;
+                  final int rows = _modes.length ~/ columns;
+                  final bool showIcons =
+                      constraints.maxWidth / columns >= 104 && labelSize <= 18;
+                  // Reserve room for two lines of localized or scaled text.
+                  final double rowHeight =
+                      (2 * labelSize * (labelStyle.height ?? 1.33) + 16).clamp(
+                        48.0,
+                        double.infinity,
+                      );
+                  return Stack(
                     children: <Widget>[
-                      for (final AppThemeMode mode in _modes)
-                        Expanded(
-                          child: Material(
-                            type: MaterialType.transparency,
-                            child: Semantics(
-                              selected: widget.selected == mode,
-                              button: true,
-                              enabled: !_saving,
-                              child: InkWell(
-                                key: ValueKey<AppThemeMode>(mode),
+                      Positioned.fill(
+                        child: AnimatedAlign(
+                          alignment: AlignmentDirectional(
+                            2 * (selectedIndex % columns) / (columns - 1) - 1,
+                            rows == 1
+                                ? 0
+                                : selectedIndex < columns
+                                ? -1
+                                : 1,
+                          ),
+                          duration: interactionDuration(context),
+                          curve: interactionCurve,
+                          child: FractionallySizedBox(
+                            widthFactor: 1 / columns,
+                            heightFactor: 1 / rows,
+                            child: DecoratedBox(
+                              key: const ValueKey<String>(
+                                'settings-theme-thumb',
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.surfaceContainerHigh,
                                 borderRadius: BorderRadius.circular(11),
-                                onTap: _saving ? null : () => _select(mode),
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    minHeight: 44,
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 8,
-                                    ),
-                                    child: Center(
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: <Widget>[
-                                          if (compactIcons) ...<Widget>[
-                                            Icon(
-                                              _iconFor(mode),
-                                              size: 15,
-                                              color: widget.selected == mode
-                                                  ? colors.primary
-                                                  : colors.onSurfaceVariant,
-                                            ),
-                                            const SizedBox(width: 5),
-                                          ],
-                                          Flexible(
-                                            child: AnimatedDefaultTextStyle(
-                                              duration: interactionDuration(
-                                                context,
-                                              ),
-                                              curve: interactionCurve,
-                                              style:
-                                                  (theme.textTheme.bodySmall ??
-                                                          const TextStyle())
-                                                      .copyWith(
-                                                        color:
-                                                            widget.selected ==
-                                                                mode
-                                                            ? colors.onSurface
-                                                            : colors
-                                                                  .onSurfaceVariant,
-                                                        fontWeight:
-                                                            widget.selected ==
-                                                                mode
-                                                            ? FontWeight.w600
-                                                            : FontWeight.w500,
-                                                      ),
-                                              child: Text(
-                                                mode == AppThemeMode.system
-                                                    ? 'System'.tr(context)
-                                                    : mode.displayName.tr(
-                                                        context,
-                                                      ),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                textAlign: TextAlign.center,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
                               ),
                             ),
                           ),
                         ),
+                      ),
+                      Column(
+                        children: <Widget>[
+                          for (int row = 0; row < rows; row++)
+                            SizedBox(
+                              height: rowHeight,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  for (
+                                    int column = 0;
+                                    column < columns;
+                                    column++
+                                  )
+                                    Expanded(
+                                      child: _modeButton(
+                                        context,
+                                        _modes[row * columns + column],
+                                        colors,
+                                        labelStyle,
+                                        showIcons: showIcons,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
                     ],
-                  ),
-                ],
+                  );
+                },
               ),
             ),
           ),
@@ -868,6 +838,65 @@ class _ThemeSegmentedRowState extends State<_ThemeSegmentedRow> {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _modeButton(
+    BuildContext context,
+    AppThemeMode mode,
+    ColorScheme colors,
+    TextStyle labelStyle, {
+    required bool showIcons,
+  }) {
+    final bool selected = widget.selected == mode;
+    return Material(
+      type: MaterialType.transparency,
+      child: Semantics(
+        selected: selected,
+        button: true,
+        enabled: !_saving,
+        child: InkWell(
+          key: ValueKey<AppThemeMode>(mode),
+          borderRadius: BorderRadius.circular(11),
+          onTap: _saving ? null : () => _select(mode),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                if (showIcons) ...<Widget>[
+                  Icon(
+                    _iconFor(mode),
+                    size: 15,
+                    color: selected ? colors.primary : colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 5),
+                ],
+                Flexible(
+                  child: AnimatedDefaultTextStyle(
+                    duration: interactionDuration(context),
+                    curve: interactionCurve,
+                    style: labelStyle.copyWith(
+                      color: selected
+                          ? colors.onSurface
+                          : colors.onSurfaceVariant,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                    child: Text(
+                      mode == AppThemeMode.system
+                          ? 'System'.tr(context)
+                          : mode.displayName.tr(context),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1151,7 +1180,7 @@ class _LanguageDialogState extends State<_LanguageDialog> {
     return PopScope(
       canPop: !_saving,
       child: AlertDialog(
-        backgroundColor: colors.surface,
+        backgroundColor: appDialogBackgroundColor(context),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
@@ -1538,7 +1567,7 @@ class _ExportDialogState extends State<_ExportDialog> {
               .replaceAll('{count}', '${chosen.length}');
 
     return AlertDialog(
-      backgroundColor: colors.surface,
+      backgroundColor: appDialogBackgroundColor(context),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../domain/model/app_theme.dart';
@@ -13,6 +14,7 @@ class AppStyle extends ThemeExtension<AppStyle> {
     required this.fabGradient,
     required this.colorfulCategories,
     this.appTheme = AppTheme.classic,
+    this.isOledDark = false,
   });
 
   /// Legacy hero gradient token. Quiet overview uses an unboxed headline.
@@ -27,6 +29,7 @@ class AppStyle extends ThemeExtension<AppStyle> {
   /// Whether asset/liability category cards are tinted with a per-type accent.
   final bool colorfulCategories;
   final AppTheme appTheme;
+  final bool isOledDark;
 
   bool get isEnhanced =>
       appTheme == AppTheme.sculpted || appTheme == AppTheme.liquidGlass;
@@ -76,12 +79,36 @@ class AppStyle extends ThemeExtension<AppStyle> {
     List<Color>? fabGradient,
     bool? colorfulCategories,
     AppTheme? appTheme,
+    bool? isOledDark,
   }) => AppStyle(
     heroGradient: heroGradient ?? this.heroGradient,
     heroForeground: heroForeground ?? this.heroForeground,
     fabGradient: fabGradient ?? this.fabGradient,
     colorfulCategories: colorfulCategories ?? this.colorfulCategories,
     appTheme: appTheme ?? this.appTheme,
+    isOledDark: isOledDark ?? this.isOledDark,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AppStyle &&
+          other.runtimeType == runtimeType &&
+          other.appTheme == appTheme &&
+          other.isOledDark == isOledDark &&
+          other.colorfulCategories == colorfulCategories &&
+          other.heroForeground == heroForeground &&
+          listEquals(other.heroGradient, heroGradient) &&
+          listEquals(other.fabGradient, fabGradient);
+
+  @override
+  int get hashCode => Object.hash(
+    appTheme,
+    isOledDark,
+    colorfulCategories,
+    heroForeground,
+    heroGradient == null ? null : Object.hashAll(heroGradient!),
+    fabGradient == null ? null : Object.hashAll(fabGradient!),
   );
 
   // Swap material treatments at the midpoint while Flutter interpolates colors.

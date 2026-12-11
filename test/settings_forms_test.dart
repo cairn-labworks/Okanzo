@@ -55,6 +55,7 @@ import 'package:okanzo/ui/portfolio/portfolio_screen.dart';
 import 'package:okanzo/ui/settings/settings_screen.dart';
 import 'package:okanzo/ui/settings/settings_view_model.dart';
 import 'package:okanzo/ui/statistics/statistics_screen.dart';
+import 'package:okanzo/ui/theme/app_material.dart';
 import 'package:okanzo/ui/theme/app_style.dart';
 import 'package:okanzo/ui/theme/colors.dart';
 import 'package:okanzo/ui/theme/theme.dart';
@@ -2672,6 +2673,126 @@ void main() {
         AppThemeMode.dark,
       );
       expect(find.text('Light or Midnight dark'), findsNothing);
+    }
+  });
+
+  testWidgets(
+    'OLED Dark uses a true black canvas and retains each theme style',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(420, 880);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final dispatcher = tester.binding.platformDispatcher;
+      dispatcher.platformBrightnessTestValue = Brightness.light;
+      addTearDown(dispatcher.clearPlatformBrightnessTestValue);
+      addTearDown(dispatcher.clearTextScaleFactorTestValue);
+      final SettingsRepository settings = container.settingsRepository;
+      await settings.setLastSeenVersion(AppReleaseNotes.currentVersion);
+      await settings.setAppearanceMode(AppThemeMode.dark);
+      await tester.pumpWidget(
+        AppScope(container: container, child: const app.OkanzoApp()),
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, find.byTooltip('Settings'));
+      await _tap(tester, find.text('Appearance'));
+      dispatcher.textScaleFactorTestValue = 1.5;
+      await tester.pumpAndSettle();
+      final Finder oled = find.text('OLED Dark');
+      expect(oled, findsOneWidget);
+      await _tap(tester, oled);
+
+      final Finder canvasGlows = find.descendant(
+        of: find.byType(AppThemeBackground),
+        matching: find.byWidgetPredicate(
+          (Widget widget) => switch (widget) {
+            DecoratedBox(
+              decoration: BoxDecoration(gradient: RadialGradient()),
+            ) =>
+              true,
+            _ => false,
+          },
+        ),
+      );
+      for (final (AppTheme style, Color accent) in [
+        (AppTheme.classic, const Color(0xFFC1E1BD)),
+        (AppTheme.sculpted, const Color(0xFFC7E4BE)),
+        (AppTheme.liquidGlass, const Color(0xFFBCE1CA)),
+      ]) {
+        await settings.setAppTheme(style);
+        await tester.pumpAndSettle();
+        final ThemeData theme = Theme.of(tester.element(oled));
+        expect(theme.brightness, Brightness.dark);
+        expect(theme.scaffoldBackgroundColor, Colors.black);
+        expect(theme.colorScheme.surface, Colors.black);
+        expect(theme.colorScheme.primary, accent);
+        expect(theme.cardTheme.color, isNot(Colors.black));
+        expect(canvasGlows, findsNothing);
+      }
+
+      await _tap(tester, find.text('System'));
+      expect(Theme.of(tester.element(oled)).brightness, Brightness.light);
+      dispatcher.platformBrightnessTestValue = Brightness.dark;
+      await tester.pumpAndSettle();
+      expect(
+        Theme.of(tester.element(oled)).colorScheme.surface,
+        const Color(0xFF152622),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('custom Settings dialogs lift above the OLED canvas', (
+    WidgetTester tester,
+  ) async {
+    final SettingsRepository settings = container.settingsRepository;
+    await settings.setLastSeenVersion(AppReleaseNotes.currentVersion);
+    await settings.setAppearanceMode(AppThemeMode.dark);
+    await tester.pumpWidget(
+      AppScope(container: container, child: const app.OkanzoApp()),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, find.byTooltip('Settings'));
+    await _tap(tester, find.text('Appearance'));
+
+    Future<void> checkDialog(
+      String trigger, {
+      required Color background,
+      required Color barrier,
+    }) async {
+      await _tap(tester, find.text(trigger));
+      final Finder dialog = find.byType(AlertDialog);
+      expect(tester.widget<AlertDialog>(dialog).backgroundColor, background);
+      expect(ModalRoute.of(tester.element(dialog))!.barrierColor, barrier);
+      Navigator.of(tester.element(dialog)).pop();
+      await tester.pumpAndSettle();
+    }
+
+    await checkDialog(
+      'Theme style',
+      background: const Color(0xFF172220),
+      barrier: const Color(0xAA10231B),
+    );
+    await _tap(tester, find.text('OLED Dark'));
+    for (final (AppTheme style, Color surface) in [
+      (AppTheme.classic, const Color(0xFF151817)),
+      (AppTheme.sculpted, const Color(0xFF151817)),
+      (AppTheme.liquidGlass, const Color(0xFF1C2723)),
+    ]) {
+      await settings.setAppTheme(style);
+      await tester.pumpAndSettle();
+      await checkDialog(
+        'Theme style',
+        background: style == AppTheme.liquidGlass
+            ? surface.withValues(alpha: .90)
+            : surface,
+        barrier: const Color(0xAA000000),
+      );
+      await checkDialog(
+        'App language',
+        background: surface,
+        barrier: const Color(0xAA000000),
+      );
     }
   });
 
@@ -5843,7 +5964,7 @@ void main() {
       // Grouped inset card wraps the drill-in rows.
       expect(find.byType(Card), findsOneWidget);
 
-      // Theme is rendered inline as a 3-way animated segmented control (no modal).
+      // Theme is rendered inline as an animated segmented control (no modal).
       final Finder themeSegmented = find.byKey(
         const ValueKey<String>('settings-theme-segmented'),
       );

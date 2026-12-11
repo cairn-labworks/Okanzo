@@ -17,11 +17,6 @@ import '../theme/app_material.dart';
 import '../theme/app_style.dart';
 import 'form_components.dart';
 
-Color holdingGlanceBarrierColor(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-    ? const Color(0xAA10231B)
-    : const Color(0x7310231B);
-
 class HoldingGlanceDialog extends StatelessWidget {
   const HoldingGlanceDialog({
     this.asset,
@@ -192,7 +187,7 @@ class HoldingGlanceDialog extends StatelessWidget {
       child: Dialog(
         backgroundColor: AppStyle.of(context).isEnhanced
             ? Colors.transparent
-            : colors.surface,
+            : appDialogBackgroundColor(context),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),

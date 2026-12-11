@@ -882,11 +882,10 @@ Future<T?> showSelectionPickerDialog<T>(
   IconData Function(T)? optionIcon,
   bool searchable = true,
 }) {
-  final bool dark = Theme.of(context).brightness == Brightness.dark;
   final bool glass = AppStyle.of(context).isGlass;
   return showDialog<T>(
     context: context,
-    barrierColor: dark ? const Color(0xAA10231B) : const Color(0x7310231B),
+    barrierColor: appDialogBarrierColor(context),
     builder: (BuildContext context) => BackdropFilter(
       filter: ImageFilter.blur(sigmaX: glass ? 14 : 3, sigmaY: glass ? 14 : 3),
       child: _SelectionPickerDialog<T>(
@@ -973,7 +972,7 @@ class _SelectionPickerDialogState<T> extends State<_SelectionPickerDialog<T>> {
     return AlertDialog(
       backgroundColor: AppStyle.of(context).isGlass
           ? colors.surfaceContainerLow.withValues(alpha: .90)
-          : colors.surface,
+          : appDialogBackgroundColor(context),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),

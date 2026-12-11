@@ -5,6 +5,7 @@ import '../../data/local/entity/liability_entity.dart';
 import '../../l10n/app_localizations.dart';
 import '../components/holding_editor_guard.dart';
 import '../components/holding_glance_dialog.dart';
+import '../theme/app_material.dart';
 
 enum HoldingDetailsAction { edit, delete }
 
@@ -24,7 +25,7 @@ Future<HoldingDetailsAction?> showHoldingDetails(
   final bool isAsset = asset != null;
   final HoldingDetailsAction? action = await showDialog<HoldingDetailsAction>(
     context: context,
-    barrierColor: holdingGlanceBarrierColor(context),
+    barrierColor: appDialogBarrierColor(context),
     builder: (BuildContext context) {
       final ThemeData theme = Theme.of(context);
       final ColorScheme colors = theme.colorScheme;

@@ -126,7 +126,7 @@ Your financial data is stored **encrypted on your device** and never leaves it, 
 ### Sage Polish, Liquid Glass & 21 languages
 
 - **Unified precision UI**: warm alabaster and stone surfaces in Light mode, deep-green Midnight surfaces in Dark mode, sage accents, non-alarmist warm terracotta liabilities, tabular number typography, quiet inset cards and subtle separators across every screen
-- **Settings → Appearance → Theme style** offers **Sage Polish** (formerly Original, with warm paper in Light and the Midnight palette in Dark), **Sculpted** (layered satin surfaces and tactile buttons), and **Liquid Glass** (frosted translucent surfaces and softer reflections). **Theme** independently selects **Light**, **Dark**, or **System default**. All styles use clearer field boundaries and chart colors tuned to each appearance. Wallpaper-derived colors are not used.
+- **Settings → Appearance → Theme style** offers **Sage Polish** (formerly Original, with warm paper in Light and the Midnight palette in Dark), **Sculpted** (layered satin surfaces and tactile buttons), and **Liquid Glass** (frosted translucent surfaces and softer reflections). **Theme** independently selects **Light**, **Dark**, **OLED Dark**, or **System default**. OLED Dark uses a true-black background and near-black cards while preserving each style's accents. System still follows the device's Light or regular Dark appearance. All styles use clearer field boundaries and chart colors tuned to each appearance. Wallpaper-derived colors are not used.
 - **Grouped settings** (**Appearance**, **Currency**, **Security**, **Data**, **About**) and adaptive navigation (bottom bar on phones, navigation rail on tablets and wide windows)
 - **21 languages** with immediate override or automatic device-language selection, including right-to-left Arabic layout
 
@@ -347,12 +347,16 @@ arrangement; **Statistics** interactive donut charts; **Portfolios**;
 **Settings** across **Appearance / Currency / Security / Data / About**, quiet
 multi-portfolio **Encrypted backup export / import**, **About** & **What's new**
 dialogs, and the **App lock** gate), all three theme styles (**Sage Polish**,
-**Sculpted**, and **Liquid Glass** across **Light**, **Dark**, and **System**),
+**Sculpted**, and **Liquid Glass** across **Light**, **Dark**, **OLED Dark**,
+and **System**),
 adaptive phone (`<600dp`) and wide `NavigationRail` (`>=600dp`) shells, and
 standardized `OkanzoMark` / `OkanzoVaultMark` branding. It also preserves both
 the shipped **Canvas** holding editor and the alternative **Guide** study flow
 (`?variant=A&add=expand` for Canvas or `?variant=B` for Guide; `?style=classic|sculpted|liquid-glass`;
-`?mode=light|dark|system`; `?orient=portrait|landscape`).
+`?mode=light|dark|oled-dark|system`; `?orient=portrait|landscape`).
+To preview **OLED Dark**, use `?mode=oled-dark` or
+choose it in **Settings → Appearance**. Toggle between Dark and OLED Dark on
+the same screen to compare the regular dark background with true black.
 Try **Add holding → An asset**, then choose **Valuables** as the type.
 The type picker opens the precious-item picker directly after choosing Valuables.
 Choosing a supported metal then opens its purity picker before returning to the form.

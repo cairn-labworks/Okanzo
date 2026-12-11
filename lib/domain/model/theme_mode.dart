@@ -1,8 +1,9 @@
-/// User preference for light / dark appearance.
+/// User preference for the app's appearance.
 enum AppThemeMode {
   system('SYSTEM', 'System default'),
   light('LIGHT', 'Light'),
-  dark('DARK', 'Dark');
+  dark('DARK', 'Dark'),
+  oledDark('OLED_DARK', 'OLED Dark');
 
   const AppThemeMode(this.storageName, this.displayName);
 
