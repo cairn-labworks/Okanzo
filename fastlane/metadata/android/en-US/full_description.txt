@@ -24,8 +24,10 @@ Features:
 * Encrypt the local database with SQLCipher and protect its key with Android Keystore.
 * Optionally lock every screen and dialog with fingerprint or device credentials, and require authentication for lock-setting changes and protected exports. Screenshots and recent-apps previews are blocked by default (configurable in Settings).
 * Hide balances and holding quantities across Home, Statistics and Portfolios with synchronized eye controls.
-* Export and import password-protected encrypted backups.
-* Choose Sage Polish, Sculpted or Liquid Glass styles with independent Light, Dark or System appearance. Motion respects reduced-animation settings.
+* Track net worth over time with local daily, weekly or monthly snapshots, a Home sparkline and a scrubbable Statistics trend chart.
+* Export and import password-protected encrypted backups, including portfolio snapshot history.
+* Choose Sage Polish, Sculpted or Liquid Glass styles with independent Light, Dark, OLED Dark or System appearance. Motion respects reduced-animation settings.
+* Explore key features safely with an interactive read-only Guided Tour, replayable anytime from Settings.
 * Find preferences in grouped settings and enter holdings with outlined fields, searchable pickers, guided focus, live values and a pinned Save action.
 * Review centered save confirmations, undo an addition or update, or add another holding without losing draft inputs.
 * See release highlights after updating, or reopen them from Settings. App information has its own About dialog.

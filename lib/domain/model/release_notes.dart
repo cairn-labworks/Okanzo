@@ -42,9 +42,39 @@ class ReleaseNotes {
 class AppReleaseNotes {
   const AppReleaseNotes._();
 
-  static const String currentVersion = '1.7.1';
+  static const String currentVersion = '1.8.0';
 
   static const List<ReleaseNotes> all = <ReleaseNotes>[
+    ReleaseNotes(
+      version: '1.8.0',
+      highlights: <ReleaseHighlight>[
+        ReleaseHighlight(
+          icon: ReleaseHighlightIcon.statistics,
+          title: 'Net worth over time',
+          description: 'Track portfolio growth with local daily, weekly or monthly snapshots, a Home sparkline and a scrubbable trend chart.',
+        ),
+        ReleaseHighlight(
+          icon: ReleaseHighlightIcon.theme,
+          title: 'OLED Dark appearance',
+          description: 'Choose pure black OLED Dark alongside Light, Dark and System appearance across all theme styles.',
+        ),
+        ReleaseHighlight(
+          icon: ReleaseHighlightIcon.releaseNotes,
+          title: 'Contextual Guided Tour',
+          description: 'Explore Home, holdings, growth trends and privacy controls with interactive read-only demos anytime from Settings.',
+        ),
+        ReleaseHighlight(
+          icon: ReleaseHighlightIcon.portfolio,
+          title: 'Unified Okanzo branding',
+          description: 'Enjoy the consistent Okanzo mark across tabs, editors, app lock and Android 12+ launch splash screens.',
+        ),
+        ReleaseHighlight(
+          icon: ReleaseHighlightIcon.backup,
+          title: 'Faster app and snapshot backups',
+          description: 'Experience snappier refreshes and scrolling, plus encrypted backup and restore of your snapshot history.',
+        ),
+      ],
+    ),
     ReleaseNotes(
       version: '1.7.1',
       highlights: <ReleaseHighlight>[
