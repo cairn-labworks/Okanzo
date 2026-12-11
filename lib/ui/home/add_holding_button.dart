@@ -40,17 +40,14 @@ class AddHoldingButton extends StatelessWidget {
       pageBuilder: (context, animation, secondaryAnimation) =>
           const SizedBox.shrink(),
       transitionBuilder: (context, animation, secondaryAnimation, child) {
-        final ColorScheme colors = Theme.of(context).colorScheme;
-        final Animation<double> curve = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
+        final double progress = animation.status == AnimationStatus.reverse
+            ? Curves.easeInCubic.transform(animation.value)
+            : Curves.easeOutCubic.transform(animation.value);
         final double endWidth = (MediaQuery.sizeOf(context).width - 32).clamp(
           0,
           272,
         );
-        final double width = lerpDouble(anchor.width, endWidth, curve.value)!;
+        final double width = lerpDouble(anchor.width, endWidth, progress)!;
         return Stack(
           children: <Widget>[
             Positioned.fill(
@@ -59,11 +56,11 @@ class AddHoldingButton extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 child: BackdropFilter(
                   filter: ImageFilter.blur(
-                    sigmaX: 4 * curve.value,
-                    sigmaY: 4 * curve.value,
+                    sigmaX: 4 * progress,
+                    sigmaY: 4 * progress,
                   ),
                   child: ColoredBox(
-                    color: Colors.black.withValues(alpha: .08 * curve.value),
+                    color: Colors.black.withValues(alpha: .08 * progress),
                   ),
                 ),
               ),
@@ -72,112 +69,20 @@ class AddHoldingButton extends StatelessWidget {
               end: endInset,
               bottom: bottomInset,
               width: width,
-              child: Material(
-                key: const ValueKey<String>('expanded-add-holding'),
-                color: colors.primary,
-                textStyle: Theme.of(context).textTheme.bodyMedium!
-                    .copyWith(color: colors.onPrimary),
-                elevation: 3 + 5 * curve.value,
-                borderRadius: BorderRadius.circular(16 + 6 * curve.value),
-                clipBehavior: Clip.antiAlias,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight:
-                        (MediaQuery.sizeOf(context).height -
-                                bottomInset -
-                                MediaQuery.paddingOf(context).top)
-                            .clamp(0, double.infinity),
-                  ),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        SizeTransition(
-                          sizeFactor: curve,
-                          alignment: Alignment.bottomCenter,
-                          child: Padding(
-                            padding: const EdgeInsets.all(10),
-                            child: Column(
-                              children: <Widget>[
-                                _Choice(
-                                  animation: animation,
-                                  start: .33,
-                                  icon: Icons.trending_up,
-                                  label: 'An asset'.tr(context),
-                                  subtitle: 'Something you own'.tr(context),
-                                  iconColor: const Color(0xFF27583B),
-                                  iconBackground: const Color(0xFFB8D7B1),
-                                  onTap: () => Navigator.of(context).pop(true),
-                                ),
-                                const SizedBox(height: 8),
-                                _Choice(
-                                  animation: animation,
-                                  start: .22,
-                                  icon: Icons.trending_down,
-                                  label: 'A liability'.tr(context),
-                                  subtitle: 'Something you owe'.tr(context),
-                                  iconColor: const Color(0xFF754424),
-                                  iconBackground: const Color(0xFFF0D7B9),
-                                  onTap: () => Navigator.of(context).pop(false),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        Divider(
-                          height: 1,
-                          color: colors.onPrimary.withValues(
-                            alpha: .14 * curve.value,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          style: TextButton.styleFrom(
-                            foregroundColor: Color.lerp(
-                              colors.onPrimary,
-                              colors.primary,
-                              .2 * curve.value,
-                            ),
-                            textStyle: Theme.of(context).textTheme.labelLarge
-                                ?.copyWith(
-                                  fontWeight: FontWeight.lerp(
-                                    FontWeight.w600,
-                                    FontWeight.w400,
-                                    curve.value,
-                                  ),
-                                ),
-                            minimumSize: Size(width, anchor.height),
-                            alignment: AlignmentDirectional.centerStart,
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                          ),
-                          child: Row(
-                            children: <Widget>[
-                              Transform.rotate(
-                                angle: curve.value * .785398,
-                                child: const Icon(Icons.add, size: 20),
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Stack(
-                                  children: <Widget>[
-                                    Opacity(
-                                      opacity: 1 - curve.value,
-                                      child: Text('Add holding'.tr(context)),
-                                    ),
-                                    Opacity(
-                                      opacity: curve.value,
-                                      child: Text('Close'.tr(context)),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              child: AddHoldingSurface(
+                surfaceKey: const ValueKey<String>('expanded-add-holding'),
+                width: width,
+                maxHeight:
+                    (MediaQuery.sizeOf(context).height -
+                            bottomInset -
+                            MediaQuery.paddingOf(context).top)
+                        .clamp(0, double.infinity),
+                buttonHeight: anchor.height,
+                progress: progress,
+                choiceProgress: animation.value,
+                onAsset: () => Navigator.of(context).pop(true),
+                onLiability: () => Navigator.of(context).pop(false),
+                onClose: () => Navigator.of(context).pop(),
               ),
             ),
           ],
@@ -208,9 +113,149 @@ class AddHoldingButton extends StatelessWidget {
   );
 }
 
+/// The expanding surface shared by the live control and its read-only tour.
+class AddHoldingSurface extends StatelessWidget {
+  const AddHoldingSurface({
+    required this.width,
+    required this.buttonHeight,
+    required this.progress,
+    required this.choiceProgress,
+    this.maxHeight,
+    this.toggleKey,
+    this.surfaceKey,
+    this.onAsset,
+    this.onLiability,
+    this.onClose,
+    super.key,
+  });
+
+  final double width;
+  final double buttonHeight;
+  final double progress;
+  final double choiceProgress;
+  final double? maxHeight;
+  final Key? toggleKey;
+  final Key? surfaceKey;
+  final VoidCallback? onAsset;
+  final VoidCallback? onLiability;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    return Material(
+      key: surfaceKey,
+      color: colors.primary,
+      textStyle: theme.textTheme.bodyMedium!.copyWith(color: colors.onPrimary),
+      elevation: 3 + 5 * progress,
+      borderRadius: BorderRadius.circular(16 + 6 * progress),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight ?? double.infinity),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (progress > 0) ...<Widget>[
+                ClipRect(
+                  child: Align(
+                    heightFactor: progress,
+                    alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        children: <Widget>[
+                          _Choice(
+                            progress: choiceProgress,
+                            start: .33,
+                            icon: Icons.trending_up,
+                            label: 'An asset'.tr(context),
+                            subtitle: 'Something you own'.tr(context),
+                            iconColor: const Color(0xFF27583B),
+                            iconBackground: const Color(0xFFB8D7B1),
+                            onTap: onAsset,
+                          ),
+                          const SizedBox(height: 8),
+                          _Choice(
+                            progress: choiceProgress,
+                            start: .22,
+                            icon: Icons.trending_down,
+                            label: 'A liability'.tr(context),
+                            subtitle: 'Something you owe'.tr(context),
+                            iconColor: const Color(0xFF754424),
+                            iconBackground: const Color(0xFFF0D7B9),
+                            onTap: onLiability,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Divider(
+                  height: 1,
+                  color: colors.onPrimary.withValues(alpha: .14 * progress),
+                ),
+              ],
+              SizedBox(
+                key: toggleKey,
+                child: TextButton(
+                  onPressed: onClose,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Color.lerp(
+                      colors.onPrimary,
+                      colors.primary,
+                      .2 * progress,
+                    ),
+                    textStyle: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.lerp(
+                        FontWeight.w600,
+                        FontWeight.w400,
+                        progress,
+                      ),
+                    ),
+                    minimumSize: Size(width, buttonHeight),
+                    alignment: AlignmentDirectional.centerStart,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Transform.rotate(
+                        angle: progress * .785398,
+                        child: const Icon(Icons.add, size: 20),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: progress == 0
+                            ? Text('Add holding'.tr(context))
+                            : Stack(
+                                children: <Widget>[
+                                  Opacity(
+                                    opacity: 1 - progress,
+                                    child: Text('Add holding'.tr(context)),
+                                  ),
+                                  Opacity(
+                                    opacity: progress,
+                                    child: Text('Close'.tr(context)),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Choice extends StatelessWidget {
   const _Choice({
-    required this.animation,
+    required this.progress,
     required this.start,
     required this.icon,
     required this.label,
@@ -220,23 +265,20 @@ class _Choice extends StatelessWidget {
     required this.onTap,
   });
 
-  final Animation<double> animation;
+  final double progress;
   final double start;
   final IconData icon;
   final String label;
   final String subtitle;
   final Color iconColor;
   final Color iconBackground;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final Color foreground = Theme.of(context).colorScheme.onPrimary;
-    return FadeTransition(
-      opacity: CurvedAnimation(
-        parent: animation,
-        curve: Interval(start, .9, curve: Curves.easeOut),
-      ),
+    return Opacity(
+      opacity: Interval(start, .9, curve: Curves.easeOut).transform(progress),
       child: Material(
         color: foreground.withValues(alpha: .07),
         borderRadius: BorderRadius.circular(13),

@@ -318,6 +318,9 @@ class NetWorthTrendCard extends StatefulWidget {
     this.pinnedIndex,
     this.onPinnedIndexChanged,
     this.now,
+    this.tourKey,
+    this.plotTourKey,
+    this.compactTourSpotlight = false,
     super.key,
   });
 
@@ -331,6 +334,9 @@ class NetWorthTrendCard extends StatefulWidget {
   final int? pinnedIndex;
   final ValueChanged<int?>? onPinnedIndexChanged;
   final DateTime? now;
+  final Key? tourKey;
+  final Key? plotTourKey;
+  final bool compactTourSpotlight;
 
   @override
   State<NetWorthTrendCard> createState() => _NetWorthTrendCardState();
@@ -443,7 +449,38 @@ class _NetWorthTrendCardState extends State<NetWorthTrendCard> {
         ? l10n.text('1 snapshot saved on device')
         : l10n.text('Local snapshot history');
 
-    return AppCard(
+    final bool highlightPlot =
+        widget.tourKey != null && widget.compactTourSpotlight && hasCurve;
+    Widget? trendPlot;
+    if (hasCurve) {
+      trendPlot = _ScrubbableTrendPlot(
+        series: series,
+        activeIndex: activeIndex!,
+        inspecting: inspecting,
+        hideBalances: widget.hideBalances,
+        simpleNetWorth: widget.simpleNetWorth,
+        showBreakdownSeries: widget.showBreakdownSeries,
+        today: today,
+        onScrubIndex: _updateDragIndex,
+        onScrubEnd: _clearDrag,
+        onTapIndex: (int index) {
+          HapticFeedback.selectionClick();
+          _setPinned(pinned == index ? null : index);
+        },
+        onStep: _stepSelection,
+        onJumpStart: () => _setPinned(0),
+        onJumpEnd: () => _setPinned(series.visiblePoints.length - 1),
+        onClearPin: () => _setPinned(null),
+      );
+      if (widget.plotTourKey != null) {
+        trendPlot = SizedBox(key: widget.plotTourKey, child: trendPlot);
+      }
+      if (highlightPlot) {
+        trendPlot = SizedBox(key: widget.tourKey, child: trendPlot);
+      }
+    }
+
+    final Widget card = AppCard(
       key: const ValueKey<String>('net-worth-trend-card'),
       color: colors.surfaceContainerLow,
       shape: RoundedRectangleBorder(
@@ -607,59 +644,66 @@ class _NetWorthTrendCardState extends State<NetWorthTrendCard> {
                 ),
               ],
               const SizedBox(height: 10),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: _BreakdownChip(
-                      key: const ValueKey<String>('trend-assets-chip'),
-                      label: 'Assets'.tr(context),
-                      value: _formatAmount(
-                        activePoint.totalAssets,
-                        series.displayCurrency,
-                        hideBalances: widget.hideBalances,
-                        simpleNetWorth: widget.simpleNetWorth,
-                      ),
-                      accent: finance.positive,
-                    ),
+              if (MediaQuery.textScalerOf(context).scale(1) > 1.3) ...<Widget>[
+                _BreakdownChip(
+                  key: const ValueKey<String>('trend-assets-chip'),
+                  label: 'Assets'.tr(context),
+                  value: _formatAmount(
+                    activePoint.totalAssets,
+                    series.displayCurrency,
+                    hideBalances: widget.hideBalances,
+                    simpleNetWorth: widget.simpleNetWorth,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _BreakdownChip(
-                      key: const ValueKey<String>('trend-liabilities-chip'),
-                      label: 'Liabilities'.tr(context),
-                      value: _formatAmount(
-                        activePoint.totalLiabilities,
-                        series.displayCurrency,
-                        hideBalances: widget.hideBalances,
-                        simpleNetWorth: widget.simpleNetWorth,
-                      ),
-                      accent: finance.negative,
-                    ),
+                  accent: finance.positive,
+                ),
+                const SizedBox(height: 8),
+                _BreakdownChip(
+                  key: const ValueKey<String>('trend-liabilities-chip'),
+                  label: 'Liabilities'.tr(context),
+                  value: _formatAmount(
+                    activePoint.totalLiabilities,
+                    series.displayCurrency,
+                    hideBalances: widget.hideBalances,
+                    simpleNetWorth: widget.simpleNetWorth,
                   ),
-                ],
-              ),
+                  accent: finance.negative,
+                ),
+              ] else
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: _BreakdownChip(
+                        key: const ValueKey<String>('trend-assets-chip'),
+                        label: 'Assets'.tr(context),
+                        value: _formatAmount(
+                          activePoint.totalAssets,
+                          series.displayCurrency,
+                          hideBalances: widget.hideBalances,
+                          simpleNetWorth: widget.simpleNetWorth,
+                        ),
+                        accent: finance.positive,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _BreakdownChip(
+                        key: const ValueKey<String>('trend-liabilities-chip'),
+                        label: 'Liabilities'.tr(context),
+                        value: _formatAmount(
+                          activePoint.totalLiabilities,
+                          series.displayCurrency,
+                          hideBalances: widget.hideBalances,
+                          simpleNetWorth: widget.simpleNetWorth,
+                        ),
+                        accent: finance.negative,
+                      ),
+                    ),
+                  ],
+                ),
             ],
             if (hasCurve) ...<Widget>[
               const SizedBox(height: 14),
-              _ScrubbableTrendPlot(
-                series: series,
-                activeIndex: activeIndex!,
-                inspecting: inspecting,
-                hideBalances: widget.hideBalances,
-                simpleNetWorth: widget.simpleNetWorth,
-                showBreakdownSeries: widget.showBreakdownSeries,
-                today: today,
-                onScrubIndex: _updateDragIndex,
-                onScrubEnd: _clearDrag,
-                onTapIndex: (int index) {
-                  HapticFeedback.selectionClick();
-                  _setPinned(pinned == index ? null : index);
-                },
-                onStep: _stepSelection,
-                onJumpStart: () => _setPinned(0),
-                onJumpEnd: () => _setPinned(series.visiblePoints.length - 1),
-                onClearPin: () => _setPinned(null),
-              ),
+              trendPlot!,
               const SizedBox(height: 12),
               _RangeSelectorBar(
                 selected: series.range,
@@ -733,6 +777,10 @@ class _NetWorthTrendCardState extends State<NetWorthTrendCard> {
         ),
       ),
     );
+    if (widget.tourKey != null && !highlightPlot) {
+      return SizedBox(key: widget.tourKey, child: card);
+    }
+    return card;
   }
 }
 
@@ -804,40 +852,57 @@ class _BreakdownChip extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        child: Row(
-          children: <Widget>[
-            DecoratedBox(
-              decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
-              child: const SizedBox(width: 6, height: 6),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final double maxValueWidth = constraints.hasBoundedWidth
+                ? math.max(
+                    0.0,
+                    math.min(
+                      constraints.maxWidth - 18.0,
+                      constraints.maxWidth * 0.68,
+                    ),
+                  )
+                : double.infinity;
+            return Row(
+              children: <Widget>[
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: accent,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const SizedBox(width: 6, height: 6),
                 ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              flex: 0,
-              child: Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textDirection: TextDirection.ltr,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: colors.onSurface,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: _tabularFigures,
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ],
+                const SizedBox(width: 6),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxValueWidth),
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    textDirection: TextDirection.ltr,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.onSurface,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: _tabularFigures,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -1384,45 +1449,65 @@ class _ScrubbableTrendPlot extends StatelessWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: <Widget>[
-                          Text(
-                            _formatDateLabel(
-                              context,
-                              startDate,
-                              today: today,
-                              withYear: showYear,
-                              allowToday: false,
-                            ),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontSize: 10.5,
-                              color: colors.onSurfaceVariant,
-                              fontFeatures: _tabularFigures,
-                            ),
-                          ),
-                          if (points.length >= 4 && spanDays >= 3)
-                            Text(
+                          Flexible(
+                            child: Text(
                               _formatDateLabel(
                                 context,
-                                midDate,
+                                startDate,
                                 today: today,
+                                withYear: showYear,
                                 allowToday: false,
                               ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.labelSmall?.copyWith(
                                 fontSize: 10.5,
                                 color: colors.onSurfaceVariant,
                                 fontFeatures: _tabularFigures,
                               ),
                             ),
-                          Text(
-                            _formatDateLabel(
-                              context,
-                              endDate,
-                              today: today,
-                              allowToday: true,
+                          ),
+                          if (points.length >= 4 &&
+                              spanDays >= 3 &&
+                              MediaQuery.textScalerOf(context).scale(1) <=
+                                  1.3) ...<Widget>[
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                _formatDateLabel(
+                                  context,
+                                  midDate,
+                                  today: today,
+                                  allowToday: false,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 10.5,
+                                  color: colors.onSurfaceVariant,
+                                  fontFeatures: _tabularFigures,
+                                ),
+                              ),
                             ),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontSize: 10.5,
-                              color: colors.onSurfaceVariant,
-                              fontFeatures: _tabularFigures,
+                          ],
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              _formatDateLabel(
+                                context,
+                                endDate,
+                                today: today,
+                                allowToday: true,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontSize: 10.5,
+                                color: colors.onSurfaceVariant,
+                                fontFeatures: _tabularFigures,
+                              ),
                             ),
                           ),
                         ],

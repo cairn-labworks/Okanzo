@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1988,6 +1989,178 @@ void main() {
         expect(find.text('2 local snapshots'), findsOneWidget);
         expect(find.text('First snapshot saved'), findsOneWidget);
         expect(find.text('1 saved'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'NetWorthTrendCard breakdown chips prioritize value width on 360dp/390dp phones and avoid overflow on huge values',
+      (WidgetTester tester) async {
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+
+        for (final ({
+              double width,
+              String currency,
+              double assets,
+              double liabilities,
+              double minValueMaxWidth,
+              bool expectFullInTestFont,
+            })
+            scenario
+            in const <
+              ({
+                double width,
+                String currency,
+                double assets,
+                double liabilities,
+                double minValueMaxWidth,
+                bool expectFullInTestFont,
+              })
+            >[
+              (
+                width: 360,
+                currency: 'USD',
+                assets: 9500,
+                liabilities: 4200,
+                minValueMaxWidth: 70,
+                expectFullInTestFont: true,
+              ),
+              (
+                width: 360,
+                currency: 'INR',
+                assets: 162900,
+                liabilities: 14500,
+                minValueMaxWidth: 70,
+                expectFullInTestFont: false,
+              ),
+              (
+                width: 412,
+                currency: 'USD',
+                assets: 14500,
+                liabilities: 12000,
+                minValueMaxWidth: 90,
+                expectFullInTestFont: true,
+              ),
+              (
+                width: 360,
+                currency: 'USD',
+                assets: 99999999999999,
+                liabilities: 88888888888888,
+                minValueMaxWidth: 70,
+                expectFullInTestFont: false,
+              ),
+            ]) {
+          tester.view.physicalSize = Size(scenario.width, 800);
+          final TrendSeries series = buildTrendSeries(
+            snapshots: <PortfolioSnapshotEntity>[
+              PortfolioSnapshotEntity(
+                id: 1,
+                portfolioId: 1,
+                snapshotDate: '2026-11-01',
+                totalAssets: scenario.assets * 0.9,
+                totalLiabilities: scenario.liabilities,
+                netWorth: scenario.assets * 0.9 - scenario.liabilities,
+                baseCurrency: scenario.currency,
+                updatedAt: 1,
+              ),
+              PortfolioSnapshotEntity(
+                id: 2,
+                portfolioId: 1,
+                snapshotDate: '2026-12-09',
+                totalAssets: scenario.assets,
+                totalLiabilities: scenario.liabilities,
+                netWorth: scenario.assets - scenario.liabilities,
+                baseCurrency: scenario.currency,
+                updatedAt: 2,
+              ),
+            ],
+            displayCurrency: scenario.currency,
+            converter: const CurrencyConverter.empty(),
+            range: TrendRange.threeMonths,
+          );
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: buildTheme(brightness: Brightness.light),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: Scaffold(
+                body: ListView(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  children: <Widget>[
+                    NetWorthTrendCard(
+                      series: series,
+                      hideBalances: false,
+                      simpleNetWorth: false,
+                      showBreakdownSeries: false,
+                      onRangeChanged: (_) {},
+                      onToggleBreakdownSeries: () {},
+                      now: DateTime(2026, 12, 9),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          final String expectedAssets = CurrencyUtil.format(
+            scenario.assets,
+            scenario.currency,
+          );
+          final String expectedLiabilities = CurrencyUtil.format(
+            scenario.liabilities,
+            scenario.currency,
+          );
+          final RenderParagraph assetsParagraph = tester.renderObject(
+            find.descendant(
+              of: find.byKey(const ValueKey<String>('trend-assets-chip')),
+              matching: find.text(expectedAssets),
+            ),
+          );
+          final RenderParagraph liabilitiesParagraph = tester.renderObject(
+            find.descendant(
+              of: find.byKey(const ValueKey<String>('trend-liabilities-chip')),
+              matching: find.text(expectedLiabilities),
+            ),
+          );
+          expect(
+            assetsParagraph.constraints.maxWidth,
+            greaterThanOrEqualTo(scenario.minValueMaxWidth),
+          );
+          expect(
+            liabilitiesParagraph.constraints.maxWidth,
+            greaterThanOrEqualTo(scenario.minValueMaxWidth),
+          );
+          final RenderBox assetsLabelBox = tester.renderObject(
+            find.descendant(
+              of: find.byKey(const ValueKey<String>('trend-assets-chip')),
+              matching: find.text('Assets'),
+            ),
+          );
+          expect(assetsLabelBox.size.width, greaterThan(0));
+          if (scenario.expectFullInTestFont) {
+            expect(
+              assetsParagraph.didExceedMaxLines,
+              isFalse,
+              reason:
+                  'Assets chip truncated $expectedAssets at ${scenario.width}dp',
+            );
+            expect(
+              liabilitiesParagraph.didExceedMaxLines,
+              isFalse,
+              reason:
+                  'Liabilities chip truncated $expectedLiabilities at ${scenario.width}dp',
+            );
+          }
+        }
       },
     );
   });

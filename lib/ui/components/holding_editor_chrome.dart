@@ -16,6 +16,7 @@ class HoldingEditorHeading extends StatelessWidget {
     required this.asset,
     this.onKindSelected,
     this.enabled = true,
+    this.portfolioName,
     super.key,
   });
 
@@ -24,6 +25,7 @@ class HoldingEditorHeading extends StatelessWidget {
   final bool asset;
   final bool enabled;
   final ValueChanged<bool>? onKindSelected;
+  final String? portfolioName;
 
   @override
   Widget build(BuildContext context) {
@@ -81,16 +83,29 @@ class HoldingEditorHeading extends StatelessWidget {
           ),
           const SizedBox(height: 23),
         ],
-        HoldingPortfolioLabel(
-          portfolioId: portfolioId,
-          template: 'To {portfolio}'.tr(context),
-          uppercase: true,
-          style: theme.textTheme.labelSmall?.copyWith(
-            fontSize: 10,
-            color: theme.colorScheme.onSurfaceVariant,
-            letterSpacing: 1.35,
+        if (portfolioName case final String name)
+          Text(
+            'To {portfolio}'
+                .tr(context)
+                .replaceAll('{portfolio}', name)
+                .toUpperCase(),
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontSize: 10,
+              color: theme.colorScheme.onSurfaceVariant,
+              letterSpacing: 1.35,
+            ),
+          )
+        else
+          HoldingPortfolioLabel(
+            portfolioId: portfolioId,
+            template: 'To {portfolio}'.tr(context),
+            uppercase: true,
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontSize: 10,
+              color: theme.colorScheme.onSurfaceVariant,
+              letterSpacing: 1.35,
+            ),
           ),
-        ),
         const SizedBox(height: 9),
         PageHeading(title),
         const SizedBox(height: 10),

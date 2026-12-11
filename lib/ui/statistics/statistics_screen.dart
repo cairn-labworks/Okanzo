@@ -17,9 +17,20 @@ import 'statistics_view_model.dart';
 
 /// Donut-chart breakdown of the active portfolio.
 class StatisticsScreen extends StatefulWidget {
-  const StatisticsScreen({this.onOpenSettings, super.key});
+  const StatisticsScreen({
+    this.onOpenSettings,
+    this.showcaseTourKey,
+    this.plotTourKey,
+    this.previewState,
+    this.previewSelectedIndex,
+    super.key,
+  });
 
   final VoidCallback? onOpenSettings;
+  final Key? showcaseTourKey;
+  final Key? plotTourKey;
+  final StatisticsState? previewState;
+  final int? previewSelectedIndex;
 
   @override
   State<StatisticsScreen> createState() => _StatisticsScreenState();
@@ -70,7 +81,14 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     return ListenableBuilder(
       listenable: viewModel,
       builder: (BuildContext context, _) {
-        final StatisticsState state = viewModel.state;
+        final StatisticsState state = widget.previewState ?? viewModel.state;
+        final double usableHeight =
+            MediaQuery.sizeOf(context).height -
+            MediaQuery.viewPaddingOf(context).vertical;
+        final bool compactTrendSpotlight =
+            widget.showcaseTourKey != null &&
+            (usableHeight < 780 ||
+                MediaQuery.textScalerOf(context).scale(1) > 1.3);
         return Scaffold(
           appBar: AppBar(
             toolbarHeight: 56,
@@ -101,6 +119,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               ? Center(
                   child: SingleChildScrollView(
                     child: EmptyState(
+                      key: widget.showcaseTourKey,
                       icon: Icons.pie_chart,
                       title: 'Nothing to chart yet'.tr(context),
                       subtitle:
@@ -127,14 +146,25 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                         simpleNetWorth: state.simpleNetWorth,
                         showBreakdownSeries: state.showTrendBreakdown,
                         snapshotCadence: state.snapshotCadence,
-                        pinnedIndex: _trendSelection,
-                        onPinnedIndexChanged: (int? index) =>
-                            setState(() => _trendSelection = index),
-                        onRangeChanged: (TrendRange range) {
-                          setState(() => _trendSelection = null);
-                          viewModel.setTrendRange(range);
-                        },
-                        onToggleBreakdownSeries: viewModel.toggleTrendBreakdown,
+                        tourKey: widget.showcaseTourKey,
+                        plotTourKey: widget.plotTourKey,
+                        compactTourSpotlight: compactTrendSpotlight,
+                        pinnedIndex: widget.previewState != null
+                            ? widget.previewSelectedIndex
+                            : _trendSelection,
+                        onPinnedIndexChanged: widget.previewState != null
+                            ? (_) {}
+                            : (int? index) =>
+                                  setState(() => _trendSelection = index),
+                        onRangeChanged: widget.previewState != null
+                            ? (_) {}
+                            : (TrendRange range) {
+                                setState(() => _trendSelection = null);
+                                viewModel.setTrendRange(range);
+                              },
+                        onToggleBreakdownSeries: widget.previewState != null
+                            ? () {}
+                            : viewModel.toggleTrendBreakdown,
                       ),
                       if (state.hasHoldings) ...<Widget>[
                         const SizedBox(height: 16),

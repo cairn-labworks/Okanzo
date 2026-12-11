@@ -14,12 +14,20 @@ import 'portfolio_list_view_model.dart';
 
 /// Manage portfolios: create, rename, set default and delete.
 class PortfolioScreen extends StatefulWidget {
-  const PortfolioScreen({this.onClose, this.onOpenSettings, super.key});
+  const PortfolioScreen({
+    this.onClose,
+    this.onOpenSettings,
+    this.portfolioListTourKey,
+    this.previewRows,
+    super.key,
+  });
 
   /// When null the screen is hosted in the navigation shell and shows no
   /// back button.
   final VoidCallback? onClose;
   final VoidCallback? onOpenSettings;
+  final Key? portfolioListTourKey;
+  final List<PortfolioRow>? previewRows;
 
   @override
   State<PortfolioScreen> createState() => _PortfolioScreenState();
@@ -64,8 +72,28 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
     return ListenableBuilder(
       listenable: viewModel,
       builder: (BuildContext context, _) {
-        final List<PortfolioRow> rows = viewModel.rows;
-        final bool hideBalances = viewModel.hideBalances;
+        final List<PortfolioRow> rows = widget.previewRows ?? viewModel.rows;
+        final bool isPreview = widget.previewRows != null;
+        final bool hideBalances = isPreview ? false : viewModel.hideBalances;
+        Widget buildCard(PortfolioRow row, {Key? key}) => _PortfolioCard(
+          key: key,
+          row: row,
+          hideBalances: hideBalances,
+          onSelect: isPreview
+              ? () {}
+              : () => unawaited(viewModel.selectPortfolio(row.portfolio.id)),
+          onSetDefault: isPreview
+              ? () {}
+              : () => unawaited(viewModel.setDefault(row.portfolio.id)),
+          onRename: isPreview ? () {} : () => _showRenameDialog(row.portfolio),
+          onDelete: isPreview ? () {} : () => _showDeleteDialog(row.portfolio),
+        );
+        const EdgeInsets listPadding = EdgeInsets.only(
+          top: 16,
+          bottom: 96,
+          left: 24,
+          right: 24,
+        );
         return Scaffold(
           appBar: AppBar(
             toolbarHeight: 56,
@@ -97,29 +125,38 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
             icon: const Icon(Icons.add),
             label: Text('New'.tr(context)),
           ),
-          body: ListView.separated(
-            padding: const EdgeInsets.only(
-              top: 16,
-              bottom: 96,
-              left: 24,
-              right: 24,
-            ),
-            itemCount: rows.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (BuildContext context, int index) {
-              final PortfolioRow row = rows[index];
-              return _PortfolioCard(
-                row: row,
-                hideBalances: hideBalances,
-                onSelect: () =>
-                    unawaited(viewModel.selectPortfolio(row.portfolio.id)),
-                onSetDefault: () =>
-                    unawaited(viewModel.setDefault(row.portfolio.id)),
-                onRename: () => _showRenameDialog(row.portfolio),
-                onDelete: () => _showDeleteDialog(row.portfolio),
-              );
-            },
-          ),
+          body: isPreview
+              ? ListView(
+                  padding: listPadding,
+                  children: <Widget>[
+                    Column(
+                      children: <Widget>[
+                        for (
+                          int index = 0;
+                          index < rows.length;
+                          index++
+                        ) ...<Widget>[
+                          if (index > 0) const SizedBox(height: 12),
+                          buildCard(
+                            rows[index],
+                            key: index == 0
+                                ? widget.portfolioListTourKey
+                                : null,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                )
+              : ListView.separated(
+                  padding: listPadding,
+                  itemCount: rows.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
+                  itemBuilder: (BuildContext context, int index) => buildCard(
+                    rows[index],
+                    key: index == 0 ? widget.portfolioListTourKey : null,
+                  ),
+                ),
         );
       },
     );
@@ -200,6 +237,7 @@ class _PortfolioCard extends StatelessWidget {
     required this.onSetDefault,
     required this.onRename,
     required this.onDelete,
+    super.key,
   });
 
   final PortfolioRow row;

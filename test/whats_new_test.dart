@@ -332,6 +332,7 @@ void main() {
     testWidgets(
       'shows pop-up on first launch of a version and does not repeat after dismissal',
       (WidgetTester tester) async {
+        await repository.setGuidedTourSeen(true);
         await tester.pumpWidget(
           AppScope(container: _Container(repository), child: const OkanzoApp()),
         );
@@ -408,6 +409,7 @@ void main() {
     testWidgets('waits behind AppLockGate when app lock is enabled', (
       WidgetTester tester,
     ) async {
+      await repository.setGuidedTourSeen(true);
       await repository.setAppLockEnabled(true);
       await tester.pumpWidget(
         AppScope(container: _Container(repository), child: const OkanzoApp()),

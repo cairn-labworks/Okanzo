@@ -373,6 +373,45 @@ body[data-style="liquid-glass"]:not([data-mode="oled-dark"]) .device::before {
 }
 .device[data-orient="landscape"] .camera { display: none; }
 #app { position: relative; z-index: 1; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.tour-layer { position: absolute; inset: 0; z-index: 12; }
+.tour-layer[hidden] { display: none; }
+.tour-layer [hidden] { display: none !important; }
+.tour-shade, .tour-shade svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tour-shade svg { pointer-events: none; }
+.tour-cutout, .tour-outline { transition: x 320ms var(--ease-out), y 320ms var(--ease-out), width 320ms var(--ease-out), height 320ms var(--ease-out), rx 320ms var(--ease-out); }
+.tour-tip {
+  position: absolute; z-index: 2; width: 360px; display: flex; flex-direction: column;
+  border: 0.8px solid var(--line); border-radius: 20px; padding: 4px 16px 12px;
+  background: var(--bg); color: var(--ink); box-shadow: 0 10px 32px rgba(0,0,0,0.3);
+  transition: left 320ms var(--ease-out), top 320ms var(--ease-out);
+}
+.tour-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; color: var(--muted); font-size: 0.78em; flex-shrink: 0; }
+.tour-counter { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; font: inherit; }
+.tour-counter svg { width: 16px; height: 16px; }
+.tour-body { min-height: 0; overflow: auto; padding-bottom: 12px; }
+.tour-title { display: flex; align-items: flex-start; gap: 8px; font-size: 1.14em; line-height: 1.4; font-weight: 600; margin: 0 0 6px; }
+.tour-title svg { width: 20px; height: 20px; color: var(--accent); flex-shrink: 0; margin-top: 2px; }
+.tour-message { margin: 0; color: var(--muted); line-height: 1.4; }
+.tour-hint { margin: 10px 0 0; color: var(--muted); font-size: 0.85em; line-height: 1.4; }
+.tour-footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
+.tour-footer button { min-width: 48px; min-height: 48px; }
+.tour-skip { margin-inline-end: auto; padding: 0 8px; color: var(--muted); }
+.tour-back { padding: 0 8px; color: var(--accent); }
+.tour-footer .tour-next { width: auto; padding: 0 14px; display: inline-flex; align-items: center; gap: 8px; }
+.tour-pointer { position: absolute; z-index: 1; width: 12px; height: 12px; background: var(--bg); border: 0.8px solid var(--line); transform: rotate(45deg); pointer-events: none; }
+body[data-mode="oled-dark"] :is(.tour-tip, .tour-pointer) { background: var(--surface); }
+.tour-tap { position: absolute; z-index: 1; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); border: 1.5px solid white; pointer-events: none; animation: tour-tap 1200ms linear both; }
+.tour-tap span { width: 10px; height: 10px; border-radius: 50%; background: white; }
+.tour-tap::after { content: ""; position: absolute; inset: -4px; border: 2px solid white; border-radius: 50%; animation: tour-ripple 1200ms linear both; }
+.tour-layer:is([data-step="1"],[data-step="4"],[data-step="7"]) .tour-tap,
+.tour-layer:is([data-step="1"],[data-step="4"],[data-step="7"]) .tour-tap::after { animation-delay: 600ms; }
+.tour-layer:is([data-step="1"],[data-step="4"]) :is(.tour-cutout,.tour-outline,.tour-tip) { transition: none; }
+.tour-category-reveal { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 250ms var(--ease-out); }
+.tour-category-reveal.is-open { grid-template-rows: 1fr; }
+.tour-category-inner { overflow: hidden; min-height: 0; }
+.home-bottom[hidden] { display: none; }
+@keyframes tour-tap { 0% { opacity: 0; transform: translate(12px,18px); } 15% { opacity: 1; } 35% { transform: none; } 45% { transform: scale(0.88); } 60% { transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes tour-ripple { 0%,59% { opacity: 0; } 60% { opacity: 0.7; transform: scale(1); } 90%,100% { opacity: 0; transform: scale(1.4); } }
 .shell-frame { display: flex; flex: 1; min-height: 0; }
 .shell-frame.is-phone { flex-direction: column; }
 .shell-frame.is-rail { flex-direction: row; }
@@ -660,6 +699,7 @@ body[data-resolved-theme="dark"] .tone-tile.is-neg { background: color-mix(in sr
 .trend-breakdown {
   display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px;
 }
+.device[data-large="true"] .trend-breakdown { grid-template-columns: 1fr; }
 .trend-chip {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
   padding: 7px 10px; border-radius: 12px; font-size: 0.72em; min-width: 0;
@@ -996,6 +1036,7 @@ body[data-style="liquid-glass"] .section-tabs { border: var(--card-border); }
 .asset-kind button { border-bottom: 2px solid transparent; color: var(--muted); padding: 8px 12px; font-size: 0.75em; min-height: 40px; }
 .asset-kind button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 650; }
 .fields-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.device[data-large="true"] .fields-grid { grid-template-columns: 1fr; }
 .fields-grid[hidden] { display: none; }
 .fields-grid > * { min-width: 0; }
 .field { display: block; margin: 0 0 16px; position: relative; }
@@ -1302,6 +1343,7 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
         <button class="jump-chip" data-action="jump" data-value="portfolios">Portfolios</button>
         <button class="jump-chip" data-action="jump" data-value="settings">Settings Hub</button>
         <button class="jump-chip" data-action="jump" data-value="lock">App Lock Gate</button>
+        <button class="jump-chip" data-action="tour-welcome">Guided tour</button>
         <button class="jump-chip" data-action="refresh-holdings">Pull-Refresh Quotes</button>
       </div>
 
@@ -1353,6 +1395,7 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
         <span><svg><use href="#i-signal"/></svg><svg><use href="#i-battery"/></svg></span>
       </div>
       <div id="app"></div>
+      <div class="tour-layer" id="tour-layer" hidden></div>
     </div>
     <p class="subtle" id="device-caption" style="margin-top:10px;text-align:center">Phone (&lt;600dp) · 26dp OkanzoMark on Home · Unified 56dp/24dp AppBars · Fictional in-memory state</p>
     <nav class="prototype-switcher" id="prototype-switcher" aria-label="Holding editor variant switcher" hidden>
@@ -1551,7 +1594,7 @@ const icon = (name,cls='') => `<svg${cls?` class="${cls}"`:''} aria-hidden="true
 const okanzoMark = (size=26) => `<span class="okanzo-mark" style="width:${size}px;height:${size}px" aria-hidden="true"><svg viewBox="0 0 108 108"><use href="#okanzo-emblem"/></svg></span>`;
 const okanzoVaultMark = () => `<div class="okanzo-vault-mark" aria-hidden="true">${okanzoMark(72)}<span class="okanzo-vault-badge">${icon('lock')}</span></div>`;
 const settingsColophon = () => `<footer class="settings-colophon">${okanzoMark(28)}<div class="settings-colophon-copy"><strong>Okanzo <span class="ver">&middot; v${APP_VERSION}</span></strong><small>Private by design. Stored on your device.</small></div></footer>`;
-const maskedHeadline = currency => `<span class="tabular num-ltr">${currencyGlyph(currency)}••••••</span>`;
+const maskedHeadline = currency => `<span class="tabular num-ltr">${currencyGlyph(currency)} ••••</span>`;
 const metalIcon = metal => `<span class="metal-icon" data-metal="${metal}">${icon(PRECIOUS_ITEMS[metal]?.icon||(metal||'metals'))}</span>`;
 
 function money(value,currency='INR',precision=0) {
@@ -1574,6 +1617,12 @@ function simpleMoney(value,currency='INR') {
 }
 const metalMoney = (value,currency) => new Intl.NumberFormat(currency==='INR'?'en-IN':'en-US',{style:'currency',currency,minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
 const pct1 = ratio => `${(ratio*100).toFixed(1)}%`;
+const centerPercentage = ratio => {
+  const percent=ratio*100;
+  if(percent>0&&percent<0.001)return '<0.001%';
+  if(percent>0&&percent<0.05)return `${percent.toFixed(3).replace(/0+$/,'')}%`;
+  return percent>=10?`${Math.trunc(percent)}%`:`${percent.toFixed(1)}%`;
+};
 
 function exampleMetalPrice({metal,purity,currency}) {
   const entry=METALS[metal],grade=entry?.purities.find(([id])=>id===purity);
@@ -1645,6 +1694,7 @@ const state = {
   orient:params.get('orient')==='landscape'?'landscape':'portrait',
   screen:params.get('window')||'home',
   settingsSection:null,
+  settingsReturnScreen:'home',
   kind:'asset',phase:'type',
   portfolios:seedPortfolios(),
   portfolio:'Personal',
@@ -1697,6 +1747,17 @@ const state = {
   quoteFetches:0
 };
 
+const GUIDED_TOUR_STEPS = [
+  {target:'netWorth',screen:'home',icon:'coin',title:'Net worth',message:'What you own, minus what you owe, in one currency. Your data stays on this device.',selector:'.networth-card'},
+  {target:'addHolding',screen:'home',icon:'plus',title:'Add holding',message:'Tap +, then choose an asset you own or a liability you owe.',selector:'.add-launcher',tapSelector:'#add-trigger'},
+  {target:'assetEditor',screen:'editor',kind:'asset',icon:'trend',title:'Add asset',message:'Choose a type and add a value or quantity. Live quotes are optional.',selector:'#holding-start-fields',tapSelector:'#holding-type'},
+  {target:'liabilityEditor',screen:'editor',kind:'liability',icon:'down',title:'Add liability',message:'Enter what you still owe, not the original loan amount. Save to update your net worth.',selector:'#holding-start-fields',tapSelector:'#holding-type'},
+  {target:'categories',screen:'home',icon:'wallet',title:'What you own',message:'Tap a category to see its holdings. Switch to Liabilities to see what you owe.',selector:'.holding-group:has(.group-toggle[data-value="stock"])',tapSelector:'.group-toggle[data-value="stock"]'},
+  {target:'statistics',screen:'statistics',icon:'trend',title:'Net worth over time',message:'Track portfolio growth on this device. Drag or tap the curve to inspect past dates.',selector:'.trend-card',tapSelector:'.trend-canvas-wrap'},
+  {target:'portfolios',screen:'portfolios',icon:'folder',title:'Your portfolios',message:'Keep goals separate with portfolios. Pick a default, or switch from the top bar.',selector:'.portfolio-card'},
+  {target:'privacy',screen:'home',icon:'eye',title:'Hide balances',message:'Tap the eye to hide balances. Settings has app lock, encrypted backups, and this tour.',selector:'.networth-card',tapSelector:'[data-action="hide"]'}
+];
+const guidedTour = {active:false,index:0,acted:false,snapshot:null,focus:null,focusId:'',selection:null,scrollTop:0,timer:null,frame:null,observer:null};
 let pendingAction = null;
 let pickerConfig = null;
 let dialogReturnFocus = null;
@@ -1795,6 +1856,7 @@ function exposeState() {
     homeTab:state.homeTab,filterOpen:state.filterOpen,quickFind:state.quickFind,portfolioMenuOpen:state.portfolioMenuOpen,
     refreshingBanner:state.refreshingBanner,connection:state.connection,addLayout:state.addLayout,
     valuationControl:state.valuationControl,kind:state.kind,draft:draft(),errors:state.errors,
+    guidedTour:{active:guidedTour.active,step:guidedTour.index+1,acted:guidedTour.acted},
     totals:totals(),preferredExchanges:state.preferred,quoteFetches:state.quoteFetches
   },null,2);
 }
@@ -2435,7 +2497,7 @@ function shellNavigation() {
 }
 
 const groupKey = (kind,type) => `${state.portfolio}:${kind}:${type}`;
-const groupLabels = {stock:'Stocks',mutualFund:'Mutual funds / ETFs',crypto:'Cryptocurrency',metals:'Valuables',bankDeposit:'Bank / deposits',bond:'Bonds',loan:'Loan',mortgage:'Mortgage',creditCard:'Credit card',pendingPayment:'Pending payment',tax:'Tax due'};
+const groupLabels = {stock:'Stock',mutualFund:'Mutual funds / ETFs',crypto:'Cryptocurrency',metals:'Valuables',bankDeposit:'Bank / deposits',bond:'Bonds',loan:'Loan',mortgage:'Mortgage',creditCard:'Credit card',pendingPayment:'Pending payment',tax:'Tax due'};
 const GROUP_SORTS = [['custom','My arrangement'],['name-asc','Name / A to Z'],['name-desc','Name / Z to A'],['value-desc','Value / high to low'],['value-asc','Value / low to high']];
 
 function holdingItemSubtitle(h,dispCurr) {
@@ -2477,6 +2539,7 @@ function homeGroups(dispCurr,sectionTotal) {
     const holdings=filteredGroupHoldings(state.homeTab,type.id,sort);
     if(!holdings.length)return '';
     const expanded=isGroupExpanded(key);
+    const demoCategory=guidedTour.active&&guidedTour.index===4&&type.id==='stock';
     const total=holdings.filter(h=>h.priced).reduce((s,h)=>s+convertTo(h.amount,h.currency,dispCurr),0);
     const pending=holdings.filter(h=>!h.priced).length;
     const share=sectionTotal>0&&pending<holdings.length?pct1(total/sectionTotal):'';
@@ -2493,7 +2556,7 @@ function homeGroups(dispCurr,sectionTotal) {
         <span class="group-total">${state.hidden?'••••':pending===holdings.length?'Price pending':money(total,dispCurr)}</span>
         ${icon(expanded?'up-chev':'down-chev')}
       </button>
-      ${expanded?`<div class="group-holdings" id="${id}">
+      ${expanded||demoCategory?`${demoCategory?`<div class="tour-category-reveal${expanded?' is-open':''}" id="${id}"><div class="tour-category-inner">`:''}<div class="group-holdings"${demoCategory?'':` id="${id}"`}>
         <div class="group-list-heading">
           <span>Your holdings</span>
           <button class="icon-button compact" data-action="group-options" data-value="${type.id}" aria-label="Sort or arrange ${escapeHTML(label.toLowerCase())}">${icon('more')}</button>
@@ -2511,7 +2574,7 @@ function homeGroups(dispCurr,sectionTotal) {
             </button>
           </div>`;
         }).join('')}
-      </div>`:`<div id="${id}" hidden></div>`}
+      </div>${demoCategory?'</div></div>':''}`:`<div id="${id}" hidden></div>`}
     </section>`;
   }).join('');
   return rendered;
@@ -2676,7 +2739,7 @@ function homeView() {
       :`<div class="app-card holdings">${groupsHtml}</div>`}
   </div></div>
   <div class="home-backdrop" id="home-backdrop" data-action="close-add" aria-hidden="true"></div>
-  <footer class="home-bottom">${addHoldingControl()}</footer>`;
+  <footer class="home-bottom"${guidedTour.active&&guidedTour.index===4&&state.expanded[groupKey('asset','stock')]?' hidden':''}>${addHoldingControl()}</footer>`;
 }
 
 /* Interactive Donut Chart Helper for Statistics */
@@ -2703,7 +2766,7 @@ function donutCard(chartKey,title,subtitle,slices,totalVal,{defaultCenterLabel='
     <div class="donut-wrap">
       <div class="donut-stage">
         <svg viewBox="0 0 184 184" role="img" aria-label="${escapeHTML(title)} chart">${arcs}</svg>
-        <div class="donut-center"><small>${escapeHTML(centerLabel)}</small><strong>${centerAmt}</strong>${active&&!state.hidden?`<small>${pct1(active.value/totalVal)}</small>`:''}</div>
+        <div class="donut-center"><small>${escapeHTML(centerLabel)}</small><strong>${centerAmt}</strong>${active&&!state.hidden?`<small>${centerPercentage(active.value/totalVal)}</small>`:''}</div>
       </div>
     </div>
     <div class="legend-list">
@@ -2791,7 +2854,7 @@ function settingsView() {
       ['currency','Currency','Base currency & number display','coin',state.baseCurrency],
       ['security','Security','App lock & screenshot protection','lock',''],
       ['data','Data','Snapshots, rates, export & import','cloud',({daily:'Daily',weekly:'Weekly',monthly:'Monthly'})[state.snapshotCadence]||'Daily'],
-      ['about','About','Release notes & privacy','info','v'+APP_VERSION]
+      ['about','About','Guided tour, release notes & privacy','info','v'+APP_VERSION]
     ];
     return `${settingsAppBar()}<div class="app-scroll"><div class="page">
       <h1 class="page-title">Settings</h1>
@@ -2802,6 +2865,13 @@ function settingsView() {
           ${sum?`<span class="settings-summary">${escapeHTML(sum)}</span>`:''}
           ${icon('next','dir-flip')}
         </button>`).join('')}
+      </div>
+      <div class="app-card settings-list" style="margin-top:12px">
+        <button class="settings-row" data-action="tour-start">
+          <span class="tile-icon" style="width:34px;height:34px">${icon('info')}</span>
+          <span class="grow"><strong>Guided tour</strong><small>Walk through key features and privacy controls</small></span>
+          ${icon('next','dir-flip')}
+        </button>
       </div>
       ${settingsColophon()}
     </div></div>`;
@@ -2885,6 +2955,10 @@ function settingsView() {
         <span class="grow"><strong>What's new</strong><small>See the latest release highlights</small></span>
         ${icon('next','dir-flip')}
       </button>
+      <button class="settings-row" data-action="tour-start">
+        <span class="grow"><strong>Guided tour</strong><small>Walk through key features and privacy controls</small></span>
+        ${icon('next','dir-flip')}
+      </button>
       <button class="settings-row" data-action="open-privacy">
         <span class="grow"><strong>Privacy policy</strong></span>
         ${icon('next','dir-flip')}
@@ -2957,11 +3031,11 @@ function marketHelperHint() {
   const d=draft();
   if(d.type==='crypto')return 'e.g. BTC defaults to BTC-USD, or pick an explicit pair like BTC-EUR.';
   const current=activeExchange(),[,ticker]=(EXCHANGE_EXAMPLES[current?.id||'nse']||EXCHANGE_EXAMPLES.nse)[d.type==='mutualFund'?'mutualFund':'stock'];
-  return current?.suffix?`e.g. ${ticker} (${current.label}) or a full Yahoo ticker.`:`e.g. ${ticker}, RELIANCE.NS, or AIR.PA.`;
+  return current?.suffix?`e.g. ${ticker} (${current.label}) or a full Yahoo ticker.`:`e.g. ${ticker}, AIR.PA, or RELIANCE.BO`;
 }
 
 function typeSelect() {
-  const hint=state.kind==='asset'?'e.g. Stock, Valuables, Cash':'e.g. Loan, Mortgage, Credit card';
+  const hint=state.kind==='asset'?'e.g. Stock, Cash, Valuables, Real estate':'e.g. Loan, Mortgage, Credit card';
   return `<div class="field"><span id="type-label">Type</span>
     <button class="picker" id="holding-type" type="button" data-action="type-picker" data-entry-step aria-haspopup="dialog" aria-labelledby="type-label type-value">
       ${icon(currentType().icon)}<span class="picker-value" id="type-value">${currentType().label}</span>${icon('down-chev')}
@@ -2993,7 +3067,7 @@ function field(key,label,placeholder='',options={}) {
 
 function calculation() {
   const d=draft();
-  if(market()) return !d.symbol?'Choose a listing to get an estimate.':d.price===null?'A quote is needed to calculate the value.':`${escapeHTML(d.quantity||'0')} × ${rawMoney(d.price,d.currency,2)} · simulated quote`;
+  if(market()) return !d.symbol?'Choose a listing to get an estimate.':d.price===null?'A quote is needed to calculate the value.':`${escapeHTML(d.quantity||'0')} × ${rawMoney(d.price,d.currency,2)}${guidedTour.active?'':' · simulated quote'}`;
   if(metals()&&d.useTotalValue) return `Your total estimate or appraisal in ${escapeHTML(d.currency)}`;
   if(metals()) return !d.metal?'Choose a precious item.':METALS[d.metal]&&!d.purity?'Choose purity and enter weight.':d.price===null?'Enter a valid price per gram to calculate the value.':`${escapeHTML(d.quantity||'0')} g × ${metalMoney(d.price,d.currency)} per gram${d.customPrice?' · custom rate':''}`;
   return state.kind==='liability'?`Remaining balance in ${escapeHTML(d.currency)}`:`Current value in ${escapeHTML(d.currency)}`;
@@ -3001,7 +3075,7 @@ function calculation() {
 function footerEstimate() {
   const isLiab=state.kind==='liability';
   return `<div class="footer-estimate">
-    <div class="footer-estimate-copy"><span class="label">${isLiab?'Outstanding amount':'Estimated value'}</span><span class="calculation" data-live="calculation">${calculation()}</span></div>
+    <div class="footer-estimate-copy"><span class="label">${isLiab?'Outstanding amount':'Estimated value'}</span>${isLiab&&guidedTour.active?'':`<span class="calculation" data-live="calculation">${calculation()}</span>`}</div>
     <output class="estimated${isLiab?' is-liab':''} tabular num-ltr" data-live="amount" aria-live="off">${escapeHTML(estimateValue())}</output>
   </div>`;
 }
@@ -3025,20 +3099,20 @@ function customNameField() {
 function marketPickerContent() {
   const d=draft(),code=quoteSymbol();
   return d.quoteName
-    ?`<span class="ticker-mark" aria-hidden="true">${escapeHTML(code.slice(0,2))}</span><span class="picker-detail" id="symbol-value"><strong>${escapeHTML(d.quoteName)}</strong><small>${escapeHTML(code)} · ${escapeHTML(d.currency)}</small></span>${icon('search','picker-search-trail')}`
+    ?`<span class="ticker-mark" aria-hidden="true">${escapeHTML(code.slice(0,2))}</span><span class="picker-detail" id="symbol-value"><strong>${escapeHTML(d.quoteName)}</strong><small>${escapeHTML(code)} / ${escapeHTML(d.currency)}</small></span>${icon('search','picker-search-trail')}`
     :code
     ?`<span class="ticker-mark" aria-hidden="true">${escapeHTML(code.slice(0,2))}</span><span class="picker-detail" id="symbol-value"><strong>${escapeHTML(code)}</strong><small>Manual ticker · ${escapeHTML(d.currency)}</small></span>${icon('search','picker-search-trail')}`
     :`${icon('search')}<span class="picker-value is-placeholder" id="symbol-value">${escapeHTML(marketSearchExample(false))}</span>${icon('next')}`;
 }
 function marketFields() {
-  const d=draft(),type=d.type,label=type==='crypto'?'Coin or ticker':type==='mutualFund'?'Fund or ticker':'Company or ticker',error=state.errors.symbol;
+  const d=draft(),type=d.type,label=type==='crypto'?'Coin or ticker':'Company or Ticker',error=state.errors.symbol;
   const qtyHint=type==='crypto'?'Fractional coins supported (e.g. 0.25)':type==='mutualFund'?'Units held (e.g. 15.5)':'Shares held (e.g. 10)';
   return `<div class="field"><span id="symbol-label">${label}</span>
       <button class="picker" id="field-symbol" type="button" data-action="market-picker" data-entry-step aria-haspopup="dialog"${error?' aria-invalid="true"':''}>${marketPickerContent()}</button>
       <small class="hint">${escapeHTML(marketHelperHint())}</small><small class="error" id="error-symbol">${error||''}</small>
     </div>
     ${field('quantity','Quantity',type==='crypto'?'e.g. 0.25':type==='mutualFund'?'e.g. 15':'e.g. 10',{number:true,hint:qtyHint})}
-    <button class="inline-button" type="button" data-action="fetch" aria-disabled="${state.busy}"${!d.symbol.trim()?' disabled':''}>${icon('refresh')}<span id="fetch-label">${state.busy?'Getting example price...':d.quoteAttempted?'Refresh example price':'Fetch example price'}</span></button>
+    <button class="inline-button" type="button" data-action="fetch" aria-disabled="${state.busy}"${!d.symbol.trim()?' disabled':''}>${icon('refresh')}<span id="fetch-label">${guidedTour.active?'Fetch latest price':state.busy?'Getting example price...':d.quoteAttempted?'Refresh example price':'Fetch example price'}</span></button>
     <div id="quote-feedback">${d.quoteMessage?`<div class="banner${d.price===null?' warning':''}">${icon('info')}<span>${escapeHTML(d.quoteMessage)}</span></div>`:''}</div>
     ${customNameField()}`;
 }
@@ -3078,7 +3152,7 @@ function detailFields({canvas=false}={}) {
   const type=currentType(),flat=state.kind==='liability'||type.mode==='flat';
   let html='';
   if(canvas&&flat) html+=field('amount',state.kind==='liability'?'Outstanding amount':'Value','0.00',{number:true,prominent:true,hint:state.kind==='liability'?'The amount you still owe. Zero is allowed.':'Your estimate of its value today. Zero is allowed.'});
-  if(canvas) html+=`<div class="fields-grid">${typeSelect()}${currencySelect()}</div>`;
+  if(canvas) html+=`<div class="fields-grid" id="holding-start-fields">${typeSelect()}${currencySelect()}</div>`;
   else html+=currencySelect();
   if(usesExchange()) html+=exchangeSelect();
   if(metals()) return html+metalFields();
@@ -3258,7 +3332,245 @@ function setAddOpen(open,restoreFocus=false) {
   exposeState();
 }
 
+function showGuidedTourWelcome() {
+  if(guidedTour.active)stopGuidedTour();
+  const wasOpen=state.addOpen;
+  showDialog(`<div class="row" style="gap:12px;margin-bottom:16px">${okanzoMark(42)}<span class="badge-pill">1 min &middot; Sample data</span></div>
+    <h2 id="dialog-title">Welcome to Okanzo</h2>
+    <p class="app-copy">A quick look around, with sample data. Nothing you do here changes your portfolios.</p>
+    <p class="subtle">You can exit anytime or replay it later in Settings.</p>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button class="tour-back" data-action="tour-dismiss">Not now</button>
+      <button class="primary" style="width:auto" data-action="tour-start">Start tour</button>
+    </div>`, '[data-action="tour-welcome"]');
+  setAddOpen(wasOpen);
+  document.querySelector('#modal [data-action="tour-start"]').focus();
+}
+
+function startGuidedTour() {
+  closeDialog();
+  if(guidedTour.active)stopGuidedTour();
+  if(state.screen==='settings'){state.screen=state.settingsReturnScreen;state.settingsSection=null;}
+  const active=document.activeElement;
+  const interruptedLookup=state.busy||state.refreshingBanner;
+  state.request++;
+  state.busy=false;
+  state.refreshingBanner=false;
+  guidedTour.snapshot={...state};
+  guidedTour.focus=active;
+  guidedTour.focusId=active?.id||'';
+  guidedTour.selection=active?.matches('input,textarea')?[active.selectionStart,active.selectionEnd]:null;
+  guidedTour.scrollTop=document.querySelector('#app .app-scroll')?.scrollTop||0;
+  const currency=state.baseCurrency;
+  const tourTrendSnapshots=[
+    [90,144000,16200],[80,146200,16000],[70,149500,15800],[60,148100,15600],[50,151800,15400],
+    [40,154600,15200],[30,153200,15000],[20,157400,14800],[10,160300,14650],[0,162900,14500]
+  ].map(([ago,assets,liab])=>{
+    const date=addDaysIso(state.todayDate,-ago);
+    return {date,totalAssets:assets,totalLiabilities:liab,netWorth:assets-liab,baseCurrency:currency,updatedAt:`${date}T12:00:00Z`};
+  });
+  Object.assign(state,{
+    variant:'A',portfolio:'Personal',defaultPortfolio:'Personal',showUsdOnHome:false,simpleNetWorth:false,
+    homeTab:'asset',filterOpen:false,quickFind:'',filterCollapsed:{},portfolioMenuOpen:false,portfolioCardMenu:null,
+    hidden:false,errors:{},message:'',addLayout:'expand',addOpen:false,busy:false,phase:'details',
+    portfolios:['Personal','Family','Business'],expanded:{},sorts:{},statSelections:{overview:null,assets:null,liabilities:null},
+    trendPlacement:'hybrid',trendRange:'3M',trendShowSeries:false,trendPinnedIndex:null,
+    snapshots:{Personal:tourTrendSnapshots,Family:[],Business:[]},
+    holdings:[
+      {id:-101,portfolio:'Personal',kind:'asset',type:'stock',name:'Apple Inc.',quoteName:'Apple Inc.',symbol:'AAPL',exchange:'us',quantity:'240',price:225.83,amount:54200,currency,priced:true,order:0},
+      {id:-102,portfolio:'Personal',kind:'asset',type:'stock',name:'Global Index ETF',quoteName:'Global Index ETF',symbol:'VWCE',exchange:'us',quantity:'320',price:125,amount:40000,currency,priced:true,order:1},
+      {id:-103,portfolio:'Personal',kind:'asset',type:'metals',metal:'gold',purity:'24K',name:'24K Gold',quantity:'30',price:956.67,pricePerGram:'956.67',amount:28700,currency,customPrice:true,priced:true,order:0},
+      {id:-104,portfolio:'Personal',kind:'asset',type:'cash',name:'Emergency Reserve',amount:40000,currency,priced:true,order:0},
+      {id:-201,portfolio:'Personal',kind:'liability',type:'loan',name:'Home Loan',amount:14500,currency,priced:true,order:0},
+      {id:-105,portfolio:'Family',kind:'asset',type:'cash',name:'Shared savings',amount:56730,currency,priced:true,order:0},
+      {id:-106,portfolio:'Business',kind:'asset',type:'cash',name:'Business reserve',amount:42900,currency,priced:true,order:0}
+    ],
+    drafts:{
+      asset:{...initialDraft('asset',currency),exchange:'us',symbol:'AAPL',quoteName:'Apple Inc.',name:'Apple Inc.',quantity:'12',price:225,quoteAttempted:true},
+      liability:{...initialDraft('liability',currency),name:'Home Loan',amount:'14500'}
+    }
+  });
+  guidedTour.active=true;
+  guidedTour.observer=new ResizeObserver(()=>{
+    if(guidedTour.active)positionGuidedTour();
+  });
+  guidedTour.observer.observe(document.getElementById('device'));
+  selectGuidedTourStep(0);
+  if(interruptedLookup)announce('Pending example lookups paused for the tour. Fetch again when you return.');
+}
+
+function stopGuidedTour() {
+  if(!guidedTour.active)return;
+  clearTimeout(guidedTour.timer);
+  if(guidedTour.frame!==null)cancelAnimationFrame(guidedTour.frame);
+  guidedTour.observer.disconnect();
+  const environment=Object.fromEntries(['style','mode','orient','language','reducedMotion','connection'].map(key=>[key,state[key]]));
+  const focus=guidedTour.focus,focusId=guidedTour.focusId,selection=guidedTour.selection,scrollTop=guidedTour.scrollTop;
+  const request=Math.max(state.request,guidedTour.snapshot.request)+1;
+  Object.assign(state,guidedTour.snapshot,environment,{request,busy:false,refreshingBanner:false});
+  Object.assign(guidedTour,{active:false,index:0,acted:false,snapshot:null,timer:null,frame:null,observer:null});
+  const layer=document.getElementById('tour-layer');layer.hidden=true;layer.innerHTML='';delete layer.dataset.step;
+  document.getElementById('app').inert=false;
+  render();
+  const scroll=document.querySelector('#app .app-scroll');if(scroll)scroll.scrollTop=scrollTop;
+  const target=focus?.isConnected?focus:focusId?document.getElementById(focusId):document.querySelector('#app [data-action="open-settings"]');
+  target?.focus({preventScroll:true});
+  if(selection?.[0]!==null&&selection&&target?.matches('input,textarea'))target.setSelectionRange(...selection);
+  announce('Tour closed. Your portfolios and drafts are unchanged.');
+}
+
+function applyGuidedTourDemo() {
+  if(!guidedTour.active)return;
+  clearTimeout(guidedTour.timer);guidedTour.timer=null;guidedTour.acted=true;
+  if(guidedTour.index===1)state.addOpen=true;
+  if(guidedTour.index===4)state.expanded[groupKey('asset','stock')]=true;
+  if(guidedTour.index===5)state.trendPinnedIndex=5;
+  if(guidedTour.index===7)state.hidden=true;
+}
+
+function selectGuidedTourStep(index) {
+  if(!Number.isInteger(index)||index<0||index>=GUIDED_TOUR_STEPS.length)throw new RangeError('Invalid guided tour step');
+  if(!guidedTour.active)return;
+  clearTimeout(guidedTour.timer);guidedTour.timer=null;
+  const step=GUIDED_TOUR_STEPS[index];
+  guidedTour.index=index;guidedTour.acted=false;
+  Object.assign(state,{screen:step.screen,kind:step.kind||'asset',phase:'details',settingsSection:null,addOpen:false,hidden:false,expanded:{},statSelections:{overview:null,assets:null,liabilities:null},trendRange:'3M',trendShowSeries:false,trendPinnedIndex:null});
+  render();
+  if(!state.reducedMotion&&[1,4,5,7].includes(index)){
+    guidedTour.timer=setTimeout(()=>{
+      if(!guidedTour.active||guidedTour.index!==index)return;
+      applyGuidedTourDemo();
+      if(index===1){
+        setAddOpen(true);
+        requestGuidedTourLayout();
+      }else if(index===4){
+        document.getElementById('group-asset-stock').classList.add('is-open');
+        document.querySelector('#app .home-bottom').hidden=true;
+        const toggle=document.querySelector('#app .group-toggle[data-value="stock"]');
+        toggle.setAttribute('aria-expanded','true');
+        toggle.querySelector('svg:last-child use').setAttribute('href','#i-up-chev');
+        exposeState();
+        requestGuidedTourLayout();
+      }else render(true);
+    },index===5?720:1320);
+  }
+}
+
+function showGuidedTourSteps() {
+  showDialog(`<h2 id="dialog-title">Guided tour</h2><div class="settings-list" role="menu">
+    ${GUIDED_TOUR_STEPS.map((step,index)=>`<button class="settings-row" role="menuitem" data-action="tour-go" data-value="${index}"><span class="grow">${index+1}. ${escapeHTML(step.title)}</span>${index===guidedTour.index?icon('check'):''}</button>`).join('')}
+    </div><button class="tour-back" data-action="tour-close-menu">Close</button>`, '#tour-step-picker');
+}
+
+function guidedTourTargetSelector(step,layer) {
+  const statusBar=document.querySelector('#device .status-bar')?.offsetHeight||0;
+  const compactTrend=step.target==='statistics'&&((layer.clientHeight-statusBar)<780||document.getElementById('device').dataset.large==='true');
+  return compactTrend&&step.tapSelector?step.tapSelector:step.selector;
+}
+
+function renderGuidedTour() {
+  const layer=document.getElementById('tour-layer'),step=GUIDED_TOUR_STEPS[guidedTour.index],last=guidedTour.index===GUIDED_TOUR_STEPS.length-1;
+  layer.hidden=false;
+  if(layer.dataset.step!==String(guidedTour.index)){
+    layer.dataset.step=String(guidedTour.index);
+    layer.innerHTML=`<div class="tour-shade" data-action="tour-next" aria-hidden="true"><svg>
+      <defs><mask id="tour-mask" maskUnits="userSpaceOnUse" style="mask-type:luminance"><rect width="100%" height="100%" fill="white"/><rect class="tour-cutout" id="tour-cutout" fill="black"/><rect class="tour-cutout" id="tour-secondary-cutout" fill="black" hidden/></mask></defs>
+      <rect width="100%" height="100%" fill="black" fill-opacity="${resolvedTheme()==='dark'?0.62:0.5}" mask="url(#tour-mask)"/>
+      <rect class="tour-outline" id="tour-outline" fill="none" stroke="var(--accent)" stroke-opacity="0.65" stroke-width="1.25"/>
+      <rect class="tour-outline" id="tour-secondary-outline" fill="none" stroke="var(--accent)" stroke-opacity="0.65" stroke-width="1.25" hidden/>
+      </svg></div><span class="tour-tap" id="tour-tap" aria-hidden="true"><span></span></span><span class="tour-pointer" id="tour-pointer" aria-hidden="true"></span>
+      <section class="tour-tip" id="tour-tip" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-message">
+        <header class="tour-head"><button class="tour-counter" id="tour-step-picker" data-action="tour-steps" aria-label="Choose tour step">${guidedTour.index+1} of 8 ${icon('down-chev')}</button><span>Sample preview</span></header>
+        <div class="tour-body" aria-live="polite"><h2 class="tour-title" id="tour-title">${icon(step.icon)}<span>${escapeHTML(step.title)}</span></h2>
+        <p class="tour-message" id="tour-message">${escapeHTML(step.message)}</p>${guidedTour.index===0?'<p class="tour-hint">Tap the page or Next to continue.</p>':''}</div>
+        <footer class="tour-footer"><button class="tour-skip" data-action="tour-stop">Skip</button>${guidedTour.index>0?'<button class="tour-back" data-action="tour-back">Back</button>':''}
+          <button class="primary tour-next" data-action="tour-next">${last?'Done':'Next'} ${icon(last?'check':'next','dir-flip')}</button></footer>
+      </section>`;
+    if(!document.getElementById('modal').open)layer.querySelector('.tour-next').focus({preventScroll:true});
+  }
+  document.getElementById('tour-tap').hidden=state.reducedMotion||[0,6].includes(guidedTour.index);
+  guidedTour.observer.disconnect();
+  guidedTour.observer.observe(document.getElementById('device'));
+  const target=document.querySelector('#app '+guidedTourTargetSelector(step,layer));
+  if(target)guidedTour.observer.observe(target);
+  positionGuidedTour();
+  requestGuidedTourLayout();
+}
+
+function requestGuidedTourLayout() {
+  if(!guidedTour.active)return;
+  if(guidedTour.frame!==null)cancelAnimationFrame(guidedTour.frame);
+  guidedTour.frame=requestAnimationFrame(()=>{guidedTour.frame=null;if(guidedTour.active)positionGuidedTour();});
+}
+
+function positionGuidedTour() {
+  const layer=document.getElementById('tour-layer'),step=GUIDED_TOUR_STEPS[guidedTour.index];
+  const target=document.querySelector('#app '+guidedTourTargetSelector(step,layer));
+  if(!target){stopGuidedTour();state.message='The tour target is unavailable. Please try again.';render();announce(state.message);return;}
+  const scroll=target.closest('.app-scroll');
+  if(scroll){
+    const b=target.getBoundingClientRect(),v=scroll.getBoundingClientRect();
+    if(b.top<v.top)scroll.scrollTop-=v.top-b.top+4;
+    else if(b.bottom>v.bottom)scroll.scrollTop+=b.bottom-v.bottom+4;
+  }
+  const box=target.getBoundingClientRect(),base=layer.getBoundingClientRect(),w=layer.clientWidth,h=layer.clientHeight;
+  const clamp=(value,min,max)=>Math.min(Math.max(value,min),Math.max(min,max));
+  const left=clamp(box.left-base.left-8,8,w-16),top=clamp(box.top-base.top-8,4,h-16);
+  const right=clamp(box.right-base.left+8,left+8,w-8),bottom=clamp(box.bottom-base.top+8,top+8,h-4);
+  let r={left,top,right,bottom,width:right-left,height:bottom-top,cx:(left+right)/2,cy:(top+bottom)/2};
+  const radius=18;
+  for(const id of ['tour-cutout','tour-outline']){
+    const rect=document.getElementById(id);
+    for(const [key,value] of Object.entries({x:left,y:top,width:r.width,height:r.height,rx:radius}))rect.style.setProperty(key,value+'px');
+  }
+  const tapTarget=step.tapSelector?document.querySelector('#app '+step.tapSelector):null;
+  const tapBox=tapTarget?.getBoundingClientRect();
+  for(const id of ['tour-secondary-cutout','tour-secondary-outline']){
+    const rect=document.getElementById(id);
+    const visible=step.target==='privacy'&&!!tapBox;
+    rect.toggleAttribute('hidden',!visible);
+    if(visible){
+      const x=tapBox.left-base.left-8,y=tapBox.top-base.top-8,width=tapBox.width+16,height=tapBox.height+16;
+      for(const [key,value] of Object.entries({x,y,width,height,rx:28}))rect.style.setProperty(key,value+'px');
+      const l=Math.min(r.left,x),t=Math.min(r.top,y),rr=Math.max(r.right,x+width),b=Math.max(r.bottom,y+height);
+      r={left:l,top:t,right:rr,bottom:b,width:rr-l,height:b-t,cx:(l+rr)/2,cy:(t+b)/2};
+    }
+  }
+  const above=Math.max(0,r.top-14-40),below=Math.max(0,h-12-r.bottom-14),sideLeft=Math.max(0,r.left-14-16),sideRight=Math.max(0,w-16-r.right-14);
+  const vertical=Math.max(above,below),side=Math.max(sideLeft,sideRight),useSide=vertical<180&&side>=260;
+  const tip=document.getElementById('tour-tip'),width=Math.min(w-32,useSide?Math.min(360,side):360);
+  tip.style.width=width+'px';tip.style.maxHeight=(!useSide&&vertical>0?vertical:h-52)+'px';
+  const height=tip.offsetHeight;
+  let x=r.cx-width/2,y=(h-height)/2;
+  if(below>=height)y=r.bottom+14;
+  else if(above>=height)y=r.top-14-height;
+  else if(sideLeft>=width||sideRight>=width){
+    const onRight=sideRight>=width&&(sideLeft<width||sideRight>sideLeft||(sideRight===sideLeft&&state.language!=='ar'));
+    x=onRight?r.right+14:r.left-14-width;y=r.cy-height/2;
+  }else y=below>=above?h-12-height:40;
+  x=clamp(x,16,w-16-width);y=clamp(y,40,h-12-height);
+  tip.style.left=x+'px';tip.style.top=y+'px';
+  const pointer=document.getElementById('tour-pointer'),overlap=x<r.right&&x+width>r.left&&y<r.bottom&&y+height>r.top;
+  pointer.hidden=overlap;
+  let px=clamp(r.cx,x+24,x+width-24),py=clamp(r.cy,y+24,y+height-24);
+  if(y>=r.bottom)py=y;else if(y+height<=r.top)py=y+height;else if(x>=r.right)px=x;else px=x+width;
+  pointer.style.left=(px-6)+'px';pointer.style.top=(py-6)+'px';
+  const touch=document.getElementById('tour-tap');
+  let tx=r.cx,ty=r.cy;
+  if(tapBox){
+    if(step.target==='statistics'){
+      tx=tapBox.left-base.left+tapBox.width*0.46;
+      ty=tapBox.top-base.top+tapBox.height*0.42;
+    }else{
+      tx=(tapBox.left+tapBox.right)/2-base.left;
+      ty=(tapBox.top+tapBox.bottom)/2-base.top;
+    }
+  }
+  touch.style.left=(tx-20)+'px';touch.style.top=(ty-20)+'px';
+}
+
 function render(keepScroll=false) {
+  if(guidedTour.active&&state.reducedMotion&&!guidedTour.acted)applyGuidedTourDemo();
   syncThemeAttributes();
   trendRegistry.clear();
   activeTrendScrub=null;
@@ -3269,7 +3581,7 @@ function render(keepScroll=false) {
 
   const scroll=document.querySelector('.app-scroll');
   const previousScroll=scroll?scroll.scrollTop:0;
-  const active=document.activeElement,restoreFocus=(keepScroll||state.busy)&&active?.matches('#app input,#app textarea')&&active.id;
+  const active=document.activeElement,restoreFocus=!guidedTour.active&&(keepScroll||state.busy)&&active?.matches('#app input,#app textarea')&&active.id;
   const selection=restoreFocus?[active.selectionStart,active.selectionEnd]:null;
 
   const isRoot=['home','statistics','portfolios'].includes(state.screen);
@@ -3308,6 +3620,8 @@ function render(keepScroll=false) {
   }
   const nextScroll=document.querySelector('.app-scroll');
   if((state.busy||keepScroll)&&nextScroll)nextScroll.scrollTop=previousScroll;
+  app.inert=guidedTour.active;
+  if(guidedTour.active)renderGuidedTour();
   exposeState();
 }
 
@@ -3328,7 +3642,8 @@ function updateLive() {
 }
 
 function showDialog(content,returnFocus=null,onDismiss=null) {
-  setAddOpen(false);pickerConfig=null;dialogReturnFocus=returnFocus;dialogOnDismiss=onDismiss;
+  if(!guidedTour.active)setAddOpen(false);
+  pickerConfig=null;dialogReturnFocus=returnFocus;dialogOnDismiss=onDismiss;
   const modal=document.getElementById('modal');modal.innerHTML=content;if(!modal.open)modal.showModal();modal.scrollTop=0;
   modal.querySelector('input:not(:disabled),button:not(:disabled)')?.focus({preventScroll:true});
 }
@@ -3715,10 +4030,28 @@ function fillSample() {
 }
 
 document.addEventListener('click',event=>{
+  const tourButton=event.target.closest('[data-action^="tour-"]');
+  if(tourButton){
+    event.preventDefault();
+    const action=tourButton.dataset.action;
+    if(action==='tour-welcome')showGuidedTourWelcome();
+    else if(action==='tour-start')startGuidedTour();
+    else if(action==='tour-dismiss'||action==='tour-close-menu')closeDialog();
+    else if(action==='tour-stop')stopGuidedTour();
+    else if(action==='tour-steps')showGuidedTourSteps();
+    else if(action==='tour-go'){closeDialog();selectGuidedTourStep(Number(tourButton.dataset.value));}
+    else if(action==='tour-back')selectGuidedTourStep(guidedTour.index-1);
+    else if(action==='tour-next'){if(guidedTour.index===7)stopGuidedTour();else selectGuidedTourStep(guidedTour.index+1);}
+    return;
+  }
+  if(guidedTour.active&&event.target.closest('#app,#tour-tip')){event.preventDefault();return;}
   if(event.target.id==='modal'){
     const r=event.target.getBoundingClientRect();
     if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom){dismissDialog();return;}
   }
+  if(guidedTour.active&&event.target.closest('#modal'))return;
+  const externalAction=event.target.closest('[data-action]')?.dataset.action;
+  if(guidedTour.active&&['jump','jump-settings','scenario','variant','previous-variant','next-variant','sample','reset','refresh-holdings','open-about','open-whats-new','open-export'].includes(externalAction))stopGuidedTour();
   if(state.portfolioMenuOpen&&!event.target.closest('.portfolio-pill-wrap')){state.portfolioMenuOpen=false;render(true);}
   if(state.portfolioCardMenu&&!event.target.closest('.portfolio-card .row.between')){state.portfolioCardMenu=null;render(true);}
   if(state.addOpen&&!event.target.closest('.add-launcher'))setAddOpen(false,document.getElementById('add-options')?.contains(document.activeElement));
@@ -3756,9 +4089,9 @@ document.addEventListener('click',event=>{
   else if(action==='jump'){closeDialog();state.addOpen=false;state.portfolioMenuOpen=false;state.portfolioCardMenu=null;state.settingsSection=null;state.screen=value;render();}
   else if(action==='jump-settings'){closeDialog();state.addOpen=false;state.portfolioMenuOpen=false;state.screen='settings';state.settingsSection=value;render();}
   else if(action==='navigate'){state.request++;state.busy=false;state.addOpen=false;state.portfolioMenuOpen=false;state.portfolioCardMenu=null;state.settingsSection=null;state.screen=value;render();}
-  else if(action==='open-settings'){state.addOpen=false;state.portfolioMenuOpen=false;state.portfolioCardMenu=null;state.settingsSection=null;state.screen='settings';render();}
+  else if(action==='open-settings'){state.settingsReturnScreen=state.screen;state.addOpen=false;state.portfolioMenuOpen=false;state.portfolioCardMenu=null;state.settingsSection=null;state.screen='settings';render();}
   else if(action==='open-settings-sec'){state.settingsSection=value;render();}
-  else if(action==='settings-back'){if(state.settingsSection){state.settingsSection=null;render();}else goHome();}
+  else if(action==='settings-back'){if(state.settingsSection)state.settingsSection=null;else state.screen=state.settingsReturnScreen;render();}
   else if(action==='focus-picker-search'){document.getElementById('picker-query')?.focus();}
   else if(action==='set-mode'){
     state.mode=value;syncUrl();render(true);
@@ -4024,6 +4357,7 @@ document.addEventListener('toggle',event=>{
 
 document.addEventListener('change',event=>{
   const el=event.target;
+  if(guidedTour.active&&['add-layout','valuation-control','connectivity'].includes(el.id))stopGuidedTour();
   if(el.id==='use-total-value'||el.name==='valuation-method'){
     const total=el.id==='use-total-value'?el.checked:el.value==='total';
     draft().useTotalValue=total;draft().dirty=true;
@@ -4038,7 +4372,7 @@ document.addEventListener('change',event=>{
     state.connection=el.value;state.request++;state.busy=false;
     if(metals()&&!manualPrecious()&&!draft().customPrice&&state.connection==='online'&&draft().price===null)loadMetalRate();
     render(true);
-  }else if(el.id==='text-size'){document.getElementById('device').dataset.large=String(el.value==='large');syncHomeClearance();}
+  }else if(el.id==='text-size'){document.getElementById('device').dataset.large=String(el.value==='large');syncHomeClearance();requestGuidedTourLayout();}
 });
 
 document.addEventListener('keydown',event=>{
@@ -4050,6 +4384,20 @@ document.addEventListener('keydown',event=>{
     if(event.key==='Enter'&&event.target.matches('[data-picker-search]')){
       const first=document.querySelector('#picker-list .picker-option');
       if(first){event.preventDefault();first.click();}
+    }
+    return;
+  }
+  if(guidedTour.active){
+    if(event.key==='Escape'){event.preventDefault();stopGuidedTour();}
+    else if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+      event.preventDefault();
+      const next=(event.key==='ArrowRight')!==(state.language==='ar');
+      if(next){if(guidedTour.index===7)stopGuidedTour();else selectGuidedTourStep(guidedTour.index+1);}
+      else if(guidedTour.index>0)selectGuidedTourStep(guidedTour.index-1);
+    }else if(event.key==='Tab'){
+      const buttons=Array.from(document.querySelectorAll('#tour-tip button'));
+      const index=buttons.indexOf(document.activeElement),next=event.shiftKey?index-1:index+1;
+      if(next<0||next>=buttons.length){event.preventDefault();buttons[event.shiftKey?buttons.length-1:0].focus();}
     }
     return;
   }
@@ -4154,6 +4502,8 @@ document.addEventListener('wheel',e=>{
   if(wheelPullAcc>180){wheelPullAcc=0;void refreshHoldings();}
 },{passive:true});
 render();
+if(params.get('tour')==='welcome')showGuidedTourWelcome();
+else if(params.get('tour')==='start')startGuidedTour();
 </script>
 </body>
 </html>
