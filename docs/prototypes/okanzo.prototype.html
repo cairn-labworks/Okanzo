@@ -1751,7 +1751,7 @@ const GUIDED_TOUR_STEPS = [
   {target:'assetEditor',screen:'editor',kind:'asset',icon:'trend',title:'Add asset',message:'Choose a type and add a value or quantity. Live quotes are optional.',selector:'#holding-start-fields',tapSelector:'#holding-type'},
   {target:'liabilityEditor',screen:'editor',kind:'liability',icon:'down',title:'Add liability',message:'Enter what you still owe, not the original loan amount. Save to update your net worth.',selector:'#holding-start-fields',tapSelector:'#holding-type'},
   {target:'categories',screen:'home',icon:'wallet',title:'What you own',message:'Tap a category to see its holdings. Switch to Liabilities to see what you owe.',selector:'.holding-group:has(.group-toggle[data-value="stock"])',tapSelector:'.group-toggle[data-value="stock"]'},
-  {target:'statistics',screen:'statistics',icon:'chart',title:'Statistics',message:'Tap a chart slice or a row to see its share of your portfolio.',selector:'.donut-stage'},
+  {target:'statistics',screen:'statistics',icon:'trend',title:'Net worth over time',message:'Track portfolio growth on this device. Drag or tap the curve to inspect past dates.',selector:'.trend-card',tapSelector:'.trend-canvas-wrap'},
   {target:'portfolios',screen:'portfolios',icon:'folder',title:'Your portfolios',message:'Keep goals separate with portfolios. Pick a default, or switch from the top bar.',selector:'.portfolio-card'},
   {target:'privacy',screen:'home',icon:'eye',title:'Hide balances',message:'Tap the eye to hide balances. Settings has app lock, encrypted backups, and this tour.',selector:'.networth-card',tapSelector:'[data-action="hide"]'}
 ];
@@ -3360,11 +3360,20 @@ function startGuidedTour() {
   guidedTour.selection=active?.matches('input,textarea')?[active.selectionStart,active.selectionEnd]:null;
   guidedTour.scrollTop=document.querySelector('#app .app-scroll')?.scrollTop||0;
   const currency=state.baseCurrency;
+  const tourTrendSnapshots=[
+    [90,144000,16200],[80,146200,16000],[70,149500,15800],[60,148100,15600],[50,151800,15400],
+    [40,154600,15200],[30,153200,15000],[20,157400,14800],[10,160300,14650],[0,162900,14500]
+  ].map(([ago,assets,liab])=>{
+    const date=addDaysIso(state.todayDate,-ago);
+    return {date,totalAssets:assets,totalLiabilities:liab,netWorth:assets-liab,baseCurrency:currency,updatedAt:`${date}T12:00:00Z`};
+  });
   Object.assign(state,{
     variant:'A',portfolio:'Personal',defaultPortfolio:'Personal',showUsdOnHome:false,simpleNetWorth:false,
     homeTab:'asset',filterOpen:false,quickFind:'',filterCollapsed:{},portfolioMenuOpen:false,portfolioCardMenu:null,
     hidden:false,errors:{},message:'',addLayout:'expand',addOpen:false,busy:false,phase:'details',
     portfolios:['Personal','Family','Business'],expanded:{},sorts:{},statSelections:{overview:null,assets:null,liabilities:null},
+    trendRange:'3M',trendShowSeries:false,trendPinnedIndex:null,
+    snapshots:{Personal:tourTrendSnapshots,Family:[],Business:[]},
     holdings:[
       {id:-101,portfolio:'Personal',kind:'asset',type:'stock',name:'Apple Inc.',quoteName:'Apple Inc.',symbol:'AAPL',exchange:'us',quantity:'240',price:225.83,amount:54200,currency,priced:true,order:0},
       {id:-102,portfolio:'Personal',kind:'asset',type:'stock',name:'Global Index ETF',quoteName:'Global Index ETF',symbol:'VWCE',exchange:'us',quantity:'320',price:125,amount:40000,currency,priced:true,order:1},
@@ -3413,7 +3422,7 @@ function applyGuidedTourDemo() {
   clearTimeout(guidedTour.timer);guidedTour.timer=null;guidedTour.acted=true;
   if(guidedTour.index===1)state.addOpen=true;
   if(guidedTour.index===4)state.expanded[groupKey('asset','stock')]=true;
-  if(guidedTour.index===5)state.statSelections.overview='assets';
+  if(guidedTour.index===5)state.trendPinnedIndex=5;
   if(guidedTour.index===7)state.hidden=true;
 }
 
@@ -3423,7 +3432,7 @@ function selectGuidedTourStep(index) {
   clearTimeout(guidedTour.timer);guidedTour.timer=null;
   const step=GUIDED_TOUR_STEPS[index];
   guidedTour.index=index;guidedTour.acted=false;
-  Object.assign(state,{screen:step.screen,kind:step.kind||'asset',phase:'details',settingsSection:null,addOpen:false,hidden:false,expanded:{},statSelections:{overview:null,assets:null,liabilities:null}});
+  Object.assign(state,{screen:step.screen,kind:step.kind||'asset',phase:'details',settingsSection:null,addOpen:false,hidden:false,expanded:{},statSelections:{overview:null,assets:null,liabilities:null},trendRange:'3M',trendShowSeries:false,trendPinnedIndex:null});
   render();
   if(!state.reducedMotion&&[1,4,5,7].includes(index)){
     guidedTour.timer=setTimeout(()=>{
@@ -3487,7 +3496,9 @@ function requestGuidedTourLayout() {
 }
 
 function positionGuidedTour() {
-  const layer=document.getElementById('tour-layer'),step=GUIDED_TOUR_STEPS[guidedTour.index],target=document.querySelector('#app '+step.selector);
+  const layer=document.getElementById('tour-layer'),step=GUIDED_TOUR_STEPS[guidedTour.index];
+  const compactTrend=step.target==='statistics'&&(layer.clientHeight<720||parseFloat(getComputedStyle(document.documentElement).fontSize)>20);
+  const target=document.querySelector('#app '+(compactTrend&&step.tapSelector?step.tapSelector:step.selector));
   if(!target){stopGuidedTour();state.message='The tour target is unavailable. Please try again.';render();announce(state.message);return;}
   const scroll=target.closest('.app-scroll');
   if(scroll){
@@ -3500,7 +3511,7 @@ function positionGuidedTour() {
   const left=clamp(box.left-base.left-8,8,w-16),top=clamp(box.top-base.top-8,4,h-16);
   const right=clamp(box.right-base.left+8,left+8,w-8),bottom=clamp(box.bottom-base.top+8,top+8,h-4);
   let r={left,top,right,bottom,width:right-left,height:bottom-top,cx:(left+right)/2,cy:(top+bottom)/2};
-  const radius=step.target==='statistics'?Math.min(r.width,r.height)/2:18;
+  const radius=18;
   for(const id of ['tour-cutout','tour-outline']){
     const rect=document.getElementById(id);
     for(const [key,value] of Object.entries({x:left,y:top,width:r.width,height:r.height,rx:radius}))rect.style.setProperty(key,value+'px');
@@ -3539,8 +3550,15 @@ function positionGuidedTour() {
   pointer.style.left=(px-6)+'px';pointer.style.top=(py-6)+'px';
   const touch=document.getElementById('tour-tap');
   let tx=r.cx,ty=r.cy;
-  if(step.target==='statistics')tx=r.left+r.width*0.25;
-  if(tapBox){tx=(tapBox.left+tapBox.right)/2-base.left;ty=(tapBox.top+tapBox.bottom)/2-base.top;}
+  if(tapBox){
+    if(step.target==='statistics'){
+      tx=tapBox.left-base.left+tapBox.width*0.46;
+      ty=tapBox.top-base.top+tapBox.height*0.42;
+    }else{
+      tx=(tapBox.left+tapBox.right)/2-base.left;
+      ty=(tapBox.top+tapBox.bottom)/2-base.top;
+    }
+  }
   touch.style.left=(tx-20)+'px';touch.style.top=(ty-20)+'px';
 }
 

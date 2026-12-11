@@ -1,9 +1,11 @@
 import '../../data/local/entity/asset_entity.dart';
 import '../../data/local/entity/liability_entity.dart';
 import '../../data/local/entity/portfolio_entity.dart';
+import '../../data/local/entity/portfolio_snapshot_entity.dart';
 import '../../domain/model/asset_type.dart';
 import '../../domain/model/liability_type.dart';
 import '../../domain/model/net_worth_summary.dart';
+import '../../domain/model/net_worth_trend.dart';
 import '../../domain/model/precious_metal.dart';
 import '../home/category_groups.dart';
 import '../home/home_view_model.dart';
@@ -181,44 +183,100 @@ class GuidedTourSampleData {
     );
   }
 
-  static StatisticsState statisticsState(String baseCurrency) =>
-      StatisticsState(
-        loading: false,
-        portfolios: const <PortfolioEntity>[
-          primaryPortfolio,
-          secondaryPortfolio,
-          businessPortfolio,
-        ],
-        activePortfolio: primaryPortfolio,
-        baseCurrency: baseCurrency,
-        hideBalances: false,
-        totalAssets: 162900,
-        totalLiabilities: 14500,
-        assetsByType: <TypeAmount>[
-          TypeAmount(
-            typeName: AssetType.stock.storageName,
-            label: AssetType.stock.displayName,
-            amount: 94200,
-          ),
-          TypeAmount(
-            typeName: AssetType.cash.storageName,
-            label: AssetType.cash.displayName,
-            amount: 40000,
-          ),
-          TypeAmount(
-            typeName: AssetType.metals.storageName,
-            label: AssetType.metals.displayName,
-            amount: 28700,
-          ),
-        ],
-        liabilitiesByType: <TypeAmount>[
-          TypeAmount(
-            typeName: LiabilityType.loan.storageName,
-            label: LiabilityType.loan.displayName,
-            amount: 14500,
-          ),
-        ],
-      );
+  /// Snapshot index pinned during the portfolio-growth tour demonstration.
+  static const int highlightedTrendIndex = 5;
+
+  static const List<({int daysAgo, double assets, double liabilities})>
+  _trendSamples = <({int daysAgo, double assets, double liabilities})>[
+    (daysAgo: 90, assets: 144000, liabilities: 16200),
+    (daysAgo: 80, assets: 146200, liabilities: 16000),
+    (daysAgo: 70, assets: 149500, liabilities: 15800),
+    (daysAgo: 60, assets: 148100, liabilities: 15600),
+    (daysAgo: 50, assets: 151800, liabilities: 15400),
+    (daysAgo: 40, assets: 154600, liabilities: 15200),
+    (daysAgo: 30, assets: 153200, liabilities: 15000),
+    (daysAgo: 20, assets: 157400, liabilities: 14800),
+    (daysAgo: 10, assets: 160300, liabilities: 14650),
+    (daysAgo: 0, assets: 162900, liabilities: 14500),
+  ];
+
+  static TrendSeries trendSeries(String baseCurrency, {DateTime? now}) {
+    final DateTime anchor = now ?? DateTime.now();
+    final DateTime today = DateTime(anchor.year, anchor.month, anchor.day);
+    final List<TrendPoint> points = List<TrendPoint>.unmodifiable(<TrendPoint>[
+      for (final ({int daysAgo, double assets, double liabilities}) sample
+          in _trendSamples)
+        () {
+          final DateTime date = PortfolioSnapshotEntity.addCalendarDays(
+            today,
+            -sample.daysAgo,
+          );
+          return TrendPoint(
+            snapshotDate: PortfolioSnapshotEntity.formatLocalDay(date),
+            date: date,
+            totalAssets: sample.assets,
+            totalLiabilities: sample.liabilities,
+            netWorth: sample.assets - sample.liabilities,
+            sourceCurrency: baseCurrency,
+            isConverted: false,
+            isConversionApproximate: false,
+            updatedAt: 0,
+          );
+        }(),
+    ]);
+    return TrendSeries(
+      range: TrendRange.threeMonths,
+      displayCurrency: baseCurrency,
+      allPoints: points,
+      visiblePoints: points,
+      totalSpanDays: _trendSamples.first.daysAgo,
+      isShorterThanRange: false,
+      hasConvertedPoints: false,
+      hasApproximateConversions: false,
+    );
+  }
+
+  static StatisticsState statisticsState(
+    String baseCurrency, {
+    DateTime? now,
+  }) => StatisticsState(
+    loading: false,
+    portfolios: const <PortfolioEntity>[
+      primaryPortfolio,
+      secondaryPortfolio,
+      businessPortfolio,
+    ],
+    activePortfolio: primaryPortfolio,
+    baseCurrency: baseCurrency,
+    hideBalances: false,
+    totalAssets: 162900,
+    totalLiabilities: 14500,
+    trendSeries: trendSeries(baseCurrency, now: now),
+    assetsByType: <TypeAmount>[
+      TypeAmount(
+        typeName: AssetType.stock.storageName,
+        label: AssetType.stock.displayName,
+        amount: 94200,
+      ),
+      TypeAmount(
+        typeName: AssetType.cash.storageName,
+        label: AssetType.cash.displayName,
+        amount: 40000,
+      ),
+      TypeAmount(
+        typeName: AssetType.metals.storageName,
+        label: AssetType.metals.displayName,
+        amount: 28700,
+      ),
+    ],
+    liabilitiesByType: <TypeAmount>[
+      TypeAmount(
+        typeName: LiabilityType.loan.storageName,
+        label: LiabilityType.loan.displayName,
+        amount: 14500,
+      ),
+    ],
+  );
 
   static List<PortfolioRow> portfolioRows(String baseCurrency) =>
       <PortfolioRow>[

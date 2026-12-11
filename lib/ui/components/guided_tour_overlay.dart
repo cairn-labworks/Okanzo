@@ -48,6 +48,9 @@ class GuidedTourAnchors {
   );
   final GlobalKey liabilityType = GlobalKey(debugLabel: 'tour-liability-type');
   final GlobalKey statistics = GlobalKey(debugLabel: 'tour-statistics');
+  final GlobalKey statisticsPlot = GlobalKey(
+    debugLabel: 'tour-statistics-plot',
+  );
   final GlobalKey portfolios = GlobalKey(debugLabel: 'tour-portfolios');
 
   GlobalKey keyFor(GuidedTourTarget target) => switch (target) {
@@ -66,6 +69,7 @@ class GuidedTourAnchors {
     GuidedTourTarget.assetEditor => assetType,
     GuidedTourTarget.liabilityEditor => liabilityType,
     GuidedTourTarget.categories => home.categoryToggle,
+    GuidedTourTarget.statistics => statisticsPlot,
     GuidedTourTarget.privacyAndSettings => home.hideBalances,
     _ => null,
   };
@@ -428,9 +432,7 @@ class _GuidedTourOverlayState extends State<GuidedTourOverlay>
                           alpha: isDark ? 0.62 : 0.50,
                         ),
                         ringColor: colors.primary,
-                        radius: step.target == GuidedTourTarget.statistics
-                            ? (cutout?.shortestSide ?? 0) / 2
-                            : 18,
+                        radius: 18,
                       ),
                     ),
                   ),
@@ -517,8 +519,8 @@ class _GuidedTourOverlayState extends State<GuidedTourOverlay>
       GuidedTourTarget.netWorth || GuidedTourTarget.portfolios => null,
       GuidedTourTarget.privacyAndSettings => rect.center,
       GuidedTourTarget.statistics => Offset(
-        rect.left + rect.width * 0.25,
-        rect.center.dy,
+        rect.left + rect.width * 0.46,
+        rect.top + rect.height * 0.42,
       ),
       GuidedTourTarget.addHolding => rect.center,
       GuidedTourTarget.assetEditor ||

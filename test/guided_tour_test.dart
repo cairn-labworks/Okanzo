@@ -30,6 +30,7 @@ import 'package:okanzo/ui/components/guided_tour_overlay.dart';
 import 'package:okanzo/ui/components/guided_tour_previews.dart';
 import 'package:okanzo/ui/components/guided_tour_welcome_dialog.dart';
 import 'package:okanzo/ui/components/holding_editor_chrome.dart';
+import 'package:okanzo/ui/components/net_worth_trend_card.dart';
 import 'package:okanzo/ui/components/whats_new_dialog.dart';
 import 'package:okanzo/ui/home/home_screen.dart';
 import 'package:okanzo/ui/home/add_holding_button.dart';
@@ -673,6 +674,67 @@ void main() {
         },
       );
     }
+
+    testWidgets(
+      'Net worth over time tour step keeps tip unobstructed on phone and short wide windows',
+      (WidgetTester tester) async {
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+
+        for (final Size viewport in const <Size>[
+          Size(390, 844),
+          Size(840, 550),
+        ]) {
+          tester.view.physicalSize = viewport;
+          SharedPreferences.setMockInitialValues(<String, Object>{
+            'base_currency': 'USD',
+          });
+          final SharedPreferences prefs = await SharedPreferences.getInstance();
+          final SettingsRepository repo = SettingsRepository(prefs);
+          addTearDown(repo.dispose);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+          await tester.pumpWidget(
+            AppScope(
+              container: _TourTestContainer(repo),
+              child: const OkanzoApp(),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Start tour'));
+          await tester.pumpAndSettle();
+          await _selectTourStep(tester, 5);
+          await tester.pumpAndSettle();
+
+          expect(find.byType(NetWorthTrendCard), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey<String>('trend-inspect-date-pill')),
+            findsOneWidget,
+          );
+          final Rect tip = _tourTip(tester);
+          final Rect highlight = _tourHighlight(tester);
+          expect(tip.overlaps(highlight), isFalse);
+          if (viewport.height >= 720) {
+            expect(
+              highlight.height,
+              greaterThanOrEqualTo(
+                tester.getRect(find.byType(NetWorthTrendCard)).height - 1,
+              ),
+            );
+          } else {
+            expect(
+              highlight.height,
+              lessThan(tester.getRect(find.byType(NetWorthTrendCard)).height),
+            );
+          }
+          await tester.tap(find.text('Next'));
+          await tester.pumpAndSettle();
+          expect(find.text('7 of 8'), findsOneWidget);
+        }
+      },
+    );
 
     testWidgets('Statistics tap appears only after its spotlight settles', (
       WidgetTester tester,
@@ -1570,14 +1632,33 @@ void main() {
         expect(find.text('Valuables'), findsOneWidget);
         expect(find.text('Apple Inc.'), findsOneWidget);
 
-        // Step 6: Statistics shows real Overview donut chart (NOT 'Nothing to chart yet')
+        // Step 6: Net worth over time shows the sample portfolio growth trend
+        // curve and demonstrates pinning a historical snapshot on the curve.
         await tester.tap(find.text('Next'));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await _waitForTapPreview(tester);
         expect(find.text('6 of 8'), findsOneWidget);
         expect(find.byType(StatisticsScreen), findsOneWidget);
-        expect(_tourText('Statistics'), findsOneWidget);
-        expect(find.text('Overview'), findsOneWidget);
-        expect(find.text('Nothing to chart yet'), findsNothing);
+        expect(find.byType(NetWorthTrendCard), findsOneWidget);
+        expect(_tourText('Net worth over time'), findsOneWidget);
+        expect(find.text('Past 3M · 10 snapshots'), findsOneWidget);
+        expect(find.text('\$148,400'), findsOneWidget);
+        expect(find.text('No trend history yet'), findsNothing);
+        final Rect trendCanvas = tester.getRect(
+          find.byKey(const ValueKey<String>('trend-chart-canvas')),
+        );
+        final Offset trendTap = tester.getCenter(
+          find.byKey(const ValueKey<String>('guided-tour-tap-preview')),
+        );
+        expect(trendCanvas.contains(trendTap), isTrue);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('trend-inspect-date-pill')),
+          findsOneWidget,
+        );
+        expect(find.text('Latest'), findsOneWidget);
+        expect(find.text('\$139,400'), findsOneWidget);
+        expect(_tourTip(tester).overlaps(_tourHighlight(tester)), isFalse);
 
         // Back returns to Step 5 on Home
         await tester.tap(find.text('Back'));

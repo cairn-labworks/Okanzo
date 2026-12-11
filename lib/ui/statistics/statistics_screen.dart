@@ -20,6 +20,7 @@ class StatisticsScreen extends StatefulWidget {
   const StatisticsScreen({
     this.onOpenSettings,
     this.showcaseTourKey,
+    this.plotTourKey,
     this.previewState,
     this.previewSelectedIndex,
     super.key,
@@ -27,6 +28,7 @@ class StatisticsScreen extends StatefulWidget {
 
   final VoidCallback? onOpenSettings;
   final Key? showcaseTourKey;
+  final Key? plotTourKey;
   final StatisticsState? previewState;
   final int? previewSelectedIndex;
 
@@ -80,6 +82,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       listenable: viewModel,
       builder: (BuildContext context, _) {
         final StatisticsState state = widget.previewState ?? viewModel.state;
+        final bool compactTrendSpotlight =
+            widget.showcaseTourKey != null &&
+            (MediaQuery.sizeOf(context).height < 720 ||
+                MediaQuery.textScalerOf(context).scale(1) > 1.3);
         return Scaffold(
           appBar: AppBar(
             toolbarHeight: 56,
@@ -137,19 +143,29 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                         simpleNetWorth: state.simpleNetWorth,
                         showBreakdownSeries: state.showTrendBreakdown,
                         snapshotCadence: state.snapshotCadence,
-                        pinnedIndex: _trendSelection,
-                        onPinnedIndexChanged: (int? index) =>
-                            setState(() => _trendSelection = index),
-                        onRangeChanged: (TrendRange range) {
-                          setState(() => _trendSelection = null);
-                          viewModel.setTrendRange(range);
-                        },
-                        onToggleBreakdownSeries: viewModel.toggleTrendBreakdown,
+                        tourKey: widget.showcaseTourKey,
+                        plotTourKey: widget.plotTourKey,
+                        compactTourSpotlight: compactTrendSpotlight,
+                        pinnedIndex: widget.previewState != null
+                            ? widget.previewSelectedIndex
+                            : _trendSelection,
+                        onPinnedIndexChanged: widget.previewState != null
+                            ? (_) {}
+                            : (int? index) =>
+                                  setState(() => _trendSelection = index),
+                        onRangeChanged: widget.previewState != null
+                            ? (_) {}
+                            : (TrendRange range) {
+                                setState(() => _trendSelection = null);
+                                viewModel.setTrendRange(range);
+                              },
+                        onToggleBreakdownSeries: widget.previewState != null
+                            ? () {}
+                            : viewModel.toggleTrendBreakdown,
                       ),
                       if (state.hasHoldings) ...<Widget>[
                         const SizedBox(height: 16),
                         _ChartCard(
-                          tourKey: widget.showcaseTourKey,
                           title: 'Overview'.tr(context),
                           subtitle: 'Assets vs. liabilities'.tr(context),
                           slices: <PieSlice>[
@@ -170,10 +186,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                           defaultCenterValue: state.netWorth,
                           baseCurrency: state.baseCurrency,
                           hideBalances: state.hideBalances,
-                          selectedIndex: widget.previewState != null
-                              ? widget.previewSelectedIndex
-                              : _overviewSelection,
-                          animateSweep: widget.previewState != null,
+                          selectedIndex: _overviewSelection,
                           onSelectedChange: (int? index) =>
                               setState(() => _overviewSelection = index),
                         ),
@@ -323,8 +336,6 @@ class _ChartCard extends StatelessWidget {
     required this.selectedIndex,
     required this.onSelectedChange,
     this.isLiabilityCard = false,
-    this.animateSweep = false,
-    this.tourKey,
   });
 
   final String title;
@@ -337,8 +348,6 @@ class _ChartCard extends StatelessWidget {
   final int? selectedIndex;
   final ValueChanged<int?> onSelectedChange;
   final bool isLiabilityCard;
-  final bool animateSweep;
-  final Key? tourKey;
 
   String _money(double amount) => hideBalances
       ? CurrencyUtil.masked(baseCurrency)
@@ -393,47 +402,19 @@ class _ChartCard extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Center(
-              child: Builder(
-                builder: (BuildContext context) {
-                  Widget buildChart(double progress) => DonutChart(
-                    key: tourKey,
-                    slices: progress == 1
-                        ? slices
-                        : <PieSlice>[
-                            for (int i = 0; i < slices.length; i++)
-                              PieSlice(
-                                slices[i].label,
-                                slices[i].value *
-                                    (i == 0 ? progress : (2 - progress)),
-                                slices[i].color,
-                              ),
-                          ],
-                    selectedIndex: selected,
-                    onSelect: onSelectedChange,
-                    child: _DonutCenterReadout(
-                      label: selectedSlice?.label ?? defaultCenterLabel,
-                      amount:
-                          (selectedSlice?.value ?? defaultCenterValue) *
-                          progress,
-                      baseCurrency: baseCurrency,
-                      hideBalances: hideBalances,
-                      percentageText: selectedSlice == null
-                          ? null
-                          : percentageLabel(selectedSlice.value, total),
-                    ),
-                  );
-                  if (!animateSweep ||
-                      MediaQuery.disableAnimationsOf(context)) {
-                    return buildChart(1);
-                  }
-                  return TweenAnimationBuilder<double>(
-                    tween: Tween<double>(begin: 0.15, end: 1),
-                    duration: const Duration(milliseconds: 480),
-                    curve: Curves.easeOutCubic,
-                    builder: (BuildContext context, double progress, _) =>
-                        buildChart(progress),
-                  );
-                },
+              child: DonutChart(
+                slices: slices,
+                selectedIndex: selected,
+                onSelect: onSelectedChange,
+                child: _DonutCenterReadout(
+                  label: selectedSlice?.label ?? defaultCenterLabel,
+                  amount: selectedSlice?.value ?? defaultCenterValue,
+                  baseCurrency: baseCurrency,
+                  hideBalances: hideBalances,
+                  percentageText: selectedSlice == null
+                      ? null
+                      : percentageLabel(selectedSlice.value, total),
+                ),
               ),
             ),
             const SizedBox(height: 16),

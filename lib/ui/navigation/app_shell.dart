@@ -353,10 +353,15 @@ class _AppShellState extends State<AppShell> {
                     showcaseTourKey: tourActive
                         ? _tourAnchors.statistics
                         : null,
+                    plotTourKey: tourActive
+                        ? _tourAnchors.statisticsPlot
+                        : null,
                     previewState: tourActive
                         ? GuidedTourSampleData.statisticsState(baseCurrency)
                         : null,
-                    previewSelectedIndex: demonstrated ? 0 : null,
+                    previewSelectedIndex: demonstrated
+                        ? GuidedTourSampleData.highlightedTrendIndex
+                        : null,
                   )
                 : const SizedBox.shrink(),
             _index == TopLevelDestination.portfolios.index

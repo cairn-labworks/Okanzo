@@ -16,6 +16,7 @@ import 'package:okanzo/l10n/app_localizations.dart';
 import 'package:okanzo/ui/components/guided_tour_overlay.dart';
 import 'package:okanzo/ui/components/guided_tour_previews.dart';
 import 'package:okanzo/ui/components/guided_tour_welcome_dialog.dart';
+import 'package:okanzo/ui/components/net_worth_trend_card.dart';
 import 'package:okanzo/ui/components/whats_new_dialog.dart';
 import 'package:okanzo/ui/home/home_screen.dart';
 import 'package:okanzo/ui/home/add_holding_button.dart';
@@ -337,12 +338,17 @@ void main() {
       expect(find.byType(AddHoldingButton), findsNothing);
       await capture(tester, '06-step5-home-categories');
 
-      // 7. Step 6 (Statistics Overview donut chart)
+      // 7. Step 6 (Portfolio growth trend chart in Statistics)
       await _tap(tester, find.text('Next'));
       expect(find.text('6 of 8'), findsOneWidget);
       expect(find.byType(StatisticsScreen), findsOneWidget);
-      expect(find.text('Overview'), findsOneWidget);
-      await capture(tester, '07-step6-statistics-donut');
+      expect(find.byType(NetWorthTrendCard), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('trend-inspect-date-pill')),
+        findsOneWidget,
+      );
+      _expectUnobscuredHighlight(tester);
+      await capture(tester, '07-step6-portfolio-growth-trend');
 
       // 8. Step 7 (Portfolios)
       await _tap(tester, find.text('6 of 8'));

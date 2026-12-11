@@ -399,7 +399,9 @@ The **Add holding** tip starts with the collapsed button and demonstrates its
 expansion using the same control surface as the app. The editor previews reuse
 the real form controls and pinned save footer, highlighting **Type / Currency**;
 the category tip
-keeps both the collapsed header and revealed holdings in the spotlight.
+keeps both the collapsed header and revealed holdings in the spotlight, and the
+**Net worth over time** tip spotlights the portfolio growth curve and
+demonstrates inspecting a past snapshot.
 The **Hide balances** tip highlights the eye control and the net-worth tile
 together, keeping the masked values clear of the tip.
 Tour actions use their natural label widths and wrap when large text needs
