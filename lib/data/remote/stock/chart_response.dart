@@ -45,15 +45,42 @@ class ChartError {
 }
 
 class ChartResult {
-  const ChartResult({this.meta});
+  const ChartResult({this.meta, this.timestamps, this.closes});
 
-  factory ChartResult.fromJson(Map<String, Object?> json) => ChartResult(
-    meta: json['meta'] is Map<String, Object?>
-        ? ChartMeta.fromJson(json['meta']! as Map<String, Object?>)
-        : null,
-  );
+  factory ChartResult.fromJson(Map<String, Object?> json) {
+    final List<int>? timestamps = (json['timestamp'] as List<Object?>?)
+        ?.map((Object? item) => (item as num?)?.toInt())
+        .whereType<int>()
+        .toList(growable: false);
+    List<double?>? closes;
+    final Object? indicators = json['indicators'];
+    if (indicators is Map<String, Object?>) {
+      final Object? quoteList = indicators['quote'];
+      if (quoteList is List<Object?> &&
+          quoteList.isNotEmpty &&
+          quoteList.first is Map<String, Object?>) {
+        final Map<String, Object?> quote =
+            quoteList.first! as Map<String, Object?>;
+        final Object? rawCloses = quote['close'];
+        if (rawCloses is List<Object?>) {
+          closes = rawCloses
+              .map((Object? item) => (item as num?)?.toDouble())
+              .toList(growable: false);
+        }
+      }
+    }
+    return ChartResult(
+      meta: json['meta'] is Map<String, Object?>
+          ? ChartMeta.fromJson(json['meta']! as Map<String, Object?>)
+          : null,
+      timestamps: timestamps,
+      closes: closes,
+    );
+  }
 
   final ChartMeta? meta;
+  final List<int>? timestamps;
+  final List<double?>? closes;
 }
 
 class ChartMeta {
@@ -104,10 +131,14 @@ class StockApi {
     String symbol, {
     String range = '1d',
     String interval = '1d',
+    int? period1,
+    int? period2,
   }) async {
+    final String query = period1 != null && period2 != null
+        ? 'period1=$period1&period2=$period2&interval=$interval'
+        : 'range=$range&interval=$interval';
     final Uri uri = Uri.parse(
-      '${baseUrl}v8/finance/chart/${Uri.encodeComponent(symbol)}'
-      '?range=$range&interval=$interval',
+      '${baseUrl}v8/finance/chart/${Uri.encodeComponent(symbol)}?$query',
     );
     final http.Response response = await _client.get(uri);
     Object? decoded;

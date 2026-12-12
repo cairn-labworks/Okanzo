@@ -1,10 +1,24 @@
 import '../../domain/model/asset_type.dart';
+import '../../domain/model/holding_schedule.dart';
 import '../../domain/model/precious_metal.dart';
 import '../../util/result.dart';
 import '../local/dao/asset_dao.dart';
 import '../local/entity/asset_entity.dart';
 import '../remote/stock/stock_price_service.dart';
 import 'fx_repository.dart';
+
+/// Resolved historical SIP schedule paired with the latest market quote.
+class SipPriceResolution {
+  const SipPriceResolution({
+    required this.schedule,
+    this.latestPrice,
+    this.name,
+  });
+
+  final HoldingSchedule schedule;
+  final double? latestPrice;
+  final String? name;
+}
 
 /// Outcome of refreshing every market-linked price in a portfolio.
 class PriceRefreshResult {
@@ -130,6 +144,142 @@ class AssetRepository {
         to.trim().toUpperCase(),
       );
 
+  /// Fetches Yahoo Finance daily closing prices for [symbol] covering every
+  /// due SIP cycle in [schedule] that does not yet have a cached historical
+  /// [SipLot], and resolves cycle-date unit purchases in [currency].
+  Future<Result<SipPriceResolution>> resolveSipSchedule({
+    required String symbol,
+    required String currency,
+    required HoldingSchedule schedule,
+    bool isCrypto = false,
+    double? fallbackPrice,
+    DateTime? asOf,
+  }) async {
+    if (schedule.type != ScheduleType.sip) {
+      return Result<SipPriceResolution>.success(
+        SipPriceResolution(schedule: schedule, latestPrice: fallbackPrice),
+      );
+    }
+    final DateTime today = asOf ?? DateTime.now();
+    final double sipAmount = schedule.contributionAmount ?? 0.0;
+    final List<String> dueDates = ScheduleCalculator.dueSipCycleDates(
+      schedule,
+      asOf: today,
+    );
+    if (dueDates.isEmpty || sipAmount <= 0) {
+      return Result<SipPriceResolution>.success(
+        SipPriceResolution(
+          schedule: schedule.copyWith(sipLots: const <SipLot>[]),
+          latestPrice: fallbackPrice,
+        ),
+      );
+    }
+
+    final Map<String, SipLot> cachedByDate = <String, SipLot>{
+      for (final SipLot lot in schedule.sipLots) lot.date: lot,
+    };
+    final List<String> missingDates = <String>[
+      for (final String cycleIso in dueDates)
+        if (!(cachedByDate[cycleIso]?.isHistorical == true &&
+            ((cachedByDate[cycleIso]!.investedAmount - sipAmount).abs() <
+                0.01)))
+          cycleIso,
+    ];
+    if (missingDates.isEmpty) {
+      final List<SipLot> trimmedLots = <SipLot>[
+        for (final String cycleIso in dueDates) cachedByDate[cycleIso]!,
+      ];
+      return Result<SipPriceResolution>.success(
+        SipPriceResolution(
+          schedule: schedule.copyWith(sipLots: trimmedLots),
+          latestPrice: fallbackPrice,
+        ),
+      );
+    }
+
+    final DateTime firstMissing = parseIsoDate(missingDates.first) ?? today;
+    final Result<HistoricalPriceSeries> history = await _stockPriceService
+        .fetchHistoricalCloses(
+          symbol,
+          start: firstMissing,
+          end: today,
+          isCrypto: isCrypto,
+        );
+    if (history.isFailure) {
+      return Result<SipPriceResolution>.failure(
+        history.errorMessage!,
+        isOffline: history.isOffline,
+      );
+    }
+
+    final HistoricalPriceSeries series = history.value;
+    final String? sourceCurrency = series.currency;
+    if (sourceCurrency == null || sourceCurrency.trim().isEmpty) {
+      return Result<SipPriceResolution>.failure(
+        'Quote currency unavailable for ${series.symbol}',
+      );
+    }
+
+    // Compute FX scale factor once for the holding currency.
+    final Result<double> fxScale = await convertPrice(
+      1.0,
+      sourceCurrency,
+      currency,
+    );
+    if (fxScale.isFailure) {
+      return Result<SipPriceResolution>.failure(
+        fxScale.errorMessage!,
+        isOffline: fxScale.isOffline,
+      );
+    }
+    final double scale = fxScale.value;
+    final Map<String, double> convertedCloses = <String, double>{
+      for (final MapEntry<String, double> entry
+          in series.closesByIsoDate.entries)
+        entry.key: entry.value * scale,
+    };
+    final double? latestConverted = series.latestPrice != null
+        ? series.latestPrice! * scale
+        : fallbackPrice;
+
+    final List<SipLot> lots = ScheduleCalculator.resolveSipLotsFromCloses(
+      schedule: schedule,
+      dailyClosesByIsoDate: convertedCloses,
+      fallbackCurrentPrice: latestConverted,
+      asOf: today,
+    );
+    return Result<SipPriceResolution>.success(
+      SipPriceResolution(
+        schedule: schedule.copyWith(sipLots: lots),
+        latestPrice: latestConverted,
+        name: series.name,
+      ),
+    );
+  }
+
+  /// Locks in actual broker-statement total units for a SIP holding and sets
+  /// `reconciledDate` to [asOf] (today) so future SIP cycles accrue cleanly
+  /// without double-counting past installments.
+  Future<AssetEntity> reconcileSipUnits(
+    AssetEntity asset,
+    double actualUnits, {
+    DateTime? asOf,
+  }) async {
+    final HoldingSchedule? schedule = asset.schedule;
+    final DateTime reconcileDay = asOf ?? DateTime.now();
+    final AssetEntity updated = asset.copyWith(
+      quantity: actualUnits,
+      schedule: schedule?.type == ScheduleType.sip
+          ? schedule!.copyWith(
+              reconciledDate: formatIsoDate(reconcileDay),
+              sipLots: const <SipLot>[],
+            )
+          : schedule,
+    );
+    await save(updated);
+    return updated;
+  }
+
   Future<Result<double>> fetchMetalPrice(
     PreciousMetal metal,
     String purity, {
@@ -217,6 +367,7 @@ class AssetRepository {
               timestamp: DateTime.now().millisecondsSinceEpoch,
               currency: asset.currency,
               name: null,
+              scheduleJson: null,
             ),
           ],
           expectedMetals: {asset.id: asset},
@@ -244,12 +395,26 @@ class AssetRepository {
       );
     }
     final int now = DateTime.now().millisecondsSinceEpoch;
+    String? updatedScheduleJson;
+    if (asset.schedule?.type == ScheduleType.sip) {
+      final Result<SipPriceResolution> sipResolved = await resolveSipSchedule(
+        symbol: symbol,
+        currency: asset.currency,
+        schedule: asset.schedule!,
+        isCrypto: asset.type == AssetType.crypto,
+        fallbackPrice: quote.value.price,
+      );
+      if (sipResolved.isSuccess) {
+        updatedScheduleJson = sipResolved.value.schedule.toJsonString();
+      }
+    }
     await _dao.updatePrice(
       asset.id,
       quote.value.price,
       now,
       currency: quote.value.currency,
       name: _backfillName(asset, quote.value),
+      scheduleJson: updatedScheduleJson,
     );
     await _notifyPortfolioChanged(asset.portfolioId);
     return Result<double>.success(quote.value.price);
@@ -314,7 +479,14 @@ class AssetRepository {
     int offlineFailed = 0;
     final int now = DateTime.now().millisecondsSinceEpoch;
     final List<
-      ({int id, double price, int timestamp, String? currency, String? name})
+      ({
+        int id,
+        double price,
+        int timestamp,
+        String? currency,
+        String? name,
+        String? scheduleJson,
+      })
     >
     updates =
         <
@@ -324,6 +496,7 @@ class AssetRepository {
             int timestamp,
             String? currency,
             String? name,
+            String? scheduleJson,
           })
         >[];
     final Map<int, AssetEntity> expectedMetals = {};
@@ -356,12 +529,26 @@ class AssetRepository {
         if (converted.isOffline) offlineFailed++;
         continue;
       }
+      String? updatedScheduleJson;
+      if (!isMetal && asset.schedule?.type == ScheduleType.sip) {
+        final Result<SipPriceResolution> sipResolved = await resolveSipSchedule(
+          symbol: asset.symbol!,
+          currency: asset.currency,
+          schedule: asset.schedule!,
+          isCrypto: asset.type == AssetType.crypto,
+          fallbackPrice: converted.value,
+        );
+        if (sipResolved.isSuccess) {
+          updatedScheduleJson = sipResolved.value.schedule.toJsonString();
+        }
+      }
       updates.add((
         id: asset.id,
         price: converted.value,
         timestamp: now,
         currency: asset.currency,
         name: isMetal ? null : _backfillName(asset, quote),
+        scheduleJson: updatedScheduleJson,
       ));
       if (isMetal) expectedMetals[asset.id] = asset;
     }

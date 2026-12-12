@@ -211,13 +211,15 @@ class HoldingEditorFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
-    final String? effectiveCalculation = asset && amountError == null
+    final String? effectiveCalculation = amountError == null
         ? (calculation ??
-              (priced
-                  ? 'Current value in {currency}'
-                        .tr(context)
-                        .replaceAll('{currency}', currency)
-                  : '0 × ${CurrencyUtil.format(0, currency)} · ${'price not fetched yet'.tr(context)}'))
+              (asset
+                  ? (priced
+                        ? 'Current value in {currency}'
+                              .tr(context)
+                              .replaceAll('{currency}', currency)
+                        : '0 × ${CurrencyUtil.format(0, currency)} · ${'price not fetched yet'.tr(context)}')
+                  : null))
         : null;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),

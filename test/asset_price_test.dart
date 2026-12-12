@@ -18,6 +18,7 @@ import 'package:okanzo/data/repository/fx_repository.dart';
 import 'package:okanzo/data/repository/net_worth_calculator.dart';
 import 'package:okanzo/data/repository/settings_repository.dart';
 import 'package:okanzo/domain/model/asset_type.dart';
+import 'package:okanzo/domain/model/holding_schedule.dart';
 import 'package:okanzo/ui/asset/asset_edit_view_model.dart';
 import 'package:okanzo/util/result.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -65,6 +66,7 @@ class _AssetDao implements AssetDao {
     int timestamp, {
     String? currency,
     String? name,
+    String? scheduleJson,
   }) async {
     updatedPrices[id] = price;
     updatedCurrencies[id] = currency;
@@ -76,6 +78,9 @@ class _AssetDao implements AssetDao {
         updatedAt: timestamp,
         currency: currency,
         name: name,
+        schedule: scheduleJson != null
+            ? HoldingSchedule.tryFromJsonString(scheduleJson)
+            : null,
       );
     }
     expect(timestamp, greaterThan(0));
@@ -84,7 +89,14 @@ class _AssetDao implements AssetDao {
   @override
   Future<int> updatePrices(
     List<
-      ({int id, double price, int timestamp, String? currency, String? name})
+      ({
+        int id,
+        double price,
+        int timestamp,
+        String? currency,
+        String? name,
+        String? scheduleJson,
+      })
     >
     updates, {
     Map<int, AssetEntity> expectedMetals = const {},
@@ -96,6 +108,7 @@ class _AssetDao implements AssetDao {
           int timestamp,
           String? currency,
           String? name,
+          String? scheduleJson,
         })
         update
         in updates) {
@@ -105,6 +118,7 @@ class _AssetDao implements AssetDao {
         update.timestamp,
         currency: update.currency,
         name: update.name,
+        scheduleJson: update.scheduleJson,
       );
     }
     return updates.length;

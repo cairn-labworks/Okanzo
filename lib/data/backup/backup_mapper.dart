@@ -1,4 +1,5 @@
 import '../../domain/model/asset_type.dart';
+import '../../domain/model/holding_schedule.dart';
 import '../../domain/model/liability_type.dart';
 import '../../domain/model/precious_metal.dart';
 import '../local/entity/asset_entity.dart';
@@ -23,6 +24,7 @@ BackupAsset assetToBackup(AssetEntity asset) => BackupAsset(
   lastPrice: asset.lastPrice,
   lastPriceTimestamp: asset.lastPriceTimestamp,
   manualValue: asset.manualValue,
+  schedule: asset.schedule?.toJson(),
   notes: asset.notes,
   position: asset.position,
 );
@@ -32,6 +34,7 @@ BackupLiability liabilityToBackup(LiabilityEntity liability) => BackupLiability(
   name: liability.name,
   currency: liability.currency,
   amount: liability.amount,
+  schedule: liability.schedule?.toJson(),
   notes: liability.notes,
   position: liability.position,
 );
@@ -53,6 +56,7 @@ AssetEntity backupToAsset(BackupAsset asset, int portfolioId, int now) =>
       lastPrice: asset.lastPrice,
       lastPriceTimestamp: asset.lastPriceTimestamp,
       manualValue: asset.manualValue,
+      schedule: HoldingSchedule.tryFromJson(asset.schedule),
       notes: asset.notes,
       position: asset.position,
       createdAt: now,
@@ -69,6 +73,7 @@ LiabilityEntity backupToLiability(
   name: liability.name,
   currency: liability.currency,
   amount: liability.amount,
+  schedule: HoldingSchedule.tryFromJson(liability.schedule),
   notes: liability.notes,
   position: liability.position,
   createdAt: now,

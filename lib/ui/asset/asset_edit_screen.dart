@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show mapEquals;
 import '../../data/remote/stock/stock_search_service.dart';
 import '../../di/app_container.dart';
 import '../../domain/model/asset_type.dart';
+import '../../domain/model/holding_schedule.dart';
 import '../../domain/model/precious_metal.dart';
 import '../../domain/model/stock_exchange.dart';
 import '../../l10n/app_localizations.dart';
@@ -14,6 +15,7 @@ import '../components/form_components.dart';
 import '../components/holding_editor_guard.dart';
 import '../components/holding_editor_chrome.dart';
 import '../components/holding_saved_summary_screen.dart';
+import '../components/schedule_builder_sheet.dart';
 import '../components/type_icons.dart';
 import 'asset_edit_view_model.dart';
 import 'asset_form_state.dart';
@@ -114,6 +116,56 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
       : null;
 
   String _footerCalculation(BuildContext context, AssetFormState form) {
+    final ScheduleValuation? scheduleVal = form.evaluateSchedule();
+    if (scheduleVal != null && !scheduleVal.hasError) {
+      switch (scheduleVal.type) {
+        case ScheduleType.fixedDeposit:
+          final String base = CurrencyUtil.format(
+            scheduleVal.principalOrInvested,
+            form.currency,
+          );
+          final String interest = CurrencyUtil.format(
+            scheduleVal.interestOrGain,
+            form.currency,
+          );
+          return scheduleVal.isCompleted
+              ? '${'Matured'.tr(context)} · $base + $interest'
+              : '$base + $interest ${'interest'.tr(context)}';
+        case ScheduleType.recurringDeposit:
+          final String deposited = CurrencyUtil.format(
+            scheduleVal.principalOrInvested,
+            form.currency,
+          );
+          final String interest = CurrencyUtil.format(
+            scheduleVal.interestOrGain,
+            form.currency,
+          );
+          final String count = scheduleVal.totalCount != null
+              ? '${scheduleVal.completedCount}/${scheduleVal.totalCount}'
+              : '${scheduleVal.completedCount}';
+          return '$count · $deposited + $interest';
+        case ScheduleType.sip:
+          if (form.lastPrice == null) {
+            final String invested = CurrencyUtil.format(
+              scheduleVal.principalOrInvested,
+              form.currency,
+            );
+            return '${scheduleVal.completedCount} SIPs ($invested) · ${'price not fetched yet'.tr(context)}';
+          }
+          final String invested = CurrencyUtil.format(
+            scheduleVal.principalOrInvested,
+            form.currency,
+          );
+          final double gain = scheduleVal.interestOrGain;
+          final String sign = gain >= 0 ? '+' : '-';
+          final String pct = scheduleVal.gainPercent != null
+              ? ' ($sign${scheduleVal.gainPercent!.abs().toStringAsFixed(1)}%)'
+              : '';
+          return '${scheduleVal.totalUnits.toStringAsFixed(2)} ${'units'.tr(context)} · SIP $invested $sign${CurrencyUtil.format(gain.abs(), form.currency)}$pct';
+        case ScheduleType.loanEmi:
+          break;
+      }
+    }
     final String qty = form.quantity.trim().isEmpty
         ? '0'
         : form.quantity.trim();
@@ -240,6 +292,40 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
     super.dispose();
   }
 
+  Future<void> _openScheduleBuilder(
+    AssetFormState form,
+    AssetEditViewModel viewModel,
+  ) async {
+    FocusScope.of(context).unfocus();
+    final ScheduleBuilderResult? result = await showScheduleBuilderSheet(
+      context,
+      isAsset: true,
+      assetType: form.type,
+      currency: form.currency,
+      baseAmountText: form.manualValue,
+      baseUnits: double.tryParse(form.quantity.trim()) ?? 0.0,
+      symbol: form.quoteSymbol,
+      currentPrice: form.lastPrice,
+      initialSchedule: form.schedule,
+      assetRepository: AppScope.of(context).assetRepository,
+    );
+    if (!mounted || result == null) return;
+    if (result.removed) {
+      viewModel.onScheduleChange(null);
+      return;
+    }
+    viewModel.onScheduleChange(
+      result.schedule,
+      updatedManualValue: result.updatedAmountText,
+      resolvedLatestPrice: result.resolvedLatestPrice,
+      resolvedAssetName: result.resolvedAssetName,
+    );
+    if (result.updatedAmountText != null &&
+        _manualValue.text != viewModel.form.manualValue) {
+      _manualValue.text = viewModel.form.manualValue;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final AssetEditViewModel viewModel = _viewModel!;
@@ -333,10 +419,26 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
                           ),
                           onSubmitted: (_) => _focusNextRequired(),
                           autofocus: !form.isEditing,
-                          label: 'Value'.tr(context),
+                          label: switch (form.schedule?.type) {
+                            ScheduleType.fixedDeposit => 'Deposit principal'.tr(
+                              context,
+                            ),
+                            ScheduleType.recurringDeposit =>
+                              '${form.schedule!.frequency.label.tr(context)} ${'deposit'.tr(context)}',
+                            _ => 'Value'.tr(context),
+                          },
                           placeholder: '0.00',
-                          supportingText: 'Your estimate of its value today. Zero is allowed.'
-                              .tr(context),
+                          supportingText: switch (form.schedule?.type) {
+                            ScheduleType.fixedDeposit =>
+                              'Your initial deposit — interest accrues automatically.'
+                                  .tr(context),
+                            ScheduleType.recurringDeposit =>
+                              'Paid each cycle — today’s accrued RD value is computed below.'
+                                  .tr(context),
+                            _ =>
+                              'Your estimate of its value today. Zero is allowed.'
+                                  .tr(context),
+                          },
                           prefix: CurrencyUtil.symbol(form.currency),
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
@@ -436,6 +538,16 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
                       ],
                       const SizedBox(height: 14),
                       ..._valuationFields(form, viewModel),
+                      if (form.supportsSchedule)
+                        ScheduleEntryTile(
+                          isAsset: true,
+                          assetType: form.type,
+                          currency: form.currency,
+                          schedule: form.schedule,
+                          valuation: form.evaluateSchedule(),
+                          onTap: () =>
+                              unawaited(_openScheduleBuilder(form, viewModel)),
+                        ),
                       const SizedBox(height: 56),
                     ],
                   ),
@@ -451,23 +563,29 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
   ) {
     final bool invalidQuantity =
         form.quantity.trim().isNotEmpty &&
-        (double.tryParse(form.quantity.trim()) ?? 0) <= 0;
+        (form.hasActiveSip
+            ? (double.tryParse(form.quantity.trim()) ?? -1) < 0
+            : (double.tryParse(form.quantity.trim()) ?? 0) <= 0);
     switch (form.valuationMode) {
       case ValuationMode.market:
-        final String quantityPlaceholder = switch (form.type) {
-          AssetType.crypto =>
-            'e.g. {symbol}'.tr(context).replaceAll('{symbol}', '0.25'),
-          AssetType.mutualFund =>
-            'e.g. {symbol}'.tr(context).replaceAll('{symbol}', '15'),
-          _ => 'e.g. {symbol}'.tr(context).replaceAll('{symbol}', '10'),
-        };
-        final String quantityHint = switch (form.type) {
-          AssetType.crypto => 'Fractional coins supported (e.g. 0.25)'.tr(
-            context,
-          ),
-          AssetType.mutualFund => 'Units held (e.g. 15.5)'.tr(context),
-          _ => 'Shares held (e.g. 10)'.tr(context),
-        };
+        final String quantityPlaceholder = form.hasActiveSip
+            ? '0'
+            : switch (form.type) {
+                AssetType.crypto =>
+                  'e.g. {symbol}'.tr(context).replaceAll('{symbol}', '0.25'),
+                AssetType.mutualFund =>
+                  'e.g. {symbol}'.tr(context).replaceAll('{symbol}', '15'),
+                _ => 'e.g. {symbol}'.tr(context).replaceAll('{symbol}', '10'),
+              };
+        final String quantityHint = form.hasActiveSip
+            ? 'Existing units held (0 allowed for a new SIP)'.tr(context)
+            : switch (form.type) {
+                AssetType.crypto => 'Fractional coins supported (e.g. 0.25)'.tr(
+                  context,
+                ),
+                AssetType.mutualFund => 'Units held (e.g. 15.5)'.tr(context),
+                _ => 'Shares held (e.g. 10)'.tr(context),
+              };
         final bool invalidSymbol =
             form.quoteSymbol.isNotEmpty &&
             !isValidTickerSymbol(
@@ -483,7 +601,9 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
             current: _quantityFocus,
           ),
           onSubmitted: (_) => _focusNextRequired(),
-          label: 'Quantity'.tr(context),
+          label: (form.hasActiveSip ? 'Existing quantity' : 'Quantity').tr(
+            context,
+          ),
           placeholder: quantityPlaceholder,
           supportingText: invalidQuantity
               ? 'Enter a positive number (decimals allowed, e.g. 0.25).'.tr(
