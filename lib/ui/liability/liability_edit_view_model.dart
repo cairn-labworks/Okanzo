@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../data/local/entity/liability_entity.dart';
 import '../../data/repository/liability_repository.dart';
 import '../../data/repository/settings_repository.dart';
+import '../../domain/model/holding_schedule.dart';
 import '../../domain/model/liability_type.dart';
 import '../asset/asset_edit_view_model.dart' show AssetEditEventType;
 import '../asset/asset_form_state.dart' show filterDecimal;
@@ -77,7 +78,12 @@ class LiabilityEditViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void onTypeChange(LiabilityType type) => _update(_form.copyWith(type: type));
+  void onTypeChange(LiabilityType type) => _update(
+    _form.copyWith(
+      type: type,
+      clearSchedule: !HoldingSchedule.supportsLiabilityType(type),
+    ),
+  );
 
   void onNameChange(String value) => _update(_form.copyWith(name: value));
 
@@ -86,6 +92,15 @@ class LiabilityEditViewModel extends ChangeNotifier {
 
   void onAmountChange(String value) =>
       _update(_form.copyWith(amount: filterDecimal(value)));
+
+  void onScheduleChange(HoldingSchedule? schedule, {String? updatedAmount}) =>
+      _update(
+        _form.copyWith(
+          schedule: schedule,
+          clearSchedule: schedule == null,
+          amount: updatedAmount != null ? filterDecimal(updatedAmount) : null,
+        ),
+      );
 
   void onNotesChange(String value) => _update(_form.copyWith(notes: value));
 

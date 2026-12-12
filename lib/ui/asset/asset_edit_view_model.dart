@@ -8,6 +8,7 @@ import '../../data/remote/stock/stock_search_service.dart';
 import '../../data/repository/asset_repository.dart';
 import '../../data/repository/settings_repository.dart';
 import '../../domain/model/asset_type.dart';
+import '../../domain/model/holding_schedule.dart';
 import '../../domain/model/precious_metal.dart';
 import '../../domain/model/stock_exchange.dart';
 import '../../util/result.dart';
@@ -122,6 +123,13 @@ class AssetEditViewModel extends ChangeNotifier {
         _form.customName.trim().isNotEmpty ? _form.customName : _form.name,
       _ => _form.customName,
     };
+    final bool keepSchedule =
+        _form.schedule != null &&
+        ((_form.schedule!.type == ScheduleType.sip &&
+                (type == AssetType.stock || type == AssetType.mutualFund)) ||
+            ((_form.schedule!.type == ScheduleType.fixedDeposit ||
+                    _form.schedule!.type == ScheduleType.recurringDeposit) &&
+                type == AssetType.bankDeposit));
     _updateQuoteInput(
       _form.copyWith(
         type: type,
@@ -144,6 +152,7 @@ class AssetEditViewModel extends ChangeNotifier {
         exchange: _form.usesStockExchange
             ? _form.exchange
             : StockExchange.fromSymbol(_form.symbol),
+        clearSchedule: !keepSchedule,
         clearLastPrice: true,
       ),
     );
@@ -199,10 +208,15 @@ class AssetEditViewModel extends ChangeNotifier {
     if (_disposed || request != _priceRequest) return;
     _convertingCurrency = false;
     if (converted.isSuccess) {
+      final HoldingSchedule? nextSchedule =
+          _form.schedule?.type == ScheduleType.sip
+          ? _form.schedule!.copyWith(sipLots: const <SipLot>[])
+          : _form.schedule;
       _update(
         _form.copyWith(
           currency: value,
           lastPrice: converted.value,
+          schedule: nextSchedule,
           isFetchingPrice: false,
         ),
       );
@@ -333,6 +347,35 @@ class AssetEditViewModel extends ChangeNotifier {
     ),
   );
 
+  void onScheduleChange(
+    HoldingSchedule? schedule, {
+    String? updatedManualValue,
+    double? resolvedLatestPrice,
+    String? resolvedAssetName,
+  }) {
+    final String? cleanName = resolvedAssetName?.trim();
+    _update(
+      _form.copyWith(
+        schedule: schedule,
+        clearSchedule: schedule == null,
+        manualValue: updatedManualValue != null
+            ? filterDecimal(updatedManualValue)
+            : null,
+        lastPrice: resolvedLatestPrice,
+        lastPriceTimestamp: resolvedLatestPrice != null
+            ? DateTime.now().millisecondsSinceEpoch
+            : null,
+        name:
+            _form.type.isMarketLinked &&
+                cleanName != null &&
+                cleanName.isNotEmpty &&
+                _form.name.trim().isEmpty
+            ? cleanName
+            : null,
+      ),
+    );
+  }
+
   void onNotesChange(String value) => _update(_form.copyWith(notes: value));
 
   Future<void> fetchPrice() async {
@@ -450,6 +493,40 @@ class AssetEditViewModel extends ChangeNotifier {
         notice = quote.isOffline
             ? 'No internet connection. Saved without latest price — refresh when online.'
             : 'Saved without latest price: ${quote.errorMessage}';
+      }
+    }
+    if (_form.hasActiveSip && _form.schedule != null) {
+      final int request = ++_priceRequest;
+      final Result<SipPriceResolution> sipResolved = await _assetRepository
+          .resolveSipSchedule(
+            symbol: _form.quoteSymbol,
+            currency: _form.currency,
+            schedule: _form.schedule!,
+            isCrypto: _form.type == AssetType.crypto,
+            fallbackPrice: _form.lastPrice,
+          );
+      if (_cancelled || _disposed || request != _priceRequest) {
+        if (!_cancelled && !_disposed && _form.isSaving) {
+          _update(_form.copyWith(isSaving: false));
+        }
+        return;
+      }
+      if (sipResolved.isSuccess) {
+        final String? fetchedName = sipResolved.value.name?.trim();
+        _form = _form.copyWith(
+          schedule: sipResolved.value.schedule,
+          lastPrice: _form.lastPrice ?? sipResolved.value.latestPrice,
+          lastPriceTimestamp:
+              (_form.lastPrice ?? sipResolved.value.latestPrice) != null
+              ? DateTime.now().millisecondsSinceEpoch
+              : null,
+          name:
+              fetchedName != null &&
+                  fetchedName.isNotEmpty &&
+                  _form.name.trim().isEmpty
+              ? fetchedName
+              : null,
+        );
       }
     }
     if (_cancelled || _disposed) return;

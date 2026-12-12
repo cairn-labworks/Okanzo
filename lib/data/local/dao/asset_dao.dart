@@ -78,6 +78,7 @@ class AssetDao {
     int timestamp, {
     String? currency,
     String? name,
+    String? scheduleJson,
   }) async {
     await _db.update(
       Tables.assets,
@@ -87,6 +88,7 @@ class AssetDao {
         'updatedAt': timestamp,
         if (currency != null && currency.isNotEmpty) 'currency': currency,
         if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+        'scheduleJson': ?scheduleJson,
       },
       where: 'id = ?',
       whereArgs: <Object?>[id],
@@ -97,7 +99,14 @@ class AssetDao {
   /// Updates multiple asset prices in a single transaction and notifies once.
   Future<int> updatePrices(
     List<
-      ({int id, double price, int timestamp, String? currency, String? name})
+      ({
+        int id,
+        double price,
+        int timestamp,
+        String? currency,
+        String? name,
+        String? scheduleJson,
+      })
     >
     updates, {
     Map<int, AssetEntity> expectedMetals = const {},
@@ -111,6 +120,7 @@ class AssetDao {
             int timestamp,
             String? currency,
             String? name,
+            String? scheduleJson,
           })
           update
           in updates) {
@@ -125,6 +135,7 @@ class AssetDao {
               'currency': update.currency,
             if (update.name != null && update.name!.trim().isNotEmpty)
               'name': update.name!.trim(),
+            'scheduleJson': ?update.scheduleJson,
           },
           where: expected == null ? 'id = ?' : 'id = ? AND type = ? AND metal = ? AND purity = ? AND currency = ? AND customPrice = ? AND useTotalValue = ?',
           whereArgs: <Object?>[

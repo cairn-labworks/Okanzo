@@ -7,7 +7,7 @@ import '../components/holding_editor_guard.dart';
 import '../components/holding_glance_dialog.dart';
 import '../theme/app_material.dart';
 
-enum HoldingDetailsAction { edit, delete }
+enum HoldingDetailsAction { edit, delete, reconcileSip }
 
 Future<HoldingDetailsAction?> showHoldingDetails(
   BuildContext context, {
@@ -45,6 +45,9 @@ Future<HoldingDetailsAction?> showHoldingDetails(
         closeKey: const ValueKey<String>('close-holding-details'),
         primaryLabel: (isAsset ? 'Edit asset' : 'Edit liability').tr(context),
         onPrimary: () => Navigator.of(context).pop(HoldingDetailsAction.edit),
+        onReconcileSip: isAsset
+            ? () => Navigator.of(context).pop(HoldingDetailsAction.reconcileSip)
+            : null,
         actions: <Widget>[
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),

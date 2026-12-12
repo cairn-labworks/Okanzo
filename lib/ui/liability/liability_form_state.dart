@@ -1,4 +1,5 @@
 import '../../data/local/entity/liability_entity.dart';
+import '../../domain/model/holding_schedule.dart';
 import '../../domain/model/liability_type.dart';
 import '../asset/asset_form_state.dart'
     show formatInput, losesInputPrecision, numberPrecisionError;
@@ -13,6 +14,7 @@ class LiabilityFormState {
     this.name = '',
     this.currency = 'USD',
     this.amount = '',
+    this.schedule,
     this.notes = '',
     this.loading = true,
     this.isSaving = false,
@@ -25,20 +27,50 @@ class LiabilityFormState {
   final String name;
   final String currency;
   final String amount;
+  final HoldingSchedule? schedule;
   final String notes;
   final bool loading;
   final bool isSaving;
 
   bool get isEditing => id != 0;
 
+  bool get supportsSchedule => HoldingSchedule.supportsLiabilityType(type);
+
   bool get hasPrecisionLoss => losesInputPrecision(amount);
+
+  ScheduleValuation? evaluateSchedule({DateTime? asOf}) {
+    final HoldingSchedule? active = schedule;
+    if (active == null || !supportsSchedule) return null;
+    if (active.type != ScheduleType.loanEmi) return null;
+    return ScheduleCalculator.evaluateLoanEmi(
+      principal: double.tryParse(amount) ?? 0.0,
+      schedule: active,
+      asOf: asOf,
+    );
+  }
+
+  double get estimatedValue {
+    final ScheduleValuation? evaluated = evaluateSchedule();
+    if (evaluated != null && !evaluated.hasError) {
+      return evaluated.currentValue;
+    }
+    return double.tryParse(amount) ?? 0.0;
+  }
 
   /// Returns the first validation error, or null when the form can be saved.
   String? validate() {
     if (name.trim().isEmpty) return 'Give this liability a name';
     if (currency.trim().isEmpty) return 'Choose a currency';
     if (hasPrecisionLoss) return numberPrecisionError;
-    if (double.tryParse(amount)?.isFinite != true) return 'Enter an amount';
+    final double? parsed = double.tryParse(amount);
+    if (parsed == null || !parsed.isFinite) return 'Enter an amount';
+    if (supportsSchedule && schedule != null) {
+      if (parsed <= 0) return 'Enter a positive principal amount';
+      final ScheduleValuation? evaluated = evaluateSchedule();
+      if (evaluated != null && evaluated.hasError) {
+        return evaluated.errorMessage;
+      }
+    }
     return null;
   }
 
@@ -54,6 +86,7 @@ class LiabilityFormState {
       name: name.trim(),
       currency: currency.trim().toUpperCase(),
       amount: double.tryParse(amount) ?? 0.0,
+      schedule: supportsSchedule ? schedule : null,
       notes: notes.trim().isEmpty ? null : notes.trim(),
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -69,6 +102,7 @@ class LiabilityFormState {
         name: liability.name,
         currency: liability.currency,
         amount: formatInput(liability.amount),
+        schedule: liability.schedule,
         notes: liability.notes ?? '',
         loading: false,
       );
@@ -80,6 +114,8 @@ class LiabilityFormState {
     String? name,
     String? currency,
     String? amount,
+    HoldingSchedule? schedule,
+    bool clearSchedule = false,
     String? notes,
     bool? loading,
     bool? isSaving,
@@ -92,6 +128,7 @@ class LiabilityFormState {
       name: name ?? this.name,
       currency: currency ?? this.currency,
       amount: amount ?? this.amount,
+      schedule: clearSchedule ? null : (schedule ?? this.schedule),
       notes: notes ?? this.notes,
       loading: loading ?? this.loading,
       isSaving: isSaving ?? this.isSaving,

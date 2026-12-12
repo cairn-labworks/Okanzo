@@ -13,6 +13,7 @@ import '../../util/currency_util.dart';
 import '../components/drag_reorder_column.dart';
 import '../components/form_components.dart';
 import '../components/okanzo_brand.dart';
+import '../components/schedule_builder_sheet.dart';
 import '../components/guided_tour_overlay.dart' show HomeTourKeys;
 import '../components/guided_tour_previews.dart'
     show GuidedTourAddHoldingPreview, HomeTourConfig;
@@ -308,6 +309,38 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     if (action == HoldingDetailsAction.edit) {
       widget.onOpenAssetEditor(asset.portfolioId, asset.id);
+    } else if (action == HoldingDetailsAction.reconcileSip) {
+      final double? actualUnits = await showReconcileSipUnitsDialog(
+        context,
+        asset: asset,
+      );
+      if (!mounted || actualUnits == null) return;
+      try {
+        await AppScope.of(context).assetRepository
+            .reconcileSipUnits(asset, actualUnits);
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Reconciled {name} to {units} units.'
+                      .tr(context)
+                      .replaceAll('{name}', asset.displayName)
+                      .replaceAll('{units}', formatQuantity(actualUnits)),
+                ),
+              ),
+            );
+        }
+      } on Object {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Could not save reconciled units.'.tr(context)),
+            ),
+          );
+        }
+      }
     } else if (action == HoldingDetailsAction.delete) {
       try {
         await AppScope.of(context).assetRepository.delete(asset.id);
@@ -704,9 +737,11 @@ class _HomeContent extends StatelessWidget {
                 ),
             itemBuilder: (LiabilityLine line) => _HoldingItemRow(
               title: line.liability.name,
-              subtitle: currencyNote(
-                line.liability.currency,
+              subtitle: liabilitySubtitle(
+                line.liability,
                 group.baseCurrency,
+                hideBalances: state.hideBalances,
+                localize: (label) => label.tr(context),
               ),
               amount: state.hideBalances
                   ? CurrencyUtil.maskShort

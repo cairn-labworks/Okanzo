@@ -7,6 +7,7 @@ import '../../data/local/entity/liability_entity.dart';
 import '../../data/local/entity/portfolio_entity.dart';
 import '../../di/app_container.dart';
 import '../../domain/model/asset_type.dart';
+import '../../domain/model/holding_schedule.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/currency_util.dart';
 import '../../util/relative_time.dart';
@@ -16,6 +17,7 @@ import '../theme/theme.dart';
 import '../theme/app_material.dart';
 import '../theme/app_style.dart';
 import 'form_components.dart';
+import 'schedule_builder_sheet.dart';
 
 class HoldingGlanceDialog extends StatelessWidget {
   const HoldingGlanceDialog({
@@ -35,6 +37,7 @@ class HoldingGlanceDialog extends StatelessWidget {
     required this.primaryLabel,
     this.primaryKey,
     required this.onPrimary,
+    this.onReconcileSip,
     this.actions = const <Widget>[],
     super.key,
   }) : assert((asset == null) != (liability == null));
@@ -55,6 +58,7 @@ class HoldingGlanceDialog extends StatelessWidget {
   final String primaryLabel;
   final Key? primaryKey;
   final VoidCallback? onPrimary;
+  final VoidCallback? onReconcileSip;
   final List<Widget> actions;
 
   @override
@@ -91,7 +95,20 @@ class HoldingGlanceDialog extends StatelessWidget {
       if (isAsset && asset.symbol != null && asset.symbol!.trim().isNotEmpty)
         ('Ticker'.tr(context), asset.symbol!.trim()),
       if (isAsset && asset.type.isMarketLinked && asset.quantity != null)
-        ('Quantity'.tr(context), quantity(asset.quantity!)),
+        () {
+          final ScheduleValuation? sipEval = asset.evaluateSchedule();
+          if (sipEval != null &&
+              sipEval.type == ScheduleType.sip &&
+              !sipEval.hasError) {
+            return (
+              'Quantity'.tr(context),
+              hideBalances
+                  ? CurrencyUtil.maskShort
+                  : '${sipEval.totalUnits.toStringAsFixed(2)} (${formatQuantity(sipEval.baseUnits)} + ${sipEval.sipUnits.toStringAsFixed(2)} SIP)',
+            );
+          }
+          return ('Quantity'.tr(context), quantity(asset.quantity!));
+        }(),
       if (isAsset && asset.type.isMarketLinked)
         (
           'Last price'.tr(context),
@@ -152,8 +169,29 @@ class HoldingGlanceDialog extends StatelessWidget {
                 asset.metal?.ticker != null &&
                 !asset.useTotalValue &&
                 !asset.customPrice));
-    final String sourceCore =
-        (isMarketDerived ? 'Market quote' : 'Manual valuation').tr(context);
+    final ScheduleValuation? scheduleVal =
+        asset?.evaluateSchedule() ?? liability?.evaluateSchedule();
+    final bool hasActiveSchedule = scheduleVal != null && !scheduleVal.hasError;
+    final String sourceCore = hasActiveSchedule
+        ? switch (scheduleVal.type) {
+            ScheduleType.fixedDeposit =>
+              (scheduleVal.isCompleted
+                      ? 'Matured · Fixed deposit'
+                      : 'Auto-accruing · Fixed deposit')
+                  .tr(context),
+            ScheduleType.recurringDeposit =>
+              (scheduleVal.isCompleted
+                      ? 'Matured · Recurring deposit'
+                      : 'Auto-accruing · Recurring deposit')
+                  .tr(context),
+            ScheduleType.sip => 'Market quote + SIP'.tr(context),
+            ScheduleType.loanEmi =>
+              (scheduleVal.isCompleted
+                      ? 'Paid off · Loan EMI'
+                      : 'Amortizing · Loan EMI')
+                  .tr(context),
+          }
+        : (isMarketDerived ? 'Market quote' : 'Manual valuation').tr(context);
     final int provenanceTime = isMarketDerived
         ? (asset.lastPriceTimestamp ?? 0)
         : (asset?.updatedAt ?? liability!.updatedAt);
@@ -442,6 +480,13 @@ class HoldingGlanceDialog extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                   ],
+                  if (hasActiveSchedule)
+                    ScheduleGlanceCard(
+                      asset: asset,
+                      liability: liability,
+                      hideBalances: hideBalances,
+                      onReconcileSip: onReconcileSip,
+                    ),
                   DecoratedBox(
                     decoration: BoxDecoration(
                       color: colors.surfaceContainerLow,

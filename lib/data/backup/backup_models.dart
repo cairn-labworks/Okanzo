@@ -106,6 +106,7 @@ class BackupAsset {
     this.lastPrice,
     this.lastPriceTimestamp,
     this.manualValue,
+    this.schedule,
     this.notes,
     this.position = 0,
   });
@@ -125,6 +126,9 @@ class BackupAsset {
     lastPrice: (json['lastPrice'] as num?)?.toDouble(),
     lastPriceTimestamp: (json['lastPriceTimestamp'] as num?)?.toInt(),
     manualValue: (json['manualValue'] as num?)?.toDouble(),
+    schedule: json['schedule'] is Map<String, Object?>
+        ? json['schedule']! as Map<String, Object?>
+        : null,
     notes: json['notes'] as String?,
     position: (json['position'] as num?)?.toInt() ?? 0,
   );
@@ -143,6 +147,7 @@ class BackupAsset {
   final double? lastPrice;
   final int? lastPriceTimestamp;
   final double? manualValue;
+  final Map<String, Object?>? schedule;
   final String? notes;
   final int position;
 
@@ -161,6 +166,7 @@ class BackupAsset {
     if (lastPrice != null) 'lastPrice': lastPrice,
     if (lastPriceTimestamp != null) 'lastPriceTimestamp': lastPriceTimestamp,
     if (manualValue != null) 'manualValue': manualValue,
+    if (schedule != null) 'schedule': schedule,
     if (notes != null) 'notes': notes,
     'position': position,
   };
@@ -175,6 +181,7 @@ class BackupLiability {
     required this.name,
     required this.currency,
     required this.amount,
+    this.schedule,
     this.notes,
     this.position = 0,
   });
@@ -185,6 +192,9 @@ class BackupLiability {
         name: json['name'] as String? ?? '',
         currency: json['currency'] as String? ?? '',
         amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
+        schedule: json['schedule'] is Map<String, Object?>
+            ? json['schedule']! as Map<String, Object?>
+            : null,
         notes: json['notes'] as String?,
         position: (json['position'] as num?)?.toInt() ?? 0,
       );
@@ -193,6 +203,7 @@ class BackupLiability {
   final String name;
   final String currency;
   final double amount;
+  final Map<String, Object?>? schedule;
   final String? notes;
   final int position;
 
@@ -201,6 +212,7 @@ class BackupLiability {
     'name': name,
     'currency': currency,
     'amount': amount,
+    if (schedule != null) 'schedule': schedule,
     if (notes != null) 'notes': notes,
     'position': position,
   };
