@@ -77,6 +77,24 @@ class PortfolioSnapshotDao {
     return rows.isNotEmpty;
   }
 
+  Stream<bool> observeHasAny() =>
+      _database.watch(<String>{Tables.portfolioSnapshots}, hasAny);
+
+  Future<bool> hasAny() async {
+    final List<Map<String, Object?>> rows = await _db.query(
+      Tables.portfolioSnapshots,
+      columns: const <String>['id'],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  Future<int> deleteAll() async {
+    final int deleted = await _db.delete(Tables.portfolioSnapshots);
+    if (deleted > 0) _notify();
+    return deleted;
+  }
+
   /// Inserts or replaces the daily bucket for `(portfolioId, snapshotDate)`.
   Future<void> upsert(PortfolioSnapshotEntity snapshot) async {
     await _db.rawInsert(

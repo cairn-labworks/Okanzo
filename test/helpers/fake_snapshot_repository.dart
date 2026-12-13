@@ -20,11 +20,16 @@ class FakeSnapshotRepository extends Fake
 
   int recordForPortfolioCalls = 0;
   int recordAllPortfoliosCalls = 0;
+  int deleteAllCalls = 0;
 
   void setSnapshots(int portfolioId, List<PortfolioSnapshotEntity> snapshots) {
     _byPortfolio[portfolioId] = List<PortfolioSnapshotEntity>.of(snapshots);
     if (!_changes.isClosed) _changes.add(portfolioId);
   }
+
+  bool get _hasAny => _byPortfolio.values.any(
+    (List<PortfolioSnapshotEntity> list) => list.isNotEmpty,
+  );
 
   List<PortfolioSnapshotEntity> _sorted(int portfolioId) {
     final List<PortfolioSnapshotEntity> list = List<PortfolioSnapshotEntity>.of(
@@ -53,6 +58,29 @@ class FakeSnapshotRepository extends Fake
   Future<List<PortfolioSnapshotEntity>> getForPortfolio(
     int portfolioId,
   ) async => _sorted(portfolioId);
+
+  @override
+  Stream<bool> observeHasAny() async* {
+    yield _hasAny;
+    await for (final int? _ in _changes.stream) {
+      yield _hasAny;
+    }
+  }
+
+  @override
+  Future<bool> hasAny() async => _hasAny;
+
+  @override
+  Future<int> deleteAll() async {
+    deleteAllCalls++;
+    final int count = _byPortfolio.values.fold<int>(
+      0,
+      (int sum, List<PortfolioSnapshotEntity> list) => sum + list.length,
+    );
+    _byPortfolio.clear();
+    if (!_changes.isClosed) _changes.add(null);
+    return count;
+  }
 
   @override
   Future<void> recordForPortfolio(int portfolioId) async {

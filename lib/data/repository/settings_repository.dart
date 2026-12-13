@@ -22,6 +22,7 @@ class AppSettings {
     this.blockScreenshots = true,
     this.hideBalances = false,
     this.simpleNetWorth = false,
+    this.netWorthHistoryEnabled = true,
     this.snapshotCadence = SnapshotCadence.daily,
     this.selectedPortfolioId,
     this.preferredExchanges = const <StockExchange>[StockExchange.us],
@@ -37,6 +38,7 @@ class AppSettings {
   final bool blockScreenshots;
   final bool hideBalances;
   final bool simpleNetWorth;
+  final bool netWorthHistoryEnabled;
   final SnapshotCadence snapshotCadence;
   final int? selectedPortfolioId;
   final List<StockExchange> preferredExchanges;
@@ -72,6 +74,7 @@ class SettingsRepository {
   static const String _keyBlockScreenshots = 'block_screenshots';
   static const String _keyHideBalances = 'hide_balances';
   static const String _keySimpleNetWorth = 'simple_net_worth';
+  static const String _keyNetWorthHistoryEnabled = 'net_worth_history_enabled';
   static const String _keySnapshotCadence = 'snapshot_cadence';
   static const String _keyPreferredExchanges = 'preferred_stock_exchanges';
   static const String _keyLanguage = 'app_language';
@@ -82,6 +85,7 @@ class SettingsRepository {
   ({String? mode, String? theme})? _committedAppearance;
   bool? _blockScreenshots;
   bool? _simpleNetWorth;
+  bool? _netWorthHistoryEnabled;
   SnapshotCadence? _snapshotCadence;
   bool? _guidedTourSeen;
   int? _selectedPortfolioId;
@@ -113,6 +117,8 @@ class SettingsRepository {
     hideBalances: _prefs.getBool(_keyHideBalances) ?? false,
     simpleNetWorth: _simpleNetWorth ??=
         _prefs.getBool(_keySimpleNetWorth) ?? false,
+    netWorthHistoryEnabled: _netWorthHistoryEnabled ??=
+        _prefs.getBool(_keyNetWorthHistoryEnabled) ?? true,
     snapshotCadence: _snapshotCadence ??= SnapshotCadence.fromName(
       _prefs.getString(_keySnapshotCadence),
     ),
@@ -334,6 +340,20 @@ class SettingsRepository {
       if (!saved) await _prefs.reload();
     }
     _simpleNetWorth = enabled;
+    _emit();
+  }
+
+  Future<void> setNetWorthHistoryEnabled(bool enabled) async {
+    bool saved = false;
+    try {
+      saved = await _prefs.setBool(_keyNetWorthHistoryEnabled, enabled);
+      if (!saved) {
+        throw StateError('Net worth history preference could not be saved');
+      }
+    } finally {
+      if (!saved) await _prefs.reload();
+    }
+    _netWorthHistoryEnabled = enabled;
     _emit();
   }
 

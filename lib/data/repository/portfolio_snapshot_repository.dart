@@ -54,12 +54,20 @@ class PortfolioSnapshotRepository {
   Future<List<PortfolioSnapshotEntity>> getForPortfolio(int portfolioId) =>
       _snapshotDao.getForPortfolio(portfolioId);
 
+  Stream<bool> observeHasAny() => _snapshotDao.observeHasAny();
+
+  Future<bool> hasAny() => _snapshotDao.hasAny();
+
+  /// Deletes all locally saved portfolio snapshots across all portfolios.
+  Future<int> deleteAll() => _enqueue(() => _snapshotDao.deleteAll());
+
   /// Records or updates today's local snapshot for [portfolioId].
   Future<void> recordForPortfolio(int portfolioId) =>
       _enqueue(() => _recordPortfolioNow(portfolioId));
 
   /// Records or updates today's local snapshot for every portfolio.
   Future<void> recordAllPortfolios() => _enqueue(() async {
+    if (!_settingsRepository.current.netWorthHistoryEnabled) return;
     final (List<PortfolioEntity> portfolios, CurrencyConverter converter) =
         await (_portfolioDao.getAll(), _fxRepository.currentConverter()).wait;
     for (final PortfolioEntity portfolio in portfolios) {
@@ -71,9 +79,9 @@ class PortfolioSnapshotRepository {
     }
   });
 
-  Future<void> _enqueue(Future<void> Function() task) {
-    final Future<void> next = _writeChain.then((_) => task());
-    _writeChain = next.catchError((Object _) {});
+  Future<T> _enqueue<T>(Future<T> Function() task) {
+    final Future<T> next = _writeChain.then((_) => task());
+    _writeChain = next.then((_) {}, onError: (Object _) {});
     return next;
   }
 
@@ -82,6 +90,7 @@ class PortfolioSnapshotRepository {
     bool portfolioExists = false,
     CurrencyConverter? sharedConverter,
   }) async {
+    if (!_settingsRepository.current.netWorthHistoryEnabled) return;
     final DateTime now = _clock();
     final String today = PortfolioSnapshotEntity.formatLocalDay(now);
     final Future<PortfolioEntity?> portfolioFuture = portfolioExists

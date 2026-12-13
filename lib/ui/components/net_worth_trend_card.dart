@@ -79,12 +79,11 @@ String _formatDateLabel(
   final AppLocalizations l10n = AppLocalizations.of(context);
   if (delta.direction == TrendDirection.flat) {
     return (
-      label: hideBalances ? '• 0.0%' : '• ${l10n.text('No change')}',
+      label: hideBalances ? '0.0%' : l10n.text('No change'),
       subNote: null,
     );
   }
   final bool up = delta.direction == TrendDirection.up;
-  final String arrow = up ? '↗' : '↘';
   final String sign = up ? '+' : '-';
   final double? pct = delta.percentChange;
   final String? pctText = pct == null
@@ -105,21 +104,38 @@ String _formatDateLabel(
       : null;
 
   if (hideBalances) {
-    return (
-      label: pctText != null
-          ? '$arrow $pctText'
-          : '$arrow ${l10n.text(up ? 'Up' : 'Down')}',
-      subNote: subNote,
-    );
+    return (label: pctText ?? l10n.text(up ? 'Up' : 'Down'), subNote: subNote);
   }
 
   final String absAmount = simpleNetWorth
       ? CurrencyUtil.formatCompact(delta.amountChange.abs(), currency)
       : CurrencyUtil.format(delta.amountChange.abs(), currency);
   final String label = pctText != null
-      ? '$arrow $sign$absAmount ($pctText)'
-      : '$arrow $sign$absAmount';
+      ? '$sign$absAmount ($pctText)'
+      : '$sign$absAmount';
   return (label: label, subNote: subNote);
+}
+
+class _DeltaDirectionIcon extends StatelessWidget {
+  const _DeltaDirectionIcon({
+    required this.direction,
+    required this.color,
+    this.size = 13.5,
+  });
+
+  final TrendDirection direction;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => switch (direction) {
+    TrendDirection.up => Icon(Icons.north_east, size: size, color: color),
+    TrendDirection.down => Icon(Icons.south_east, size: size, color: color),
+    TrendDirection.flat => DecoratedBox(
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      child: const SizedBox(width: 4.5, height: 4.5),
+    ),
+  };
 }
 
 Color _deltaForeground(TrendDirection direction, BuildContext context) {
@@ -146,8 +162,8 @@ Color _deltaBackground(TrendDirection direction, BuildContext context) {
   };
 }
 
-/// Quiet single-row sparkline + delta strip shown at the bottom of Home's
-/// NetWorthCard in the Hybrid layout; tapping opens Statistics' full trend view.
+/// Quiet single-row sparkline + plain delta strip shown at the bottom of Home's
+/// NetWorthCard; tapping opens Statistics' full net worth history view.
 class TrendSparklineStrip extends StatelessWidget {
   const TrendSparklineStrip({
     required this.series,
@@ -182,146 +198,188 @@ class TrendSparklineStrip extends StatelessWidget {
             simpleNetWorth: simpleNetWorth,
           );
 
-    final String titleText = hasCurve
+    final String labelText = hasCurve
         ? l10n
-              .text('{range} trend')
+              .text('{range} history')
               .replaceAll('{range}', series.range.label.tr(context))
-        : l10n.text('Tracking started');
-    final String subtitleText = hasCurve
-        ? l10n
-              .text('{count} local snapshots')
-              .replaceAll('{count}', '${series.visiblePoints.length}')
-        : snapshotCadence == SnapshotCadence.daily
-        ? l10n.text('Day 1 snapshot saved')
-        : l10n.text('First snapshot saved');
+        : l10n.text('History saved on device');
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         Divider(height: 1, thickness: 1, color: colors.outlineVariant),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Semantics(
           button: onTap != null,
-          label: l10n.text('Open full net worth trend in Statistics'),
+          label: l10n.text('Open net worth history in Statistics'),
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
               key: const ValueKey<String>('net-worth-trend-strip'),
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(11),
               onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                child: Row(
-                  children: <Widget>[
-                    SizedBox(
-                      width: 54,
-                      height: 22,
-                      child: RepaintBoundary(
-                        child: TweenAnimationBuilder<double>(
-                          tween: Tween<double>(
-                            begin: MediaQuery.disableAnimationsOf(context)
-                                ? 1
-                                : 0,
-                            end: 1,
-                          ),
-                          duration: motionDuration(
-                            context,
-                            const Duration(milliseconds: 360),
-                          ),
-                          curve: emphasizedDecelerate,
-                          builder: (BuildContext context, double progress, _) =>
-                              CustomPaint(
-                                painter: _SparklinePainter(
-                                  points: series.visiblePoints,
-                                  lineColor: finance.trendLine,
-                                  gridColor: colors.onSurfaceVariant.withValues(
-                                    alpha: 0.28,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 40),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 6,
+                  ),
+                  child: LayoutBuilder(
+                    builder: (BuildContext context, BoxConstraints constraints) {
+                      final double maxDeltaWidth = constraints.hasBoundedWidth
+                          ? math.min(
+                              165.0,
+                              math.max(96.0, constraints.maxWidth * 0.48),
+                            )
+                          : 165.0;
+                      return Row(
+                        children: <Widget>[
+                          if (hasCurve)
+                            Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: SizedBox(
+                                width: 42,
+                                height: 15,
+                                child: RepaintBoundary(
+                                  child: TweenAnimationBuilder<double>(
+                                    tween: Tween<double>(
+                                      begin:
+                                          MediaQuery.disableAnimationsOf(
+                                            context,
+                                          )
+                                          ? 1
+                                          : 0,
+                                      end: 1,
+                                    ),
+                                    duration: motionDuration(
+                                      context,
+                                      const Duration(milliseconds: 360),
+                                    ),
+                                    curve: emphasizedDecelerate,
+                                    builder:
+                                        (
+                                          BuildContext context,
+                                          double progress,
+                                          _,
+                                        ) => CustomPaint(
+                                          painter: _SparklinePainter(
+                                            points: series.visiblePoints,
+                                            lineColor: finance.trendLine,
+                                            gridColor: colors.onSurfaceVariant
+                                                .withValues(alpha: 0.28),
+                                            drawProgress: progress,
+                                          ),
+                                        ),
                                   ),
-                                  drawProgress: progress,
                                 ),
-                              ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Text(
-                            titleText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: colors.onSurface,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 1),
-                          Text(
-                            subtitleText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                              fontFeatures: _tabularFigures,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      flex: 0,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          if (hasCurve && delta != null && deltaCopy != null)
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 155),
-                              child: _DeltaPill(
-                                key: const ValueKey<String>(
-                                  'net-worth-trend-strip-delta',
-                                ),
-                                text: deltaCopy.label,
-                                direction: delta.direction,
-                                compact: true,
                               ),
                             )
                           else
-                            DecoratedBox(
+                            Container(
+                              width: 13,
+                              height: 13,
+                              alignment: Alignment.center,
                               decoration: BoxDecoration(
-                                color: colors.surfaceContainerHigh,
-                                borderRadius: BorderRadius.circular(999),
+                                color: finance.trendLine.withValues(
+                                  alpha: 0.20,
+                                ),
+                                shape: BoxShape.circle,
                               ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: finance.trendLine,
+                                  shape: BoxShape.circle,
                                 ),
-                                child: Text(
-                                  snapshotCadence == SnapshotCadence.daily
-                                      ? 'Day 1'.tr(context)
-                                      : '1 saved'.tr(context),
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
+                                child: const SizedBox(width: 7, height: 7),
                               ),
                             ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.chevron_right,
-                            size: 16,
-                            color: colors.onSurfaceVariant,
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              labelText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            flex: 0,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                if (hasCurve &&
+                                    delta != null &&
+                                    deltaCopy != null)
+                                  Directionality(
+                                    textDirection: TextDirection.ltr,
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: maxDeltaWidth,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: <Widget>[
+                                          _DeltaDirectionIcon(
+                                            direction: delta.direction,
+                                            color: _deltaForeground(
+                                              delta.direction,
+                                              context,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 3),
+                                          Flexible(
+                                            child: Text(
+                                              deltaCopy.label,
+                                              key: const ValueKey<String>(
+                                                'net-worth-trend-strip-delta',
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              textDirection: TextDirection.ltr,
+                                              style: theme.textTheme.labelMedium
+                                                  ?.copyWith(
+                                                    color: _deltaForeground(
+                                                      delta.direction,
+                                                      context,
+                                                    ),
+                                                    fontWeight: FontWeight.w600,
+                                                    fontFeatures:
+                                                        _tabularFigures,
+                                                  ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  Text(
+                                    l10n.text('View'),
+                                    style: theme.textTheme.labelMedium
+                                        ?.copyWith(
+                                          color: colors.primary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                  ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.chevron_right,
+                                  size: 16,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ],
+                            ),
                           ),
                         ],
-                      ),
-                    ),
-                  ],
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -471,15 +529,15 @@ class _NetWorthTrendCardState extends State<NetWorthTrendCard> {
     final String liveSubtitle = hasCurve
         ? (series.range == TrendRange.all
               ? l10n
-                    .text('All recorded history · {count} snapshots')
+                    .text('All history · {count} saved')
                     .replaceAll('{count}', '${series.visiblePoints.length}')
               : l10n
-                    .text('Past {range} · {count} snapshots')
+                    .text('Past {range} · {count} saved')
                     .replaceAll('{range}', series.range.label.tr(context))
                     .replaceAll('{count}', '${series.visiblePoints.length}'))
         : series.isSingleSnapshot
-        ? l10n.text('1 snapshot saved on device')
-        : l10n.text('Local snapshot history');
+        ? l10n.text('First balance saved on this device')
+        : l10n.text('Saved privately on this device');
 
     final bool highlightPlot =
         widget.tourKey != null && widget.compactTourSpotlight && hasCurve;
@@ -533,7 +591,7 @@ class _NetWorthTrendCardState extends State<NetWorthTrendCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        'Net worth over time'.tr(context),
+                        'Net worth history'.tr(context),
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
@@ -824,40 +882,48 @@ class _NetWorthTrendCardState extends State<NetWorthTrendCard> {
 }
 
 class _DeltaPill extends StatelessWidget {
-  const _DeltaPill({
-    required this.text,
-    required this.direction,
-    this.compact = false,
-    super.key,
-  });
+  const _DeltaPill({required this.text, required this.direction, super.key});
 
   final String text;
   final TrendDirection direction;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final Color foreground = _deltaForeground(direction, context);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: _deltaBackground(direction, context),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 8 : 9,
-          vertical: compact ? 3 : 4,
-        ),
-        child: Text(
-          text,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        child: Directionality(
           textDirection: TextDirection.ltr,
-          style: theme.textTheme.labelSmall?.copyWith(
-            fontSize: compact ? 11 : 11.5,
-            fontWeight: FontWeight.w600,
-            color: _deltaForeground(direction, context),
-            fontFeatures: _tabularFigures,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              _DeltaDirectionIcon(
+                direction: direction,
+                color: foreground,
+                size: 13,
+              ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textDirection: TextDirection.ltr,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: foreground,
+                    fontFeatures: _tabularFigures,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1208,7 +1274,7 @@ class _TrendInitialState extends StatelessWidget {
                     const SizedBox(width: 4),
                     Text(
                       l10n
-                          .text('Snapshot saved · {date}')
+                          .text('Saved on device · {date}')
                           .replaceAll(
                             '{date}',
                             _formatDateLabel(
@@ -1244,8 +1310,8 @@ class _TrendInitialState extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             only != null
-                ? 'Tracking started'.tr(context)
-                : 'No trend history yet'.tr(context),
+                ? 'Your history starts today'.tr(context)
+                : 'No history yet'.tr(context),
             textAlign: TextAlign.center,
             style: theme.textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w600,
@@ -1258,23 +1324,22 @@ class _TrendInitialState extends StatelessWidget {
               only != null
                   ? switch (snapshotCadence) {
                       SnapshotCadence.daily =>
-                        'Okanzo saves one daily snapshot privately on this '
-                                'device. Your trend curve appears after a '
-                                'second day is recorded.'
+                        'Okanzo saves one daily balance privately on this '
+                                'device. Your chart appears once a second '
+                                'day is saved.'
                             .tr(context),
                       SnapshotCadence.weekly =>
-                        'Okanzo saves one weekly snapshot privately on this '
-                                'device. Your trend curve appears after a '
-                                'second week is recorded.'
+                        'Okanzo saves one weekly balance privately on this '
+                                'device. Your chart appears once a second '
+                                'week is saved.'
                             .tr(context),
                       SnapshotCadence.monthly =>
-                        'Okanzo saves one monthly snapshot privately on this '
-                                'device. Your trend curve appears after a '
-                                'second month is recorded.'
+                        'Okanzo saves one monthly balance privately on this '
+                                'device. Your chart appears once a second '
+                                'month is saved.'
                             .tr(context),
                     }
-                  : 'Add a holding to capture your first local snapshot on '
-                            'this device.'
+                  : 'Add a holding to save your first balance on this device.'
                         .tr(context),
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
@@ -1614,7 +1679,7 @@ class _ScrubbableTrendPlotState extends State<_ScrubbableTrendPlot>
             final bool focused = Focus.of(focusContext).hasFocus;
             return Semantics(
               slider: true,
-              label: l10n.text('Net worth trend chart'),
+              label: l10n.text('Net worth history chart'),
               value: semanticValue,
               increasedValue: increasedSemanticValue,
               decreasedValue: decreasedSemanticValue,
@@ -2271,23 +2336,7 @@ class _SparklinePainter extends CustomPainter {
     ];
 
     final Path line = _buildMonotonePath(coords);
-    final Path area = Path.from(line)
-      ..lineTo(coords.last.x, size.height)
-      ..lineTo(coords.first.x, size.height)
-      ..close();
     final double clampedDraw = drawProgress.clamp(0.0, 1.0);
-    canvas.drawPath(
-      area,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[
-            lineColor.withValues(alpha: 0.22 * clampedDraw),
-            lineColor.withValues(alpha: 0.01 * clampedDraw),
-          ],
-        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
-    );
     Path drawnLine = line;
     if (clampedDraw < 0.999) {
       drawnLine = Path();
@@ -2303,7 +2352,7 @@ class _SparklinePainter extends CustomPainter {
       Paint()
         ..color = lineColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.85
+        ..strokeWidth = 1.7
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
@@ -2311,7 +2360,7 @@ class _SparklinePainter extends CustomPainter {
       final double dotAlpha = ((clampedDraw - 0.85) / 0.15).clamp(0.0, 1.0);
       canvas.drawCircle(
         Offset(coords.last.x, coords.last.y),
-        2.5,
+        2.0,
         Paint()..color = lineColor.withValues(alpha: dotAlpha),
       );
     }

@@ -38,6 +38,7 @@ class HomeState {
     this.isRefreshing = false,
     this.hideBalances = false,
     this.simpleNetWorth = false,
+    this.netWorthHistoryEnabled = true,
     this.snapshotCadence = SnapshotCadence.daily,
   }) : _summary = summary;
 
@@ -53,6 +54,7 @@ class HomeState {
   final bool isRefreshing;
   final bool hideBalances;
   final bool simpleNetWorth;
+  final bool netWorthHistoryEnabled;
   final SnapshotCadence snapshotCadence;
 
   String get displayCurrency =>
@@ -185,6 +187,7 @@ class HomeViewModel extends ChangeNotifier {
           previous.baseCurrency == settings.baseCurrency &&
           previous.hideBalances == settings.hideBalances &&
           previous.simpleNetWorth == settings.simpleNetWorth &&
+          previous.netWorthHistoryEnabled == settings.netWorthHistoryEnabled &&
           previous.snapshotCadence == settings.snapshotCadence &&
           !_categoryOrderChanged(settings.selectedPortfolioId)) {
         return;
@@ -383,7 +386,9 @@ class HomeViewModel extends ChangeNotifier {
     }
 
     _scheduleBackgroundFxCheck();
-    _scheduleOpenSnapshot(active.id);
+    if (settings.netWorthHistoryEnabled) {
+      _scheduleOpenSnapshot(active.id);
+    }
 
     final List<AssetCategoryGroup> assetGroups = _resolveAssetGroups(
       active.id,
@@ -400,7 +405,9 @@ class HomeViewModel extends ChangeNotifier {
       hasApproximateConversions:
           _memoAssetSummaryApprox || _memoLiabilitySummaryApprox,
     );
-    final TrendSeries? trendSeries = _resolveTrendSeries(effectiveCurrency);
+    final TrendSeries? trendSeries = settings.netWorthHistoryEnabled
+        ? _resolveTrendSeries(effectiveCurrency)
+        : null;
 
     _state = HomeState(
       loading: false,
@@ -415,6 +422,7 @@ class HomeViewModel extends ChangeNotifier {
       isRefreshing: _refreshing,
       hideBalances: settings.hideBalances,
       simpleNetWorth: settings.simpleNetWorth,
+      netWorthHistoryEnabled: settings.netWorthHistoryEnabled,
       snapshotCadence: settings.snapshotCadence,
     );
     notifyListeners();
