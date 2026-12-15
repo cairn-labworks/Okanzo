@@ -1134,8 +1134,8 @@ class _RangeChip extends StatelessWidget {
                   const Duration(milliseconds: 180),
                 ),
                 curve: emphasizedDecelerate,
-                style:
-                    (theme.textTheme.labelSmall ?? const TextStyle()).copyWith(
+                style: (theme.textTheme.labelSmall ?? const TextStyle())
+                    .copyWith(
                       fontWeight: FontWeight.w600,
                       color: selected
                           ? colors.onPrimaryContainer

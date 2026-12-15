@@ -327,9 +327,8 @@ class HoldingEditorFooter extends StatelessWidget {
                                         fontWeight: FontWeight.w600,
                                         color: asset
                                             ? colors.primary
-                                            : FinanceColors.of(
-                                                context,
-                                              ).negative,
+                                            : FinanceColors.of(context)
+                                                  .negative,
                                         fontFeatures: const <FontFeature>[
                                           FontFeature.tabularFigures(),
                                         ],

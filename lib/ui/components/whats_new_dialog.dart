@@ -81,7 +81,9 @@ class WhatsNewDialog extends StatelessWidget {
                   if (i > 0) const SizedBox(height: 12),
                   MotionStaggerItem(
                     index: i,
-                    child: _HighlightTile(highlight: releaseNotes.highlights[i]),
+                    child: _HighlightTile(
+                      highlight: releaseNotes.highlights[i],
+                    ),
                   ),
                 ],
               ],

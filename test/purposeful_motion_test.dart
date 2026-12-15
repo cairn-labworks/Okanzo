@@ -15,10 +15,7 @@ import 'package:okanzo/util/biometric_authenticator.dart';
 
 import 'helpers/fake_biometric_authenticator.dart';
 
-Widget _wrap(
-  Widget child, {
-  TextDirection textDirection = TextDirection.ltr,
-}) {
+Widget _wrap(Widget child, {TextDirection textDirection = TextDirection.ltr}) {
   return MaterialApp(
     localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
       AppLocalizations.delegate,
@@ -224,7 +221,10 @@ void main() {
         if (reduced) {
           expect(midLeft, closeTo(endLeft, 1.0));
         } else {
-          expect(midLeft, allOf(greaterThan(startLeft + 4), lessThan(endLeft - 4)));
+          expect(
+            midLeft,
+            allOf(greaterThan(startLeft + 4), lessThan(endLeft - 4)),
+          );
         }
       }
     },
