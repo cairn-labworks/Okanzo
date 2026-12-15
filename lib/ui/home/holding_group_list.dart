@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../theme/motion.dart';
 
 enum HoldingSort {
   custom,
@@ -225,7 +226,8 @@ class HoldingGroupList<T> extends StatelessWidget {
             ),
           ],
         ),
-        for (final T item in sorted) itemBuilder(item),
+        for (int index = 0; index < sorted.length; index++)
+          MotionStaggerItem(index: index, child: itemBuilder(sorted[index])),
       ],
     ),
   );

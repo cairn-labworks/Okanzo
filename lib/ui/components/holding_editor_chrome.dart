@@ -7,6 +7,7 @@ import '../../util/currency_util.dart';
 import '../theme/theme.dart';
 import '../theme/app_material.dart';
 import '../theme/app_style.dart';
+import '../theme/motion.dart';
 import 'ui_components.dart';
 
 class HoldingEditorHeading extends StatelessWidget {
@@ -41,7 +42,12 @@ class HoldingEditorHeading extends StatelessWidget {
                 Flexible(
                   child: Semantics(
                     selected: kind == asset,
-                    child: DecoratedBox(
+                    child: AnimatedContainer(
+                      duration: motionDuration(
+                        context,
+                        const Duration(milliseconds: 180),
+                      ),
+                      curve: emphasizedDecelerate,
                       decoration: BoxDecoration(
                         border: Border(
                           bottom: BorderSide(
@@ -296,27 +302,38 @@ class HoldingEditorFooter extends StatelessWidget {
                               constraints: BoxConstraints(
                                 maxWidth: constraints.maxWidth * 0.52,
                               ),
-                              child: Text(
-                                amountError == null
+                              child: BalanceVeilSwitch(
+                                valueKey: amountError == null
                                     ? CurrencyUtil.format(amount, currency)
                                     : '—',
-                                key: ValueKey<String>(
-                                  asset
-                                      ? 'asset-estimated-value'
-                                      : 'liability-outstanding-amount',
-                                ),
-                                textAlign: TextAlign.end,
-                                style: theme.textTheme.headlineSmall?.copyWith(
-                                  fontSize: 26,
-                                  height: 1.1,
-                                  letterSpacing: -0.65,
-                                  fontWeight: FontWeight.w600,
-                                  color: asset
-                                      ? colors.primary
-                                      : FinanceColors.of(context).negative,
-                                  fontFeatures: const <FontFeature>[
-                                    FontFeature.tabularFigures(),
-                                  ],
+                                masked: false,
+                                alignment: AlignmentDirectional.centerEnd,
+                                travel: 4,
+                                child: Text(
+                                  amountError == null
+                                      ? CurrencyUtil.format(amount, currency)
+                                      : '—',
+                                  key: ValueKey<String>(
+                                    asset
+                                        ? 'asset-estimated-value'
+                                        : 'liability-outstanding-amount',
+                                  ),
+                                  textAlign: TextAlign.end,
+                                  style: theme.textTheme.headlineSmall
+                                      ?.copyWith(
+                                        fontSize: 26,
+                                        height: 1.1,
+                                        letterSpacing: -0.65,
+                                        fontWeight: FontWeight.w600,
+                                        color: asset
+                                            ? colors.primary
+                                            : FinanceColors.of(
+                                                context,
+                                              ).negative,
+                                        fontFeatures: const <FontFeature>[
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
                                 ),
                               ),
                             ),

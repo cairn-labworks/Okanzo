@@ -1,8 +1,11 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+
+import '../theme/motion.dart';
 
 /// One wedge of a [DonutChart].
 @immutable
@@ -25,10 +28,11 @@ class PieSlice {
   int get hashCode => Object.hash(label, value, color);
 }
 
-/// A dependency-free donut chart. Tapping a wedge reports its index through
-/// [onSelect] (tapping the selected wedge again, or the empty hole, clears the
-/// selection by reporting null). The [child] is rendered in the donut hole.
-class DonutChart extends StatelessWidget {
+/// A dependency-free donut chart with an initial arc sweep and smooth wedge
+/// focus motion. Tapping a wedge reports its index through [onSelect] (tapping
+/// the selected wedge again, or the empty hole, clears the selection by
+/// reporting null). The [child] is rendered in the donut hole.
+class DonutChart extends StatefulWidget {
   const DonutChart({
     required this.slices,
     required this.selectedIndex,
@@ -55,30 +59,92 @@ class DonutChart extends StatelessWidget {
   /// Radius of the unpainted inner hole before [holePadding] is subtracted.
   double get innerRadius => (diameter / 2) * (1 - thicknessRatio);
 
+  @override
+  State<DonutChart> createState() => _DonutChartState();
+}
+
+class _DonutChartState extends State<DonutChart> with TickerProviderStateMixin {
+  late final AnimationController _entryController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
+  late final Animation<double> _entryProgress = _entryController.drive(
+    CurveTween(curve: emphasizedDecelerate),
+  );
+  late final AnimationController _selectionController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 200),
+    value: 1,
+  );
+  late final Animation<double> _selectionProgress = _selectionController.drive(
+    CurveTween(curve: emphasizedDecelerate),
+  );
+  late final Listenable _repaintAnimation = Listenable.merge(<Listenable>[
+    _entryProgress,
+    _selectionProgress,
+  ]);
+  int? _previousSelectedIndex;
+  bool _entryStarted = false;
+
   double get _total =>
-      slices.fold<double>(0, (double sum, PieSlice s) => sum + s.value);
+      widget.slices.fold<double>(0, (double sum, PieSlice s) => sum + s.value);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _entryController.value = 1;
+      _selectionController.value = 1;
+      _entryStarted = true;
+    } else if (!_entryStarted) {
+      _entryStarted = true;
+      _entryController.forward();
+    }
+  }
+
+  @override
+  void didUpdateWidget(DonutChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _entryController.value = 1;
+      _selectionController.value = 1;
+      _previousSelectedIndex = widget.selectedIndex;
+      return;
+    }
+    if (oldWidget.selectedIndex != widget.selectedIndex) {
+      _previousSelectedIndex = oldWidget.selectedIndex;
+      _selectionController.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _entryController.dispose();
+    _selectionController.dispose();
+    super.dispose();
+  }
 
   void _handleTap(Offset local) {
     final double total = _total;
     if (total <= 0) return;
-    final Offset center = Offset(diameter / 2, diameter / 2);
+    final Offset center = Offset(widget.diameter / 2, widget.diameter / 2);
     final double dx = local.dx - center.dx;
     final double dy = local.dy - center.dy;
     final double distance = math.sqrt(dx * dx + dy * dy);
-    final double outer = diameter / 2;
-    final double inner = innerRadius;
+    final double outer = widget.diameter / 2;
+    final double inner = widget.innerRadius;
     if (distance < inner || distance > outer) {
-      onSelect(null);
+      widget.onSelect(null);
       return;
     }
     // Angle clockwise from 12 o'clock, matching the arc drawing.
     double theta = math.atan2(dy, dx) * 180 / math.pi;
     theta = (theta + 90 + 360) % 360;
     double accumulated = 0;
-    for (int i = 0; i < slices.length; i++) {
-      final double sweep = slices[i].value / total * 360;
+    for (int i = 0; i < widget.slices.length; i++) {
+      final double sweep = widget.slices[i].value / total * 360;
       if (theta >= accumulated && theta < accumulated + sweep) {
-        onSelect(selectedIndex == i ? null : i);
+        widget.onSelect(widget.selectedIndex == i ? null : i);
         return;
       }
       accumulated += sweep;
@@ -87,23 +153,36 @@ class DonutChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double safeHoleRadius = math.max(0, innerRadius - holePadding);
+    final double safeHoleRadius = math.max(
+      0,
+      widget.innerRadius - widget.holePadding,
+    );
     return SizedBox(
-      width: diameter,
-      height: diameter,
+      width: widget.diameter,
+      height: widget.diameter,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (TapDownDetails details) =>
             _handleTap(details.localPosition),
         child: RepaintBoundary(
-          child: CustomPaint(
-            painter: _DonutPainter(
-              slices: slices,
-              selectedIndex: selectedIndex,
-              thicknessRatio: thicknessRatio,
-              gapDegrees: _gapDegrees,
+          child: AnimatedBuilder(
+            animation: _repaintAnimation,
+            builder: (BuildContext context, Widget? child) => CustomPaint(
+              painter: _DonutPainter(
+                slices: widget.slices,
+                selectedIndex: widget.selectedIndex,
+                previousSelectedIndex: _previousSelectedIndex,
+                selectionT: _selectionProgress.value,
+                sweepProgress: _entryProgress.value,
+                thicknessRatio: widget.thicknessRatio,
+                gapDegrees: DonutChart._gapDegrees,
+              ),
+              child: child,
             ),
-            child: _DonutHoleSlot(holeRadius: safeHoleRadius, child: child),
+            child: _DonutHoleSlot(
+              holeRadius: safeHoleRadius,
+              child: widget.child,
+            ),
           ),
         ),
       ),
@@ -241,14 +320,25 @@ class _DonutPainter extends CustomPainter {
   const _DonutPainter({
     required this.slices,
     required this.selectedIndex,
+    required this.previousSelectedIndex,
+    required this.selectionT,
+    required this.sweepProgress,
     required this.thicknessRatio,
     required this.gapDegrees,
   });
 
   final List<PieSlice> slices;
   final int? selectedIndex;
+  final int? previousSelectedIndex;
+  final double selectionT;
+  final double sweepProgress;
   final double thicknessRatio;
   final double gapDegrees;
+
+  static double _alphaFor(int index, int? active) =>
+      active != null && active != index ? 0.28 : 1.0;
+
+  static double _liftFor(int index, int? active) => active == index ? 3.5 : 0.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -256,39 +346,58 @@ class _DonutPainter extends CustomPainter {
       0,
       (double sum, PieSlice s) => sum + s.value,
     );
-    if (total <= 0) return;
+    if (total <= 0 || sweepProgress <= 0) return;
 
-    final double outer = math.min(size.width, size.height) / 2;
-    final double stroke = outer * thicknessRatio;
-    final double radius = outer - stroke / 2;
-    final Rect rect = Rect.fromCircle(
-      center: Offset(size.width / 2, size.height / 2),
-      radius: radius,
-    );
+    const double maxLift = 3.5;
+    final double outer = math.min(size.width, size.height) / 2 - maxLift;
+    final double baseStroke = outer * thicknessRatio;
+    final double baseRadius = outer - baseStroke / 2;
+    final Offset center = Offset(size.width / 2, size.height / 2);
 
     double startAngle = -90;
     for (int index = 0; index < slices.length; index++) {
       final PieSlice slice = slices[index];
-      final double sweep = slice.value / total * 360;
-      final bool dim = selectedIndex != null && selectedIndex != index;
-      final Paint paint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke
-        ..color = dim ? slice.color.withValues(alpha: 0.30) : slice.color;
-      canvas.drawArc(
-        rect,
-        startAngle * math.pi / 180,
-        (sweep - gapDegrees) * math.pi / 180,
-        false,
-        paint,
-      );
-      startAngle += sweep;
+      final double fullSweep = slice.value / total * 360;
+      final double animatedSweep = fullSweep * sweepProgress;
+      final double visibleSweep = math.max(0, animatedSweep - gapDegrees);
+      if (visibleSweep > 0) {
+        final double alpha = lerpDouble(
+          _alphaFor(index, previousSelectedIndex),
+          _alphaFor(index, selectedIndex),
+          selectionT,
+        )!;
+        final double lift = lerpDouble(
+          _liftFor(index, previousSelectedIndex),
+          _liftFor(index, selectedIndex),
+          selectionT,
+        )!;
+        final double stroke = baseStroke + lift;
+        final Rect rect = Rect.fromCircle(
+          center: center,
+          radius: baseRadius + lift / 2,
+        );
+        final Paint paint = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..color = slice.color.withValues(alpha: alpha);
+        canvas.drawArc(
+          rect,
+          startAngle * math.pi / 180,
+          visibleSweep * math.pi / 180,
+          false,
+          paint,
+        );
+      }
+      startAngle += fullSweep * sweepProgress;
     }
   }
 
   @override
   bool shouldRepaint(_DonutPainter oldDelegate) =>
       oldDelegate.selectedIndex != selectedIndex ||
+      oldDelegate.previousSelectedIndex != previousSelectedIndex ||
+      oldDelegate.selectionT != selectionT ||
+      oldDelegate.sweepProgress != sweepProgress ||
       oldDelegate.thicknessRatio != thicknessRatio ||
       oldDelegate.gapDegrees != gapDegrees ||
       !listEquals(oldDelegate.slices, slices);

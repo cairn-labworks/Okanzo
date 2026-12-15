@@ -8,6 +8,7 @@ import '../../di/app_container.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/currency_util.dart';
 import '../components/ui_components.dart';
+import '../theme/motion.dart';
 import '../theme/theme.dart';
 import '../theme/app_material.dart';
 import 'portfolio_list_view_model.dart';
@@ -253,19 +254,40 @@ class _PortfolioCard extends StatelessWidget {
     final ColorScheme colors = theme.colorScheme;
     final FinanceColors finance = FinanceColors.of(context);
     final bool isNegative = !hideBalances && row.netWorth < -0.005;
-    return AppCard(
-      clipBehavior: Clip.antiAlias,
-      color: row.isViewing
-          ? colors.surfaceContainer
-          : colors.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(shapeLarge),
-        side: BorderSide(
-          color: row.isViewing
-              ? colors.primary.withValues(alpha: 0.65)
-              : colors.outlineVariant,
-          width: row.isViewing ? 1.5 : 1,
+    final Duration duration = motionDuration(
+      context,
+      const Duration(milliseconds: 220),
+    );
+    final String netWorthText = hideBalances
+        ? CurrencyUtil.masked(row.baseCurrency)
+        : CurrencyUtil.format(row.netWorth, row.baseCurrency);
+    final String breakdownText =
+        '${'Assets'.tr(context)} ${hideBalances ? CurrencyUtil.maskShort : CurrencyUtil.format(row.totalAssets, row.baseCurrency)}'
+        '  ·  '
+        '${'Liabilities'.tr(context)} ${hideBalances ? CurrencyUtil.maskShort : CurrencyUtil.format(row.totalLiabilities, row.baseCurrency)}';
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: row.isViewing ? 1.0 : 0.0),
+      duration: duration,
+      curve: emphasizedDecelerate,
+      builder: (BuildContext context, double activeT, Widget? child) => AppCard(
+        clipBehavior: Clip.antiAlias,
+        color: Color.lerp(
+          colors.surfaceContainerLow,
+          colors.surfaceContainer,
+          activeT,
         ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(shapeLarge),
+          side: BorderSide(
+            color: Color.lerp(
+              colors.outlineVariant,
+              colors.primary.withValues(alpha: 0.65),
+              activeT,
+            )!,
+            width: 1 + 0.5 * activeT,
+          ),
+        ),
+        child: child!,
       ),
       child: InkWell(
         onTap: onSelect,
@@ -277,12 +299,18 @@ class _PortfolioCard extends StatelessWidget {
             children: <Widget>[
               Row(
                 children: <Widget>[
-                  Icon(
-                    row.isViewing ? Icons.folder : Icons.folder_outlined,
-                    size: 19,
-                    color: row.isViewing
-                        ? colors.primary
-                        : colors.onSurfaceVariant,
+                  AnimatedSwitcher(
+                    duration: duration,
+                    switchInCurve: emphasizedDecelerate,
+                    switchOutCurve: exitAccelerate,
+                    child: Icon(
+                      row.isViewing ? Icons.folder : Icons.folder_outlined,
+                      key: ValueKey<bool>(row.isViewing),
+                      size: 19,
+                      color: row.isViewing
+                          ? colors.primary
+                          : colors.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(width: 9),
                   Expanded(
@@ -325,39 +353,48 @@ class _PortfolioCard extends StatelessWidget {
                   ),
                 ],
               ),
-              if (row.isViewing || row.portfolio.isDefault) ...<Widget>[
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: <Widget>[
-                    if (row.isViewing)
-                      _PortfolioBadge(
-                        icon: Icons.check,
-                        label: 'Viewing'.tr(context),
-                        background: colors.primaryContainer,
-                        foreground: colors.onPrimaryContainer,
-                      ),
-                    if (row.portfolio.isDefault)
-                      _PortfolioBadge(
-                        icon: Icons.star_outline,
-                        label: 'Default'.tr(context),
-                        background: colors.primary.withValues(alpha: 0.10),
-                        foreground: colors.primary,
-                      ),
-                  ],
-                ),
-              ],
+              DisclosureSize(
+                child: row.isViewing || row.portfolio.isDefault
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: <Widget>[
+                            if (row.isViewing)
+                              _PortfolioBadge(
+                                icon: Icons.check,
+                                label: 'Viewing'.tr(context),
+                                background: colors.primaryContainer,
+                                foreground: colors.onPrimaryContainer,
+                              ),
+                            if (row.portfolio.isDefault)
+                              _PortfolioBadge(
+                                icon: Icons.star_outline,
+                                label: 'Default'.tr(context),
+                                background: colors.primary.withValues(
+                                  alpha: 0.10,
+                                ),
+                                foreground: colors.primary,
+                              ),
+                          ],
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
               const SizedBox(height: 14),
-              Text(
-                hideBalances
-                    ? CurrencyUtil.masked(row.baseCurrency)
-                    : CurrencyUtil.format(row.netWorth, row.baseCurrency),
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  color: isNegative ? finance.negative : colors.primary,
-                  fontFeatures: const <FontFeature>[
-                    FontFeature.tabularFigures(),
-                  ],
+              BalanceVeilSwitch(
+                valueKey: netWorthText,
+                masked: hideBalances,
+                travel: 5,
+                child: Text(
+                  netWorthText,
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    color: isNegative ? finance.negative : colors.primary,
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
+                  ),
                 ),
               ),
               Text(
@@ -371,17 +408,20 @@ class _PortfolioCard extends StatelessWidget {
               ),
               if (row.assetCount + row.liabilityCount > 0) ...<Widget>[
                 const SizedBox(height: 6),
-                Text(
-                  '${'Assets'.tr(context)} ${hideBalances ? CurrencyUtil.maskShort : CurrencyUtil.format(row.totalAssets, row.baseCurrency)}'
-                  '  ·  '
-                  '${'Liabilities'.tr(context)} ${hideBalances ? CurrencyUtil.maskShort : CurrencyUtil.format(row.totalLiabilities, row.baseCurrency)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    fontFeatures: const <FontFeature>[
-                      FontFeature.tabularFigures(),
-                    ],
+                BalanceVeilSwitch(
+                  valueKey: breakdownText,
+                  masked: hideBalances,
+                  travel: 3,
+                  child: Text(
+                    breakdownText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
+                    ),
                   ),
                 ),
               ],

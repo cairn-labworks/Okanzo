@@ -4,6 +4,7 @@ import '../../domain/model/release_notes.dart';
 import '../../l10n/app_localizations.dart';
 import '../theme/app_material.dart';
 import '../theme/app_style.dart';
+import '../theme/motion.dart';
 
 /// Vector Okanzo brand emblem matching `marketing/icon.svg`.
 class OkanzoMark extends StatelessWidget {
@@ -241,95 +242,97 @@ class OkanzoAboutDialog extends StatelessWidget {
         .tr(context)
         .replaceAll('{version}', version);
 
-    return AlertDialog(
-      scrollable: true,
-      contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
-      content: SizedBox(
-        width: 380,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                const OkanzoMark(
-                  key: ValueKey<String>('about-brand-mark'),
-                  size: 48,
+    return MotionDialogEntrance(
+      child: AlertDialog(
+        scrollable: true,
+        contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+        content: SizedBox(
+          width: 380,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  const OkanzoMark(
+                    key: ValueKey<String>('about-brand-mark'),
+                    size: 48,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'Okanzo'.tr(context),
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          legalese,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: colors.outlineVariant),
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        'Okanzo'.tr(context),
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        legalese,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  child: Text(
+                    'Private by design. Stored on your device.'.tr(context),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      height: 1.45,
+                    ),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: colors.outlineVariant),
               ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                child: Text(
-                  'Private by design. Stored on your device.'.tr(context),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    height: 1.45,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () {
-            showLicensePage(
-              context: context,
-              applicationName: 'Okanzo'.tr(context),
-              applicationVersion: version,
-              applicationIcon: const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: OkanzoMark(size: 48),
-              ),
-              applicationLegalese: legalese,
-            );
-          },
-          child: Text(material.viewLicensesButtonLabel),
-        ),
-        FilledButton.tonal(
-          onPressed: () => Navigator.of(context).pop(),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 40),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            shape: const StadiumBorder(),
+            ],
           ),
-          child: Text(material.closeButtonLabel),
         ),
-      ],
+        actions: <Widget>[
+          TextButton(
+            onPressed: () {
+              showLicensePage(
+                context: context,
+                applicationName: 'Okanzo'.tr(context),
+                applicationVersion: version,
+                applicationIcon: const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: OkanzoMark(size: 48),
+                ),
+                applicationLegalese: legalese,
+              );
+            },
+            child: Text(material.viewLicensesButtonLabel),
+          ),
+          FilledButton.tonal(
+            onPressed: () => Navigator.of(context).pop(),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              shape: const StadiumBorder(),
+            ),
+            child: Text(material.closeButtonLabel),
+          ),
+        ],
+      ),
     );
   }
 }

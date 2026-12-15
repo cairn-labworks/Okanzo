@@ -15,6 +15,7 @@ import '../statistics/chart_format.dart';
 import '../theme/theme.dart';
 import '../theme/app_material.dart';
 import '../theme/app_style.dart';
+import '../theme/motion.dart';
 import 'form_components.dart';
 
 class HoldingGlanceDialog extends StatelessWidget {
@@ -184,7 +185,8 @@ class HoldingGlanceDialog extends StatelessWidget {
 
     return BackdropFilter(
       filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
-      child: Dialog(
+      child: MotionDialogEntrance(
+        child: Dialog(
         backgroundColor: AppStyle.of(context).isEnhanced
             ? Colors.transparent
             : appDialogBackgroundColor(context),
@@ -220,15 +222,42 @@ class HoldingGlanceDialog extends StatelessWidget {
                       icon: const Icon(Icons.close, size: 20),
                     ),
                   ),
-                  Text(
-                    status ?? '$kindLabel / $typeLabel'.toUpperCase(),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1.35,
-                      color: colors.onSurfaceVariant,
+                  if (status != null)
+                    Row(
+                      children: <Widget>[
+                        AnimatedCheckBadge(
+                          color: isAsset
+                              ? colors.onPrimaryContainer
+                              : finance.negative,
+                          backgroundColor: isAsset
+                              ? colors.primaryContainer
+                              : finance.negative.withValues(alpha: 0.14),
+                          size: 22,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            status!,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 1.35,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    Text(
+                      '$kindLabel / $typeLabel'.toUpperCase(),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1.35,
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
-                  ),
                   const SizedBox(height: 6),
                   Text(
                     name,
@@ -417,10 +446,32 @@ class HoldingGlanceDialog extends StatelessWidget {
                                   color: colors.surfaceContainerHigh,
                                   child: SizedBox(
                                     height: 5,
-                                    child: FractionallySizedBox(
-                                      alignment:
-                                          AlignmentDirectional.centerStart,
-                                      widthFactor: shareFraction,
+                                    child: TweenAnimationBuilder<double>(
+                                      tween: Tween<double>(
+                                        begin:
+                                            MediaQuery.disableAnimationsOf(
+                                              context,
+                                            )
+                                            ? shareFraction
+                                            : 0,
+                                        end: shareFraction,
+                                      ),
+                                      duration: motionDuration(
+                                        context,
+                                        const Duration(milliseconds: 340),
+                                      ),
+                                      curve: emphasizedDecelerate,
+                                      builder:
+                                          (
+                                            BuildContext context,
+                                            double factor,
+                                            Widget? child,
+                                          ) => FractionallySizedBox(
+                                            alignment: AlignmentDirectional
+                                                .centerStart,
+                                            widthFactor: factor.clamp(0.0, 1.0),
+                                            child: child,
+                                          ),
                                       child: DecoratedBox(
                                         decoration: BoxDecoration(
                                           color: isAsset
@@ -481,6 +532,7 @@ class HoldingGlanceDialog extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

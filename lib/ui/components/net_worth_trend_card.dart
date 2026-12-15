@@ -12,6 +12,7 @@ import '../../domain/model/snapshot_cadence.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/currency_util.dart';
 import '../theme/app_material.dart';
+import '../theme/motion.dart';
 import '../theme/theme.dart';
 
 const List<FontFeature> _tabularFigures = <FontFeature>[
@@ -217,14 +218,29 @@ class TrendSparklineStrip extends StatelessWidget {
                       width: 54,
                       height: 22,
                       child: RepaintBoundary(
-                        child: CustomPaint(
-                          painter: _SparklinePainter(
-                            points: series.visiblePoints,
-                            lineColor: finance.trendLine,
-                            gridColor: colors.onSurfaceVariant.withValues(
-                              alpha: 0.28,
-                            ),
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween<double>(
+                            begin: MediaQuery.disableAnimationsOf(context)
+                                ? 1
+                                : 0,
+                            end: 1,
                           ),
+                          duration: motionDuration(
+                            context,
+                            const Duration(milliseconds: 360),
+                          ),
+                          curve: emphasizedDecelerate,
+                          builder: (BuildContext context, double progress, _) =>
+                              CustomPaint(
+                                painter: _SparklinePainter(
+                                  points: series.visiblePoints,
+                                  lineColor: finance.trendLine,
+                                  gridColor: colors.onSurfaceVariant.withValues(
+                                    alpha: 0.28,
+                                  ),
+                                  drawProgress: progress,
+                                ),
+                              ),
                         ),
                       ),
                     ),
@@ -619,23 +635,30 @@ class _NetWorthTrendCardState extends State<NetWorthTrendCard> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 alignment: WrapAlignment.spaceBetween,
                 children: <Widget>[
-                  Text(
-                    _formatAmount(
-                      activePoint.netWorth,
-                      series.displayCurrency,
-                      hideBalances: widget.hideBalances,
-                      simpleNetWorth: widget.simpleNetWorth,
-                      maskedAsHeadline: true,
-                    ),
-                    key: const ValueKey<String>('trend-headline-value'),
-                    textDirection: TextDirection.ltr,
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontSize: 27,
-                      height: 1.15,
-                      letterSpacing: -0.9,
-                      fontWeight: FontWeight.w600,
-                      color: isNegative ? finance.negative : colors.primary,
-                      fontFeatures: _tabularFigures,
+                  BalanceVeilSwitch(
+                    valueKey: _dragIndex != null
+                        ? 'scrub'
+                        : '${series.range.label}:${widget.hideBalances}:${widget.simpleNetWorth}:${series.displayCurrency}',
+                    masked: widget.hideBalances,
+                    travel: 5,
+                    child: Text(
+                      _formatAmount(
+                        activePoint.netWorth,
+                        series.displayCurrency,
+                        hideBalances: widget.hideBalances,
+                        simpleNetWorth: widget.simpleNetWorth,
+                        maskedAsHeadline: true,
+                      ),
+                      key: const ValueKey<String>('trend-headline-value'),
+                      textDirection: TextDirection.ltr,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontSize: 27,
+                        height: 1.15,
+                        letterSpacing: -0.9,
+                        fontWeight: FontWeight.w600,
+                        color: isNegative ? finance.negative : colors.primary,
+                        fontFeatures: _tabularFigures,
+                      ),
                     ),
                   ),
                   if (delta != null && deltaCopy != null)
@@ -1011,6 +1034,9 @@ class _RangeSelectorBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
+    final int selectedIndex = TrendRange.values.indexOf(selected);
+    final int count = TrendRange.values.length;
+    final double t = count > 1 ? selectedIndex / (count - 1) : 0.0;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surface,
@@ -1019,18 +1045,47 @@ class _RangeSelectorBar extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.all(3.5),
-        child: Row(
+        child: Stack(
           children: <Widget>[
-            for (final TrendRange range in TrendRange.values)
-              Expanded(
-                child: _RangeChip(
-                  range: range,
-                  selected: range == selected,
-                  isShorterThanWindow:
-                      range.days != null && totalSpanDays < range.days! - 2,
-                  onTap: () => onSelected(range),
+            Positioned.fill(
+              child: AnimatedAlign(
+                alignment: AlignmentDirectional.lerp(
+                  AlignmentDirectional.centerStart,
+                  AlignmentDirectional.centerEnd,
+                  t,
+                )!,
+                duration: motionDuration(
+                  context,
+                  const Duration(milliseconds: 200),
+                ),
+                curve: emphasizedDecelerate,
+                child: FractionallySizedBox(
+                  widthFactor: 1 / count,
+                  heightFactor: 1,
+                  child: DecoratedBox(
+                    key: const ValueKey<String>('trend-range-thumb'),
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer,
+                      borderRadius: BorderRadius.circular(9.5),
+                    ),
+                  ),
                 ),
               ),
+            ),
+            Row(
+              children: <Widget>[
+                for (final TrendRange range in TrendRange.values)
+                  Expanded(
+                    child: _RangeChip(
+                      range: range,
+                      selected: range == selected,
+                      isShorterThanWindow:
+                          range.days != null && totalSpanDays < range.days! - 2,
+                      onTap: () => onSelected(range),
+                    ),
+                  ),
+              ],
+            ),
           ],
         ),
       ),
@@ -1067,28 +1122,29 @@ class _RangeChip extends StatelessWidget {
           key: ValueKey<String>('trend-range-${range.label}'),
           borderRadius: BorderRadius.circular(9.5),
           onTap: onTap,
-          child: AnimatedContainer(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 140),
+          child: Container(
             constraints: const BoxConstraints(minHeight: 32),
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-            decoration: BoxDecoration(
-              color: selected ? colors.primaryContainer : Colors.transparent,
-              borderRadius: BorderRadius.circular(9.5),
-            ),
             child: Opacity(
               opacity: selected || !isShorterThanWindow ? 1.0 : 0.62,
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: selected
-                      ? colors.onPrimaryContainer
-                      : colors.onSurfaceVariant,
+              child: AnimatedDefaultTextStyle(
+                duration: motionDuration(
+                  context,
+                  const Duration(milliseconds: 180),
+                ),
+                curve: emphasizedDecelerate,
+                style:
+                    (theme.textTheme.labelSmall ?? const TextStyle()).copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: selected
+                          ? colors.onPrimaryContainer
+                          : colors.onSurfaceVariant,
+                    ),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ),
@@ -1370,13 +1426,34 @@ class _ScrubbableTrendPlot extends StatefulWidget {
   State<_ScrubbableTrendPlot> createState() => _ScrubbableTrendPlotState();
 }
 
-class _ScrubbableTrendPlotState extends State<_ScrubbableTrendPlot> {
+class _ScrubbableTrendPlotState extends State<_ScrubbableTrendPlot>
+    with TickerProviderStateMixin {
   static const double _chartHeight = 162;
   static const double _padLeft = 8;
   static const double _padTop = 14;
   static const double _padBottom = 10;
 
   late _TrendGeometry _geometry;
+  late final AnimationController _drawController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
+  late final Animation<double> _drawProgress = _drawController.drive(
+    CurveTween(curve: emphasizedDecelerate),
+  );
+  late final AnimationController _breakdownController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: widget.showBreakdownSeries ? 1 : 0,
+  );
+  late final Animation<double> _breakdownOpacity = _breakdownController.drive(
+    CurveTween(curve: emphasizedDecelerate),
+  );
+  late final Listenable _basePaintAnimation = Listenable.merge(<Listenable>[
+    _drawProgress,
+    _breakdownOpacity,
+  ]);
+  bool _drawStarted = false;
 
   @override
   void initState() {
@@ -1388,9 +1465,24 @@ class _ScrubbableTrendPlotState extends State<_ScrubbableTrendPlot> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _drawController.value = 1;
+      _breakdownController.value = widget.showBreakdownSeries ? 1 : 0;
+      _drawStarted = true;
+    } else if (!_drawStarted) {
+      _drawStarted = true;
+      _drawController.forward();
+    }
+  }
+
+  @override
   void didUpdateWidget(_ScrubbableTrendPlot oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.showBreakdownSeries != widget.showBreakdownSeries ||
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
+    final bool seriesChanged =
+        oldWidget.series.range != widget.series.range ||
         (!identical(
               oldWidget.series.visiblePoints,
               widget.series.visiblePoints,
@@ -1398,12 +1490,36 @@ class _ScrubbableTrendPlotState extends State<_ScrubbableTrendPlot> {
             !listEquals(
               oldWidget.series.visiblePoints,
               widget.series.visiblePoints,
-            ))) {
+            ));
+    if (oldWidget.showBreakdownSeries != widget.showBreakdownSeries ||
+        seriesChanged) {
       _geometry = _TrendGeometry.compute(
         widget.series.visiblePoints,
         showBreakdownSeries: widget.showBreakdownSeries,
       );
     }
+    if (reduced) {
+      _drawController.value = 1;
+      _breakdownController.value = widget.showBreakdownSeries ? 1 : 0;
+      return;
+    }
+    if (seriesChanged) {
+      _drawController.forward(from: 0);
+    }
+    if (oldWidget.showBreakdownSeries != widget.showBreakdownSeries) {
+      if (widget.showBreakdownSeries) {
+        _breakdownController.forward();
+      } else {
+        _breakdownController.reverse();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _drawController.dispose();
+    _breakdownController.dispose();
+    super.dispose();
   }
 
   double _padRight() => widget.hideBalances ? 10 : 58;
@@ -1538,40 +1654,52 @@ class _ScrubbableTrendPlotState extends State<_ScrubbableTrendPlot> {
                                     // Static curves, grid, area gradient and
                                     // Y-axis stay cached across scrub frames.
                                     RepaintBoundary(
-                                      child: CustomPaint(
-                                        painter: _TrendBasePainter(
-                                          geometry: _geometry,
-                                          displayCurrency:
-                                              series.displayCurrency,
-                                          hideBalances: widget.hideBalances,
-                                          showBreakdownSeries:
-                                              widget.showBreakdownSeries,
-                                          trendColor: finance.trendLine,
-                                          positiveColor: finance.positive,
-                                          negativeColor: finance.negative,
-                                          gridColor: colors.onSurfaceVariant
-                                              .withValues(alpha: 0.14),
-                                          axisLabelStyle:
-                                              theme.textTheme.labelSmall
-                                                  ?.copyWith(
-                                                    fontSize: 10,
-                                                    color:
-                                                        colors.onSurfaceVariant,
-                                                    fontFeatures:
-                                                        _tabularFigures,
-                                                  ) ??
-                                              TextStyle(
-                                                fontSize: 10,
-                                                color: colors.onSurfaceVariant,
+                                      child: AnimatedBuilder(
+                                        animation: _basePaintAnimation,
+                                        builder: (BuildContext context, _) =>
+                                            CustomPaint(
+                                              painter: _TrendBasePainter(
+                                                geometry: _geometry,
+                                                displayCurrency:
+                                                    series.displayCurrency,
+                                                hideBalances:
+                                                    widget.hideBalances,
+                                                showBreakdownSeries:
+                                                    widget.showBreakdownSeries,
+                                                drawProgress:
+                                                    _drawProgress.value,
+                                                breakdownOpacity:
+                                                    _breakdownOpacity.value,
+                                                trendColor: finance.trendLine,
+                                                positiveColor: finance.positive,
+                                                negativeColor: finance.negative,
+                                                gridColor: colors
+                                                    .onSurfaceVariant
+                                                    .withValues(alpha: 0.14),
+                                                axisLabelStyle:
+                                                    theme.textTheme.labelSmall
+                                                        ?.copyWith(
+                                                          fontSize: 10,
+                                                          color: colors
+                                                              .onSurfaceVariant,
+                                                          fontFeatures:
+                                                              _tabularFigures,
+                                                        ) ??
+                                                    TextStyle(
+                                                      fontSize: 10,
+                                                      color: colors
+                                                          .onSurfaceVariant,
+                                                    ),
+                                                textScaler:
+                                                    MediaQuery.textScalerOf(
+                                                      context,
+                                                    ),
+                                                padLeft: _padLeft,
+                                                padRight: padRight,
+                                                padTop: _padTop,
+                                                padBottom: _padBottom,
                                               ),
-                                          textScaler: MediaQuery.textScalerOf(
-                                            context,
-                                          ),
-                                          padLeft: _padLeft,
-                                          padRight: padRight,
-                                          padTop: _padTop,
-                                          padBottom: _padBottom,
-                                        ),
+                                            ),
                                       ),
                                     ),
                                     CustomPaint(
@@ -1747,6 +1875,8 @@ class _TrendBasePainter extends CustomPainter {
     required this.displayCurrency,
     required this.hideBalances,
     required this.showBreakdownSeries,
+    this.drawProgress = 1.0,
+    this.breakdownOpacity = 1.0,
     required this.trendColor,
     required this.positiveColor,
     required this.negativeColor,
@@ -1763,6 +1893,8 @@ class _TrendBasePainter extends CustomPainter {
   final String displayCurrency;
   final bool hideBalances;
   final bool showBreakdownSeries;
+  final double drawProgress;
+  final double breakdownOpacity;
   final Color trendColor;
   final Color positiveColor;
   final Color negativeColor;
@@ -1845,6 +1977,7 @@ class _TrendBasePainter extends CustomPainter {
     }
 
     // Monotone net-worth curve + calm sage vertical area gradient.
+    final double clampedDraw = drawProgress.clamp(0.0, 1.0);
     final Path netPath = _buildMonotonePath(netCoords);
     final Path areaPath = Path.from(netPath)
       ..lineTo(netCoords.last.x, baselineY)
@@ -1855,14 +1988,15 @@ class _TrendBasePainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: <Color>[
-          trendColor.withValues(alpha: 0.22),
-          trendColor.withValues(alpha: 0.01),
+          trendColor.withValues(alpha: 0.22 * clampedDraw),
+          trendColor.withValues(alpha: 0.01 * clampedDraw),
         ],
       ).createShader(Rect.fromLTWH(padLeft, padTop, plotW, plotH));
     canvas.drawPath(areaPath, areaPaint);
 
     // Optional dashed Assets & Liabilities overlay lines.
-    if (showBreakdownSeries) {
+    final double overlayAlpha = breakdownOpacity.clamp(0.0, 1.0);
+    if (showBreakdownSeries && overlayAlpha > 0.01) {
       final List<({double x, double y})> assetCoords =
           List<({double x, double y})>.generate(
             points.length,
@@ -1879,7 +2013,7 @@ class _TrendBasePainter extends CustomPainter {
         canvas,
         _buildMonotonePath(assetCoords),
         Paint()
-          ..color = positiveColor.withValues(alpha: 0.78)
+          ..color = positiveColor.withValues(alpha: 0.78 * overlayAlpha)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.5
           ..strokeCap = StrokeCap.round,
@@ -1890,7 +2024,7 @@ class _TrendBasePainter extends CustomPainter {
         canvas,
         _buildMonotonePath(liabCoords),
         Paint()
-          ..color = negativeColor.withValues(alpha: 0.78)
+          ..color = negativeColor.withValues(alpha: 0.78 * overlayAlpha)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.5
           ..strokeCap = StrokeCap.round,
@@ -1899,8 +2033,19 @@ class _TrendBasePainter extends CustomPainter {
       );
     }
 
+    Path drawnNetPath = netPath;
+    if (clampedDraw < 0.999) {
+      drawnNetPath = Path();
+      for (final PathMetric metric in netPath.computeMetrics()) {
+        drawnNetPath.addPath(
+          metric.extractPath(0, metric.length * clampedDraw),
+          Offset.zero,
+        );
+      }
+    }
+
     canvas.drawPath(
-      netPath,
+      drawnNetPath,
       Paint()
         ..color = trendColor
         ..style = PaintingStyle.stroke
@@ -1914,6 +2059,8 @@ class _TrendBasePainter extends CustomPainter {
   bool shouldRepaint(_TrendBasePainter oldDelegate) =>
       oldDelegate.hideBalances != hideBalances ||
       oldDelegate.showBreakdownSeries != showBreakdownSeries ||
+      oldDelegate.drawProgress != drawProgress ||
+      oldDelegate.breakdownOpacity != breakdownOpacity ||
       oldDelegate.displayCurrency != displayCurrency ||
       oldDelegate.trendColor != trendColor ||
       oldDelegate.positiveColor != positiveColor ||
@@ -2052,11 +2199,13 @@ class _SparklinePainter extends CustomPainter {
     required this.points,
     required this.lineColor,
     required this.gridColor,
+    this.drawProgress = 1.0,
   });
 
   final List<TrendPoint> points;
   final Color lineColor;
   final Color gridColor;
+  final double drawProgress;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2118,6 +2267,7 @@ class _SparklinePainter extends CustomPainter {
       ..lineTo(coords.last.x, size.height)
       ..lineTo(coords.first.x, size.height)
       ..close();
+    final double clampedDraw = drawProgress.clamp(0.0, 1.0);
     canvas.drawPath(
       area,
       Paint()
@@ -2125,13 +2275,23 @@ class _SparklinePainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: <Color>[
-            lineColor.withValues(alpha: 0.22),
-            lineColor.withValues(alpha: 0.01),
+            lineColor.withValues(alpha: 0.22 * clampedDraw),
+            lineColor.withValues(alpha: 0.01 * clampedDraw),
           ],
         ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
     );
+    Path drawnLine = line;
+    if (clampedDraw < 0.999) {
+      drawnLine = Path();
+      for (final PathMetric metric in line.computeMetrics()) {
+        drawnLine.addPath(
+          metric.extractPath(0, metric.length * clampedDraw),
+          Offset.zero,
+        );
+      }
+    }
     canvas.drawPath(
-      line,
+      drawnLine,
       Paint()
         ..color = lineColor
         ..style = PaintingStyle.stroke
@@ -2139,17 +2299,21 @@ class _SparklinePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
-    canvas.drawCircle(
-      Offset(coords.last.x, coords.last.y),
-      2.5,
-      Paint()..color = lineColor,
-    );
+    if (clampedDraw > 0.85) {
+      final double dotAlpha = ((clampedDraw - 0.85) / 0.15).clamp(0.0, 1.0);
+      canvas.drawCircle(
+        Offset(coords.last.x, coords.last.y),
+        2.5,
+        Paint()..color = lineColor.withValues(alpha: dotAlpha),
+      );
+    }
   }
 
   @override
   bool shouldRepaint(_SparklinePainter oldDelegate) =>
       oldDelegate.lineColor != lineColor ||
       oldDelegate.gridColor != gridColor ||
+      oldDelegate.drawProgress != drawProgress ||
       !listEquals(oldDelegate.points, points);
 }
 
