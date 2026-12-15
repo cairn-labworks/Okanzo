@@ -8,10 +8,16 @@ import '../theme/motion.dart';
 
 /// Full-screen gate shown while the app is locked.
 class LockScreen extends StatefulWidget {
-  const LockScreen({required this.onUnlock, this.error, super.key});
+  const LockScreen({
+    required this.onUnlock,
+    this.error,
+    this.errorEpoch = 0,
+    super.key,
+  });
 
   final Future<void> Function() onUnlock;
   final String? error;
+  final int errorEpoch;
 
   @override
   State<LockScreen> createState() => _LockScreenState();
@@ -49,7 +55,8 @@ class _LockScreenState extends State<LockScreen> with TickerProviderStateMixin {
   void didUpdateWidget(LockScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.error != null &&
-        widget.error != oldWidget.error &&
+        (widget.error != oldWidget.error ||
+            widget.errorEpoch != oldWidget.errorEpoch) &&
         !MediaQuery.disableAnimationsOf(context)) {
       _errorShakeController.forward(from: 0);
     }

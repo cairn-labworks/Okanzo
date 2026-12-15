@@ -319,6 +319,7 @@ class _AppLockGateState extends State<AppLockGate>
   bool _wasLocked = false;
   bool _showLockOverlay = false;
   String? _error;
+  int _errorEpoch = 0;
   late AppLifecycleState _lifecycle;
   late final AnimationController _unlockController =
       AnimationController(
@@ -332,6 +333,12 @@ class _AppLockGateState extends State<AppLockGate>
       });
   late final Animation<double> _unlockProgress = _unlockController.drive(
     CurveTween(curve: emphasizedDecelerate),
+  );
+  late final Animation<double> _unlockOpacity = _unlockProgress.drive(
+    Tween<double>(begin: 1, end: 0),
+  );
+  late final Animation<double> _unlockScale = _unlockProgress.drive(
+    Tween<double>(begin: 1, end: 1.035),
   );
 
   bool get _locked => widget.appLockEnabled && !widget.coordinator.unlocked;
@@ -461,7 +468,10 @@ class _AppLockGateState extends State<AppLockGate>
         _unlockOnResume = true;
       }
     } else {
-      setState(() => _error = result.message);
+      setState(() {
+        _error = result.message;
+        _errorEpoch++;
+      });
     }
   }
 
@@ -491,25 +501,23 @@ class _AppLockGateState extends State<AppLockGate>
                 ),
               ),
             ),
-          if (_locked)
-            LockScreen(onUnlock: _authenticate, error: _error)
-          else if (_showLockOverlay)
+          if (_locked || _showLockOverlay)
             IgnorePointer(
+              ignoring: !_locked,
               child: ExcludeFocus(
+                excluding: !_locked,
                 child: ExcludeSemantics(
-                  child: AnimatedBuilder(
-                    animation: _unlockProgress,
-                    builder: (BuildContext context, Widget? child) {
-                      final double t = _unlockProgress.value;
-                      return Opacity(
-                        opacity: (1 - t).clamp(0.0, 1.0),
-                        child: Transform.scale(
-                          scale: 1 + 0.035 * t,
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: LockScreen(onUnlock: _authenticate, error: _error),
+                  excluding: !_locked,
+                  child: FadeTransition(
+                    opacity: _unlockOpacity,
+                    child: ScaleTransition(
+                      scale: _unlockScale,
+                      child: LockScreen(
+                        onUnlock: _authenticate,
+                        error: _error,
+                        errorEpoch: _errorEpoch,
+                      ),
+                    ),
                   ),
                 ),
               ),

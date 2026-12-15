@@ -44,83 +44,6 @@ class AppPageTransitionsBuilder extends PredictiveBackPageTransitionsBuilder {
   }
 }
 
-/// Animates the replacement in place without retaining the outgoing content.
-class MotionEntrance extends StatefulWidget {
-  const MotionEntrance({
-    required this.trigger,
-    required this.child,
-    this.distance = 6,
-    this.enabled = true,
-    super.key,
-  });
-
-  final Object trigger;
-  final Widget child;
-  final double distance;
-  final bool enabled;
-
-  @override
-  State<MotionEntrance> createState() => _MotionEntranceState();
-}
-
-class _MotionEntranceState extends State<MotionEntrance>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: _interactionDuration,
-    value: 1,
-  );
-  late final Animation<double> _progress = _controller.drive(
-    CurveTween(curve: emphasizedDecelerate),
-  );
-  late final Animation<double> _opacity = _progress.drive(
-    Tween<double>(begin: 0.72, end: 1),
-  );
-
-  bool get _enabled =>
-      widget.enabled && !MediaQuery.disableAnimationsOf(context);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_enabled) _controller.value = 1;
-  }
-
-  @override
-  void didUpdateWidget(MotionEntrance oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!_enabled) {
-      _controller.value = 1;
-    } else if (oldWidget.trigger != widget.trigger) {
-      _controller.forward(from: 0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: _opacity,
-      child: widget.distance == 0
-          ? widget.child
-          : AnimatedBuilder(
-              animation: _progress,
-              builder: (BuildContext context, Widget? child) =>
-                  Transform.translate(
-                    offset: Offset(0, widget.distance * (1 - _progress.value)),
-                    child: child,
-                  ),
-              child: widget.child,
-            ),
-    );
-  }
-}
-
 /// Shared horizontal-axis transition that slides incoming content along the
 /// reading direction based on whether [index] increased or decreased.
 class DirectionalAxisTransition extends StatefulWidget {
@@ -341,6 +264,15 @@ class _MotionStaggerItemState extends State<MotionStaggerItem>
     vsync: this,
     duration: Duration(milliseconds: _totalMs),
   );
+  late final Animation<double> _curved = _controller.drive(
+    CurveTween(
+      curve: Interval(
+        _totalMs > 0 ? _delayMs / _totalMs : 0,
+        1,
+        curve: emphasizedDecelerate,
+      ),
+    ),
+  );
   bool _started = false;
 
   @override
@@ -364,15 +296,10 @@ class _MotionStaggerItemState extends State<MotionStaggerItem>
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.disableAnimationsOf(context)) return widget.child;
-    final double startFraction = _totalMs > 0 ? _delayMs / _totalMs : 0;
-    final Animation<double> curved = CurvedAnimation(
-      parent: _controller,
-      curve: Interval(startFraction, 1, curve: emphasizedDecelerate),
-    );
     return AnimatedBuilder(
-      animation: curved,
+      animation: _curved,
       builder: (BuildContext context, Widget? child) {
-        final double t = curved.value;
+        final double t = _curved.value;
         return Opacity(
           opacity: (0.2 + 0.8 * t).clamp(0.0, 1.0),
           child: Transform.translate(

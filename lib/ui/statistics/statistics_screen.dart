@@ -148,6 +148,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                             (BuildContext context, int? trendSelection, _) =>
                                 NetWorthTrendCard(
                                   series: state.trendSeries,
+                                  portfolioId: state.activePortfolio?.id,
                                   hideBalances: state.hideBalances,
                                   simpleNetWorth: state.simpleNetWorth,
                                   showBreakdownSeries: state.showTrendBreakdown,

@@ -55,6 +55,7 @@ class DonutChart extends StatefulWidget {
   final double holePadding;
 
   static const double _gapDegrees = 1.5;
+  static const double _maxLift = 3.5;
 
   /// Radius of the unpainted inner hole before [holePadding] is subtracted.
   double get innerRadius => (diameter / 2) * (1 - thicknessRatio);
@@ -131,9 +132,9 @@ class _DonutChartState extends State<DonutChart> with TickerProviderStateMixin {
     final double dx = local.dx - center.dx;
     final double dy = local.dy - center.dy;
     final double distance = math.sqrt(dx * dx + dy * dy);
-    final double outer = widget.diameter / 2;
+    final double baseOuter = widget.diameter / 2;
     final double inner = widget.innerRadius;
-    if (distance < inner || distance > outer) {
+    if (distance < inner || distance > baseOuter + DonutChart._maxLift) {
       widget.onSelect(null);
       return;
     }
@@ -144,6 +145,12 @@ class _DonutChartState extends State<DonutChart> with TickerProviderStateMixin {
     for (int i = 0; i < widget.slices.length; i++) {
       final double sweep = widget.slices[i].value / total * 360;
       if (theta >= accumulated && theta < accumulated + sweep) {
+        final double sliceOuter =
+            baseOuter + (widget.selectedIndex == i ? DonutChart._maxLift : 0);
+        if (distance > sliceOuter) {
+          widget.onSelect(null);
+          return;
+        }
         widget.onSelect(widget.selectedIndex == i ? null : i);
         return;
       }
@@ -336,9 +343,10 @@ class _DonutPainter extends CustomPainter {
   final double gapDegrees;
 
   static double _alphaFor(int index, int? active) =>
-      active != null && active != index ? 0.28 : 1.0;
+      active != null && active != index ? 0.30 : 1.0;
 
-  static double _liftFor(int index, int? active) => active == index ? 3.5 : 0.0;
+  static double _liftFor(int index, int? active) =>
+      active == index ? DonutChart._maxLift : 0.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -348,8 +356,7 @@ class _DonutPainter extends CustomPainter {
     );
     if (total <= 0 || sweepProgress <= 0) return;
 
-    const double maxLift = 3.5;
-    final double outer = math.min(size.width, size.height) / 2 - maxLift;
+    final double outer = math.min(size.width, size.height) / 2;
     final double baseStroke = outer * thicknessRatio;
     final double baseRadius = outer - baseStroke / 2;
     final Offset center = Offset(size.width / 2, size.height / 2);

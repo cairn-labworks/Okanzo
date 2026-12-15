@@ -344,6 +344,7 @@ class NetWorthTrendCard extends StatefulWidget {
     required this.showBreakdownSeries,
     required this.onRangeChanged,
     required this.onToggleBreakdownSeries,
+    this.portfolioId,
     this.snapshotCadence = SnapshotCadence.daily,
     this.pinnedIndex,
     this.onPinnedIndexChanged,
@@ -355,6 +356,7 @@ class NetWorthTrendCard extends StatefulWidget {
   });
 
   final TrendSeries series;
+  final int? portfolioId;
   final bool hideBalances;
   final bool simpleNetWorth;
   final bool showBreakdownSeries;
@@ -485,6 +487,7 @@ class _NetWorthTrendCardState extends State<NetWorthTrendCard> {
     if (hasCurve) {
       trendPlot = _ScrubbableTrendPlot(
         series: series,
+        portfolioId: widget.portfolioId,
         activeIndex: activeIndex!,
         inspecting: inspecting,
         hideBalances: widget.hideBalances,
@@ -636,9 +639,8 @@ class _NetWorthTrendCardState extends State<NetWorthTrendCard> {
                 alignment: WrapAlignment.spaceBetween,
                 children: <Widget>[
                   BalanceVeilSwitch(
-                    valueKey: _dragIndex != null
-                        ? 'scrub'
-                        : '${series.range.label}:${widget.hideBalances}:${widget.simpleNetWorth}:${series.displayCurrency}',
+                    valueKey:
+                        '${series.range.label}:${widget.simpleNetWorth}:${series.displayCurrency}:${widget.portfolioId ?? ''}',
                     masked: widget.hideBalances,
                     travel: 5,
                     child: Text(
@@ -1392,6 +1394,7 @@ class _TrendGeometry {
 class _ScrubbableTrendPlot extends StatefulWidget {
   const _ScrubbableTrendPlot({
     required this.series,
+    this.portfolioId,
     required this.activeIndex,
     required this.inspecting,
     required this.hideBalances,
@@ -1408,6 +1411,7 @@ class _ScrubbableTrendPlot extends StatefulWidget {
   });
 
   final TrendSeries series;
+  final int? portfolioId;
   final int activeIndex;
   final bool inspecting;
   final bool hideBalances;
@@ -1481,8 +1485,12 @@ class _ScrubbableTrendPlotState extends State<_ScrubbableTrendPlot>
   void didUpdateWidget(_ScrubbableTrendPlot oldWidget) {
     super.didUpdateWidget(oldWidget);
     final bool reduced = MediaQuery.disableAnimationsOf(context);
-    final bool seriesChanged =
+    final bool shouldRedrawCurve =
         oldWidget.series.range != widget.series.range ||
+        oldWidget.series.displayCurrency != widget.series.displayCurrency ||
+        oldWidget.portfolioId != widget.portfolioId;
+    final bool pointsChanged =
+        shouldRedrawCurve ||
         (!identical(
               oldWidget.series.visiblePoints,
               widget.series.visiblePoints,
@@ -1492,7 +1500,7 @@ class _ScrubbableTrendPlotState extends State<_ScrubbableTrendPlot>
               widget.series.visiblePoints,
             ));
     if (oldWidget.showBreakdownSeries != widget.showBreakdownSeries ||
-        seriesChanged) {
+        pointsChanged) {
       _geometry = _TrendGeometry.compute(
         widget.series.visiblePoints,
         showBreakdownSeries: widget.showBreakdownSeries,
@@ -1503,7 +1511,7 @@ class _ScrubbableTrendPlotState extends State<_ScrubbableTrendPlot>
       _breakdownController.value = widget.showBreakdownSeries ? 1 : 0;
       return;
     }
-    if (seriesChanged) {
+    if (shouldRedrawCurve) {
       _drawController.forward(from: 0);
     }
     if (oldWidget.showBreakdownSeries != widget.showBreakdownSeries) {

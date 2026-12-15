@@ -812,6 +812,7 @@ void main() {
       final List<int> original = <int>[1, 2, 3];
       HoldingGroupList<int> list(HoldingSort sort) => HoldingGroupList<int>(
         items: original,
+        keyOf: (id) => id,
         name: (id) => <String>['Zulu', 'Alpha', 'Pending'][id - 1],
         value: (id) => <double>[100, 200, 0][id - 1],
         priced: (id) => id != 3,

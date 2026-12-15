@@ -622,6 +622,7 @@ class _HomeContent extends StatelessWidget {
           onToggle: () => onToggleExpanded(key),
           expandedContentBuilder: () => HoldingGroupList<AssetLine>(
             items: group.items,
+            keyOf: (line) => line.asset.id,
             name: (line) => line.asset.displayName,
             value: (line) => line.convertedValue,
             priced: (line) => line.asset.isPriced,
@@ -692,6 +693,7 @@ class _HomeContent extends StatelessWidget {
           onToggle: () => onToggleExpanded(key),
           expandedContentBuilder: () => HoldingGroupList<LiabilityLine>(
             items: group.items,
+            keyOf: (line) => line.liability.id,
             name: (line) => line.liability.name,
             value: (line) => line.convertedValue,
             priced: (_) => true,
@@ -773,6 +775,7 @@ class _HomeContent extends StatelessWidget {
                             ),
                             hideBalances: state.hideBalances,
                             simpleNetWorth: state.simpleNetWorth,
+                            portfolioId: state.activePortfolio?.id,
                             configuredBaseCurrency: state.baseCurrency,
                             showingUsd: state.displayInUsd,
                             onToggleCurrency: viewModel.toggleDisplayCurrency,
@@ -785,6 +788,7 @@ class _HomeContent extends StatelessWidget {
                       summary: state.summary,
                       hideBalances: state.hideBalances,
                       simpleNetWorth: state.simpleNetWorth,
+                      portfolioId: state.activePortfolio?.id,
                       configuredBaseCurrency: state.baseCurrency,
                       showingUsd: state.displayInUsd,
                       onToggleCurrency: viewModel.toggleDisplayCurrency,

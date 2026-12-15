@@ -42,12 +42,7 @@ class HoldingEditorHeading extends StatelessWidget {
                 Flexible(
                   child: Semantics(
                     selected: kind == asset,
-                    child: AnimatedContainer(
-                      duration: motionDuration(
-                        context,
-                        const Duration(milliseconds: 180),
-                      ),
-                      curve: emphasizedDecelerate,
+                    child: DecoratedBox(
                       decoration: BoxDecoration(
                         border: Border(
                           bottom: BorderSide(
@@ -303,12 +298,11 @@ class HoldingEditorFooter extends StatelessWidget {
                                 maxWidth: constraints.maxWidth * 0.52,
                               ),
                               child: BalanceVeilSwitch(
-                                valueKey: amountError == null
-                                    ? CurrencyUtil.format(amount, currency)
-                                    : '—',
+                                valueKey:
+                                    '$asset|$currency|${amountError != null}',
                                 masked: false,
                                 alignment: AlignmentDirectional.centerEnd,
-                                travel: 4,
+                                travel: 0,
                                 child: Text(
                                   amountError == null
                                       ? CurrencyUtil.format(amount, currency)

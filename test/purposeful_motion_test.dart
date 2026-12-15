@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show FlutterMemoryAllocations, ObjectCreated, ObjectDisposed, ObjectEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:okanzo/data/local/entity/portfolio_snapshot_entity.dart';
@@ -7,6 +9,7 @@ import 'package:okanzo/l10n/app_localizations.dart';
 import 'package:okanzo/main.dart';
 import 'package:okanzo/ui/components/donut_chart.dart';
 import 'package:okanzo/ui/components/net_worth_trend_card.dart';
+import 'package:okanzo/ui/home/holding_group_list.dart';
 import 'package:okanzo/ui/lock/lock_screen.dart';
 import 'package:okanzo/ui/theme/motion.dart';
 import 'package:okanzo/ui/theme/theme.dart';
@@ -233,66 +236,147 @@ void main() {
   testWidgets(
     'DonutChart blooms and settles selection smoothly with zero idle tickers',
     (WidgetTester tester) async {
-      int? selected;
-      late StateSetter setOuterState;
-      await tester.pumpWidget(
-        _wrap(
-          StatefulBuilder(
-            builder: (BuildContext context, StateSetter setState) {
-              setOuterState = setState;
-              return Center(
-                child: DonutChart(
-                  slices: const <PieSlice>[
-                    PieSlice('Stock', 70, Color(0xFF355D46)),
-                    PieSlice('Cash', 30, Color(0xFF546C76)),
-                  ],
-                  selectedIndex: selected,
-                  onSelect: (int? next) => setOuterState(() => selected = next),
-                  child: const Text('Total'),
-                ),
-              );
-            },
-          ),
-        ),
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
       );
-      await tester.pumpAndSettle();
-      setOuterState(() => selected = 0);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 80));
-      await tester.pumpAndSettle();
-      expect(find.text('Total'), findsOneWidget);
+      for (final bool reduced in <bool>[false, true]) {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            FakeAccessibilityFeatures(disableAnimations: reduced);
+        int? selected;
+        late StateSetter setOuterState;
+        await tester.pumpWidget(
+          _wrap(
+            StatefulBuilder(
+              key: ValueKey<bool>(reduced),
+              builder: (BuildContext context, StateSetter setState) {
+                setOuterState = setState;
+                return Center(
+                  child: DonutChart(
+                    slices: const <PieSlice>[
+                      PieSlice('Stock', 70, Color(0xFF355D46)),
+                      PieSlice('Cash', 30, Color(0xFF546C76)),
+                    ],
+                    selectedIndex: selected,
+                    onSelect: (int? next) =>
+                        setOuterState(() => selected = next),
+                    child: const Text('Total'),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+
+        dynamic painter() => tester
+            .widget<CustomPaint>(
+              find.descendant(
+                of: find.byType(DonutChart),
+                matching: find.byType(CustomPaint),
+              ),
+            )
+            .painter;
+
+        await tester.pump(const Duration(milliseconds: 80));
+        if (reduced) {
+          expect(painter().sweepProgress as double, 1.0);
+          expect(tester.binding.hasScheduledFrame, isFalse);
+        } else {
+          expect(
+            painter().sweepProgress as double,
+            allOf(greaterThan(0.0), lessThan(1.0)),
+          );
+          expect(tester.binding.hasScheduledFrame, isTrue);
+        }
+        await tester.pumpAndSettle();
+        expect(painter().sweepProgress as double, 1.0);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+
+        setOuterState(() => selected = 0);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        if (reduced) {
+          expect(painter().selectionT as double, 1.0);
+        } else {
+          expect(
+            painter().selectionT as double,
+            allOf(greaterThan(0.0), lessThan(1.0)),
+          );
+          expect(tester.binding.hasScheduledFrame, isTrue);
+        }
+        await tester.pumpAndSettle();
+        expect(painter().selectionT as double, 1.0);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+        expect(find.text('Total'), findsOneWidget);
+      }
     },
   );
 
   testWidgets(
-    'AppLockGate locks immediately with zero delay and parts LockScreen smoothly on unlock',
+    'AppLockGate preserves LockScreen state while parting on unlock, replays shake on identical failures, and locks immediately',
     (WidgetTester tester) async {
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: false);
       final FakeBiometricAuthenticator auth = FakeBiometricAuthenticator()
-        ..result = BiometricResult.success;
+        ..result = BiometricResult.failed;
       final AppLockCoordinator coordinator = AppLockCoordinator(
         authenticator: auth,
       );
       await tester.pumpWidget(
-        MediaQuery(
-          data: const MediaQueryData(disableAnimations: false),
-          child: MaterialApp(
-            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-              AppLocalizations.delegate,
-            ],
-            supportedLocales: AppLocalizations.supportedLocales,
-            theme: buildTheme(brightness: Brightness.light),
-            home: AppLockGate(
-              appLockEnabled: true,
-              coordinator: coordinator,
-              child: const Scaffold(body: Text('Unlocked home')),
-            ),
+        MaterialApp(
+          localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+            AppLocalizations.delegate,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: buildTheme(brightness: Brightness.light),
+          home: AppLockGate(
+            appLockEnabled: true,
+            coordinator: coordinator,
+            child: const Scaffold(body: Text('Unlocked home')),
           ),
         ),
       );
-      // Wait for auto-prompt success -> parting animation begins.
+      await tester.pumpAndSettle();
+      expect(find.byType(LockScreen), findsOneWidget);
+      expect(find.text('Authentication failed'), findsOneWidget);
+
+      // A repeated identical failure must replay the vault shake.
+      await tester.tap(find.text('Unlock'));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.binding.hasScheduledFrame, isTrue);
+      await tester.pumpAndSettle();
+
+      // Unlocking must preserve LockScreen State (no entry opacity dip) while
+      // the gate's FadeTransition parts smoothly over the revealed shell.
+      final State stateBefore = tester.state(find.byType(LockScreen));
+      coordinator.markUnlocked();
+      await tester.pump();
+      final State stateAfter = tester.state(find.byType(LockScreen));
+      expect(identical(stateBefore, stateAfter), isTrue);
+      final Opacity lockContentOpacity = tester.widget<Opacity>(
+        find.descendant(
+          of: find.byType(LockScreen),
+          matching: find.byType(Opacity),
+        ),
+      );
+      expect(lockContentOpacity.opacity, 1.0);
+
       await tester.pump(const Duration(milliseconds: 60));
       expect(find.text('Unlocked home'), findsOneWidget);
+      final FadeTransition gateFade = tester.widget<FadeTransition>(
+        find.descendant(
+          of: find.byType(AppLockGate),
+          matching: find.ancestor(
+            of: find.byType(LockScreen),
+            matching: find.byType(FadeTransition),
+          ),
+        ),
+      );
+      expect(gateFade.opacity.value, allOf(greaterThan(0.0), lessThan(1.0)));
+
       await tester.pumpAndSettle();
       expect(find.byType(LockScreen), findsNothing);
 
@@ -300,6 +384,167 @@ void main() {
       coordinator.lock();
       await tester.pump();
       expect(find.byType(LockScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'MotionStaggerItem allocates zero leaked CurvedAnimations across repeated parent rebuilds',
+    (WidgetTester tester) async {
+      int tick = 0;
+      late StateSetter setOuterState;
+      await tester.pumpWidget(
+        _wrap(
+          StatefulBuilder(
+            builder: (BuildContext context, StateSetter setState) {
+              setOuterState = setState;
+              return MotionStaggerItem(index: 1, child: Text('Row $tick'));
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      int created = 0;
+      int disposed = 0;
+      void listener(ObjectEvent event) {
+        if (event is ObjectCreated && event.object is CurvedAnimation) {
+          created++;
+        } else if (event is ObjectDisposed && event.object is CurvedAnimation) {
+          disposed++;
+        }
+      }
+
+      FlutterMemoryAllocations.instance.addListener(listener);
+      addTearDown(
+        () => FlutterMemoryAllocations.instance.removeListener(listener),
+      );
+
+      for (int i = 1; i <= 50; i++) {
+        setOuterState(() => tick = i);
+        await tester.pump();
+      }
+      expect(created, 0);
+      expect(created - disposed, 0);
+    },
+  );
+
+  testWidgets(
+    'HoldingGroupList keys MotionStaggerItem by stable id so newly inserted rows animate themselves',
+    (WidgetTester tester) async {
+      List<({int id, String name})> rows = <({int id, String name})>[
+        (id: 2, name: 'Existing'),
+      ];
+      late StateSetter setOuterState;
+      await tester.pumpWidget(
+        _wrap(
+          StatefulBuilder(
+            builder: (BuildContext context, StateSetter setState) {
+              setOuterState = setState;
+              return HoldingGroupList<({int id, String name})>(
+                items: rows,
+                keyOf: (item) => item.id,
+                name: (item) => item.name,
+                value: (_) => 100,
+                priced: (_) => true,
+                sort: HoldingSort.custom,
+                onSort: (_) {},
+                onReordered: (_) async {},
+                itemBuilder: (item) => Text(item.name),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final State existingState = tester.state(
+        find.byKey(const ValueKey<Object>(2)),
+      );
+
+      setOuterState(() {
+        rows = <({int id, String name})>[
+          (id: 1, name: 'Inserted First'),
+          (id: 2, name: 'Existing'),
+        ];
+      });
+      await tester.pump();
+      expect(
+        identical(
+          existingState,
+          tester.state(find.byKey(const ValueKey<Object>(2))),
+        ),
+        isTrue,
+      );
+      expect(find.byKey(const ValueKey<Object>(1)), findsOneWidget);
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'NetWorthTrendCard value-only updates do not replay curve draw animation',
+    (WidgetTester tester) async {
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: false);
+      double latestValue = 16000;
+      late StateSetter setOuterState;
+
+      await tester.pumpWidget(
+        _wrap(
+          StatefulBuilder(
+            builder: (BuildContext context, StateSetter setState) {
+              setOuterState = setState;
+              final List<PortfolioSnapshotEntity> raw =
+                  <PortfolioSnapshotEntity>[
+                    PortfolioSnapshotEntity(
+                      portfolioId: 1,
+                      snapshotDate: '2026-10-01',
+                      netWorth: 12000,
+                      totalAssets: 16000,
+                      totalLiabilities: 4000,
+                      baseCurrency: 'USD',
+                      updatedAt: 0,
+                    ),
+                    PortfolioSnapshotEntity(
+                      portfolioId: 1,
+                      snapshotDate: '2026-11-01',
+                      netWorth: latestValue,
+                      totalAssets: latestValue + 4000,
+                      totalLiabilities: 4000,
+                      baseCurrency: 'USD',
+                      updatedAt: 0,
+                    ),
+                  ];
+              final TrendSeries series = buildTrendSeries(
+                snapshots: raw,
+                range: TrendRange.threeMonths,
+                displayCurrency: 'USD',
+                converter: const CurrencyConverter.empty(),
+              );
+              return SingleChildScrollView(
+                child: NetWorthTrendCard(
+                  series: series,
+                  portfolioId: 1,
+                  hideBalances: false,
+                  simpleNetWorth: false,
+                  showBreakdownSeries: false,
+                  now: DateTime(2026, 12, 1),
+                  onRangeChanged: (_) {},
+                  onToggleBreakdownSeries: () {},
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      // Routine quote update changes today's value only -> repaints statically.
+      setOuterState(() => latestValue = 17500);
+      await tester.pump();
+      expect(tester.binding.hasScheduledFrame, isFalse);
     },
   );
 

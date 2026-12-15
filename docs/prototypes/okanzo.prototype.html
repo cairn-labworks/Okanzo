@@ -37,7 +37,8 @@
   --quick: 150ms;
   --move: 220ms;
   --morph: 360ms;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.215, 0.61, 0.355, 1);
+  --ease-emph-decel: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-exit: cubic-bezier(0.55, 0.055, 0.675, 0.19);
   --ease-emph: cubic-bezier(0.05, 0.7, 0.1, 1.0);
 }
@@ -52,6 +53,20 @@ body[data-reduced-motion="true"] *::after,
 body[data-reduced-motion="true"] *::backdrop {
   animation-duration: 0.01ms !important;
   transition-duration: 0ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  body:not([data-reduced-motion="false"]) {
+    --quick: 0ms;
+    --move: 0ms;
+    --morph: 0ms;
+  }
+  body:not([data-reduced-motion="false"]) *,
+  body:not([data-reduced-motion="false"]) *::before,
+  body:not([data-reduced-motion="false"]) *::after,
+  body:not([data-reduced-motion="false"]) *::backdrop {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0ms !important;
+  }
 }
 * { box-sizing: border-box; }
 body {
@@ -750,7 +765,7 @@ body[data-resolved-theme="dark"] .tone-tile.is-neg { background: color-mix(in sr
 .trend-ranges-thumb {
   position: absolute; top: 3.5px; bottom: 3.5px; inset-inline-start: 3.5px;
   width: calc((100% - 7px) / 5); border-radius: 9.5px; background: var(--tint);
-  transition: transform 200ms var(--ease-out); pointer-events: none;
+  transition: transform 200ms var(--ease-emph-decel); pointer-events: none;
 }
 .trend-range-btn {
   position: relative; z-index: 1;
@@ -1203,73 +1218,73 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
 .switcher-label { min-width: 152px; text-align: center; padding: 0 12px; font-size: 12px; font-weight: 600; }
 .switcher-label small { display: block; color: #B9CBB5; font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; }
 .live-region { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-#app.enter-view .page { animation: enter-view var(--move) var(--ease-out); }
-#app.enter-forward .page { animation: enter-forward var(--move) var(--ease-out); }
-#app.enter-back .page { animation: enter-back var(--move) var(--ease-out); }
-[dir="rtl"] #app.enter-forward .page { animation: enter-back var(--move) var(--ease-out); }
-[dir="rtl"] #app.enter-back .page { animation: enter-forward var(--move) var(--ease-out); }
+#app.enter-view .page { animation: enter-view var(--move) var(--ease-emph-decel); }
+#app.enter-forward .page { animation: enter-forward var(--move) var(--ease-emph-decel); }
+#app.enter-back .page { animation: enter-back var(--move) var(--ease-emph-decel); }
+[dir="rtl"] #app.enter-forward .page { animation: enter-back var(--move) var(--ease-emph-decel); }
+[dir="rtl"] #app.enter-back .page { animation: enter-forward var(--move) var(--ease-emph-decel); }
 @keyframes enter-view { from { opacity: 0.58; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes enter-forward { from { opacity: 0.58; transform: translate(14px, 4px); } to { opacity: 1; transform: translate(0, 0); } }
-@keyframes enter-back { from { opacity: 0.58; transform: translate(-14px, 4px); } to { opacity: 1; transform: translate(0, 0); } }
+@keyframes enter-forward { from { opacity: 0.58; transform: translate(14px, 6px); } to { opacity: 1; transform: translate(0, 0); } }
+@keyframes enter-back { from { opacity: 0.58; transform: translate(-14px, 6px); } to { opacity: 1; transform: translate(0, 0); } }
 
 /* Purposeful Motion across all windows (1:1 parity with lib/ui/theme/motion.dart) */
-.balance-settle { animation: balance-settle 220ms var(--ease-out); }
-.balance-reveal { animation: balance-reveal 220ms var(--ease-out); transform-origin: left center; }
+.balance-settle { animation: balance-settle 220ms var(--ease-emph-decel); }
+.balance-reveal { animation: balance-reveal 220ms var(--ease-emph-decel); transform-origin: left center; }
 [dir="rtl"] .balance-reveal { transform-origin: right center; }
 @keyframes balance-settle { from { opacity: 0.35; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes balance-reveal { from { opacity: 0.35; transform: scale(0.97); } to { opacity: 1; transform: scale(1); } }
-.eye-morph svg { animation: eye-pop 180ms var(--ease-out); }
+.eye-morph svg { animation: eye-pop 180ms var(--ease-emph-decel); }
 @keyframes eye-pop { from { opacity: 0.4; transform: scale(0.82); } to { opacity: 1; transform: scale(1); } }
 
-.group-chev { transition: transform 200ms var(--ease-out); }
+.group-chev { transition: transform 200ms var(--ease-emph-decel); }
 .group-toggle[aria-expanded="true"] .group-chev { transform: rotate(180deg); }
 .cat-accordion {
   display: grid; grid-template-rows: 0fr; opacity: 0;
-  transition: grid-template-rows 200ms var(--ease-out), opacity 180ms ease;
+  transition: grid-template-rows 200ms var(--ease-emph-decel), opacity 180ms ease;
 }
 .cat-accordion.is-open { grid-template-rows: 1fr; opacity: 1; }
 .cat-accordion-inner { overflow: hidden; min-height: 0; }
 .cat-accordion.is-open .holding-row {
-  animation: row-stagger 190ms var(--ease-out) backwards;
+  animation: row-stagger 190ms var(--ease-emph-decel) backwards;
   animation-delay: calc(min(var(--row-i, 0), 5) * 24ms);
 }
 @keyframes row-stagger { from { opacity: 0.2; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
-.holdings-axis-forward { animation: enter-forward 220ms var(--ease-out); }
-.holdings-axis-back { animation: enter-back 220ms var(--ease-out); }
-[dir="rtl"] .holdings-axis-forward { animation: enter-back 220ms var(--ease-out); }
-[dir="rtl"] .holdings-axis-back { animation: enter-forward 220ms var(--ease-out); }
+.holdings-axis-forward { animation: enter-forward 220ms var(--ease-emph-decel); }
+.holdings-axis-back { animation: enter-back 220ms var(--ease-emph-decel); }
+[dir="rtl"] .holdings-axis-forward { animation: enter-back 220ms var(--ease-emph-decel); }
+[dir="rtl"] .holdings-axis-back { animation: enter-forward 220ms var(--ease-emph-decel); }
 
 .trend-line-net.is-drawing {
   stroke-dasharray: 1400; stroke-dashoffset: 0;
-  animation: trend-ink-draw 420ms var(--ease-out) backwards;
+  animation: trend-ink-draw 420ms var(--ease-emph-decel) backwards;
 }
 .trend-area-draw { animation: trend-area-in 380ms ease 60ms backwards; }
-.trend-series-fade { animation: trend-area-in 220ms var(--ease-out) backwards; }
+.trend-series-fade { animation: trend-area-in 220ms var(--ease-emph-decel) backwards; }
 @keyframes trend-ink-draw { from { stroke-dashoffset: 1400; } to { stroke-dashoffset: 0; } }
 @keyframes trend-area-in { from { opacity: 0; } to { opacity: 1; } }
 
-.donut-bloom .donut-slice {
-  animation: donut-sweep 420ms var(--ease-out) backwards;
-  animation-delay: calc(var(--slice-i, 0) * 35ms);
+.donut-bloom .donut-fan-mask {
+  stroke-dasharray: 460 460; stroke-dashoffset: 0;
+  animation: donut-fan-sweep 420ms var(--ease-emph-decel) backwards;
 }
 .donut-slice {
-  transition: stroke-width 200ms var(--ease-out), opacity 200ms var(--ease-out);
+  transition: stroke-width 200ms var(--ease-emph-decel), opacity 200ms var(--ease-emph-decel);
 }
-.donut-center-anim { animation: balance-settle 200ms var(--ease-out); }
-@keyframes donut-sweep { from { stroke-dasharray: 0 460; opacity: 0.35; } }
+.donut-center-anim { animation: balance-settle 200ms var(--ease-emph-decel); }
+@keyframes donut-fan-sweep { from { stroke-dashoffset: 460; } to { stroke-dashoffset: 0; } }
 
 .portfolio-card {
-  transition: border-color 220ms var(--ease-out), background-color 220ms var(--ease-out), box-shadow 220ms var(--ease-out);
+  transition: border-color 220ms var(--ease-emph-decel), background-color 220ms var(--ease-emph-decel), box-shadow 220ms var(--ease-emph-decel);
 }
-.portfolio-badge-in { animation: eye-pop 200ms var(--ease-out); }
+.portfolio-badge-in { animation: eye-pop 200ms var(--ease-emph-decel); }
 
-.fx-spin svg { animation: fx-turn 420ms var(--ease-out); }
+.fx-spin svg { animation: fx-turn 420ms var(--ease-emph-decel); }
 @keyframes fx-turn { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
-.app-dialog[open] { animation: dialog-in 200ms var(--ease-out); }
+.app-dialog[open] { animation: dialog-in 200ms var(--ease-emph-decel); }
 @keyframes dialog-in { from { opacity: 0.4; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
-.share-bar-fill { transform-origin: left center; animation: bar-grow 340ms var(--ease-out); }
+.share-bar-fill { transform-origin: left center; animation: bar-grow 340ms var(--ease-emph-decel); }
 [dir="rtl"] .share-bar-fill { transform-origin: right center; }
 @keyframes bar-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
@@ -1281,13 +1296,20 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
 .check-badge svg { width: 14px; height: 14px; }
 .check-badge path {
   stroke-dasharray: 32; stroke-dashoffset: 0;
-  animation: check-stroke 340ms var(--ease-out) backwards;
+  animation: check-stroke 340ms var(--ease-emph-decel) backwards;
 }
 @keyframes check-stroke { from { stroke-dashoffset: 32; } to { stroke-dashoffset: 0; } }
 
-.lock-gate-enter { animation: lock-enter 280ms var(--ease-out); }
+.lock-stack { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.lock-shell-under { display: flex; flex-direction: column; flex: 1; min-height: 0; visibility: hidden; pointer-events: none; }
+.lock-shell-under.is-revealed { visibility: visible; pointer-events: auto; }
+.lock-gate-overlay {
+  position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column;
+  background: var(--bg);
+}
+.lock-gate-enter { animation: lock-enter 280ms var(--ease-emph-decel); }
 .lock-gate-parting {
-  animation: lock-part 220ms var(--ease-out) forwards;
+  animation: lock-part 220ms var(--ease-emph-decel) forwards;
   pointer-events: none;
 }
 .lock-vault-shake { animation: vault-shake 260ms ease-out; }
@@ -1300,7 +1322,6 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
   80% { transform: translateX(-3px); }
 }
 
-.asset-kind button { transition: border-color 180ms var(--ease-out), color 180ms ease; }
 .cadence-seg {
   position: relative; display: grid; grid-template-columns: repeat(3, 1fr);
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 3px;
@@ -1308,7 +1329,7 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
 .cadence-thumb {
   position: absolute; top: 3px; bottom: 3px; inset-inline-start: 3px;
   width: calc((100% - 6px) / 3); border-radius: 11px; background: var(--panel);
-  transition: transform 200ms var(--ease-out); pointer-events: none;
+  transition: transform 200ms var(--ease-emph-decel); pointer-events: none;
 }
 .cadence-seg button {
   position: relative; z-index: 1; min-height: 40px; border-radius: 11px;
@@ -1433,6 +1454,7 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
         <button class="motion-lab-btn" data-action="demo-saved-glance"><svg aria-hidden="true"><use href="#i-check"/></svg>Saved Checkmark</button>
         <button class="motion-lab-btn" data-action="jump-settings" data-value="data"><svg aria-hidden="true"><use href="#i-settings"/></svg>Settings &amp; FX</button>
         <button class="motion-lab-btn" data-action="jump" data-value="lock"><svg aria-hidden="true"><use href="#i-lock"/></svg>Vault Unlock</button>
+        <button class="motion-lab-btn" style="grid-column:1 / -1" data-action="lock-fail-demo"><svg aria-hidden="true"><use href="#i-info"/></svg>Simulate Lock Failure Shake</button>
       </div>
       <p style="margin:8px 0 0;font-size:11.5px">Privacy invariant: turning <em>Hide balances</em> on conceals figures instantaneously (0ms); revealing, flipping currency, switching tabs, expanding categories, scrubbing charts, and unlocking part smoothly with exponential ease-out.</p>
     </div>
@@ -1850,7 +1872,7 @@ const state = {
   appLockEnabled:false,
   blockScreenshots:false,
   language:'system',
-  reducedMotion:params.get('reducedMotion')==='1',
+  reducedMotion:params.has('reducedMotion')?params.get('reducedMotion')==='1':window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   fxUpdatedLabel:'Updated 6m ago',
   snapshotCadence:'daily',
   homeTab:'asset',
@@ -1903,7 +1925,7 @@ const GUIDED_TOUR_STEPS = [
   {target:'privacy',screen:'home',icon:'eye',title:'Hide balances',message:'Tap the eye to hide balances. Settings has app lock, encrypted backups, and this tour.',selector:'.networth-card',tapSelector:'[data-action="hide"]'}
 ];
 const guidedTour = {active:false,index:0,acted:false,snapshot:null,focus:null,focusId:'',selection:null,scrollTop:0,timer:null,frame:null,observer:null};
-const motion = {navDir:0,balanceKind:'',homeTabDir:0,drawTrend:true,bloomDonut:true,donutCenterChart:'',eyePop:false,fxSpin:false,lockError:''};
+const motion = {navDir:0,balanceKind:'',homeTabDir:0,drawTrend:true,bloomDonut:true,donutCenterChart:'',eyePop:false,fxSpin:false,lockError:'',lockEnter:false};
 const TAB_ORDER = {home:0,statistics:1,portfolios:2};
 let pendingAction = null;
 let pickerConfig = null;
@@ -2907,17 +2929,21 @@ function donutCard(chartKey,title,subtitle,slices,totalVal,{defaultCenterLabel='
   const arcs=slices.map((s,idx)=>{
     const len=(s.value/totalVal)*circ;
     const isSel=active?.id===s.id;
-    const arc=`<circle class="donut-slice" style="--slice-i:${idx};opacity:${active&&!isSel?0.28:1}" data-action="select-slice" data-chart="${chartKey}" data-value="${s.id}" cx="92" cy="92" r="${r}" stroke="${s.color}" stroke-width="${isSel?24:18}" stroke-dasharray="${Math.max(0,len-2)} ${circ}" stroke-dashoffset="${-offset}"/>`;
+    const arc=`<circle class="donut-slice" style="--slice-i:${idx};opacity:${active&&!isSel?0.30:1}" data-action="select-slice" data-chart="${chartKey}" data-value="${s.id}" cx="92" cy="92" r="${r}" stroke="${s.color}" stroke-width="${isSel?24:18}" stroke-dasharray="${Math.max(0,len-2)} ${circ}" stroke-dashoffset="${-offset}"/>`;
     offset+=len;
     return arc;
   }).join('');
+  const maskId=`donut-mask-${chartKey}`;
   const centerLabel=active?active.label:defaultCenterLabel;
   const centerAmt=state.hidden?maskedHeadline(state.baseCurrency):money(active?active.value:defaultCenterVal,state.baseCurrency);
   return `<section class="app-card" style="margin-bottom:16px;overflow:hidden${isLiab?';border-color:color-mix(in srgb,var(--line),var(--neg) 30%)':''}">
     <div style="padding:18px 20px 0"><h2 style="margin:0;font-size:1.06em;font-weight:600">${escapeHTML(title)}</h2><small class="muted" style="font-size:0.74em">${escapeHTML(subtitle)}</small></div>
     <div class="donut-wrap">
       <div class="donut-stage${motion.bloomDonut?' donut-bloom':''}">
-        <svg viewBox="0 0 184 184" role="img" aria-label="${escapeHTML(title)} chart">${arcs}</svg>
+        <svg viewBox="0 0 184 184" role="img" aria-label="${escapeHTML(title)} chart">
+          <defs><mask id="${maskId}"><circle class="donut-fan-mask" cx="92" cy="92" r="${r}" fill="none" stroke="#FFFFFF" stroke-width="34"/></mask></defs>
+          <g mask="url(#${maskId})">${arcs}</g>
+        </svg>
         <div class="donut-center${motion.donutCenterChart===chartKey?' donut-center-anim':''}"><small>${escapeHTML(centerLabel)}</small><strong>${centerAmt}</strong>${active&&!state.hidden?`<small>${centerPercentage(active.value/totalVal)}</small>`:''}</div>
       </div>
     </div>
@@ -3123,13 +3149,19 @@ function settingsView() {
 }
 
 function lockGateView() {
-  return `<div class="lock-gate lock-gate-enter" id="lock-gate-surface">
-    <div class="${motion.lockError?'lock-vault-shake':''}">${okanzoVaultMark()}</div>
-    <h1 class="page-title" style="font-size:1.5em;margin-bottom:6px">Okanzo is locked</h1>
-    <p class="app-copy" style="max-width:260px">Confirm with fingerprint, face, or device PIN to view your portfolios.</p>
-    ${motion.lockError?`<p class="subtle" style="color:var(--danger);font-weight:500;margin:0 0 14px">${escapeHTML(motion.lockError)}</p>`:''}
-    <button class="primary" style="max-width:210px" data-action="unlock-gate">${icon('lock')}Unlock</button>
-    <button class="quiet" style="max-width:210px;margin-top:6px" data-action="lock-fail-demo">Simulate failed attempt</button>
+  const useRail=state.orient==='landscape';
+  const underShell=`<div class="shell-frame ${useRail?'is-rail':'is-phone'}">${useRail?shellNavigation():''}<div class="root-page">${homeView()}</div>${useRail?'':shellNavigation()}</div>`;
+  return `<div class="lock-stack">
+    <div class="lock-shell-under" id="lock-shell-under" aria-hidden="true">${underShell}</div>
+    <div class="lock-gate-overlay" id="lock-gate-surface">
+      <div class="lock-gate${motion.lockEnter?' lock-gate-enter':''}">
+        <div class="${motion.lockError?'lock-vault-shake':''}">${okanzoVaultMark()}</div>
+        <h1 class="page-title" style="font-size:1.5em;margin-bottom:6px">Okanzo is locked</h1>
+        <p class="app-copy" style="max-width:260px">Unlock with your fingerprint or device PIN to view your net worth.</p>
+        ${motion.lockError?`<p class="subtle" style="color:var(--danger);font-weight:500;margin:0 0 14px">${escapeHTML(motion.lockError)}</p>`:''}
+        <button class="primary" style="max-width:210px" data-action="unlock-gate">${icon('lock')}Unlock</button>
+      </div>
+    </div>
   </div>`;
 }
 const EXCHANGE_EXAMPLES = {
@@ -3783,7 +3815,7 @@ function render(keepScroll=false) {
   if((state.busy||keepScroll)&&nextScroll)nextScroll.scrollTop=previousScroll;
   app.inert=guidedTour.active;
   if(guidedTour.active)renderGuidedTour();
-  motion.navDir=0;motion.balanceKind='';motion.homeTabDir=0;motion.drawTrend=false;motion.bloomDonut=false;motion.donutCenterChart='';motion.eyePop=false;motion.fxSpin=false;
+  motion.navDir=0;motion.balanceKind='';motion.homeTabDir=0;motion.drawTrend=false;motion.bloomDonut=false;motion.donutCenterChart='';motion.eyePop=false;motion.fxSpin=false;motion.lockEnter=false;
   exposeState();
 }
 
@@ -4252,7 +4284,7 @@ document.addEventListener('click',event=>{
     closeDialog();state.addOpen=false;state.portfolioMenuOpen=false;state.portfolioCardMenu=null;state.settingsSection=null;
     if(value in TAB_ORDER&&state.screen in TAB_ORDER)motion.navDir=Math.sign(TAB_ORDER[value]-TAB_ORDER[state.screen]);
     if(value==='statistics'){motion.drawTrend=true;motion.bloomDonut=true;}
-    if(value==='lock')motion.lockError='';
+    if(value==='lock'){motion.lockError='';motion.lockEnter=true;}
     state.screen=value;render();
   }
   else if(action==='jump-settings'){closeDialog();state.addOpen=false;state.portfolioMenuOpen=false;motion.navDir=1;state.screen='settings';state.settingsSection=value;render();}
@@ -4279,13 +4311,15 @@ document.addEventListener('click',event=>{
   else if(action==='toggle-simple-nw'){state.simpleNetWorth=!state.simpleNetWorth;motion.balanceKind='balance-settle';render(true);}
   else if(action==='toggle-app-lock'){state.appLockEnabled=!state.appLockEnabled;render(true);announce(state.appLockEnabled?'App lock enabled.':'App lock disabled.');}
   else if(action==='toggle-screenshots'){state.blockScreenshots=!state.blockScreenshots;render(true);}
-  else if(action==='lock-fail-demo'){motion.lockError='Authentication did not complete. Try again.';render(true);announce(motion.lockError);}
+  else if(action==='lock-fail-demo'){state.screen='lock';motion.lockEnter=false;motion.lockError='Authentication failed';render(true);announce(motion.lockError);}
   else if(action==='unlock-gate'){
     motion.lockError='';
     const gate=document.getElementById('lock-gate-surface');
+    const under=document.getElementById('lock-shell-under');
     if(!state.reducedMotion&&gate){
+      if(under)under.classList.add('is-revealed');
       gate.classList.add('lock-gate-parting');
-      setTimeout(()=>{state.screen='home';motion.balanceKind='balance-reveal';render();announce('Okanzo unlocked.');},220);
+      setTimeout(()=>{state.screen='home';render();announce('Okanzo unlocked.');},220);
     }else{
       state.screen='home';render();announce('Okanzo unlocked.');
     }

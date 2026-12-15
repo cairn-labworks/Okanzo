@@ -24,6 +24,7 @@ extension HoldingSortLabel on HoldingSort {
 class HoldingGroupList<T> extends StatelessWidget {
   const HoldingGroupList({
     required this.items,
+    required this.keyOf,
     required this.name,
     required this.value,
     required this.priced,
@@ -36,6 +37,7 @@ class HoldingGroupList<T> extends StatelessWidget {
   });
 
   final List<T> items;
+  final Object Function(T) keyOf;
   final String Function(T) name;
   final double Function(T) value;
   final bool Function(T) priced;
@@ -227,7 +229,11 @@ class HoldingGroupList<T> extends StatelessWidget {
           ],
         ),
         for (int index = 0; index < sorted.length; index++)
-          MotionStaggerItem(index: index, child: itemBuilder(sorted[index])),
+          MotionStaggerItem(
+            key: ValueKey<Object>(keyOf(sorted[index])),
+            index: index,
+            child: itemBuilder(sorted[index]),
+          ),
       ],
     ),
   );
