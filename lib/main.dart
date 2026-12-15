@@ -17,6 +17,7 @@ import 'l10n/app_localizations.dart';
 import 'ui/lock/lock_screen.dart';
 import 'ui/navigation/app_shell.dart';
 import 'ui/theme/app_material.dart';
+import 'ui/theme/motion.dart';
 import 'ui/theme/theme.dart';
 import 'util/app_lock_coordinator.dart';
 import 'util/biometric_authenticator.dart';
@@ -309,13 +310,36 @@ class AppLockGate extends StatefulWidget {
   State<AppLockGate> createState() => _AppLockGateState();
 }
 
-class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
+class _AppLockGateState extends State<AppLockGate>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   bool _shellMounted = false;
   bool _autoPrompted = false;
   bool _promptScheduled = false;
   bool _unlockOnResume = false;
+  bool _wasLocked = false;
+  bool _showLockOverlay = false;
   String? _error;
+  int _errorEpoch = 0;
   late AppLifecycleState _lifecycle;
+  late final AnimationController _unlockController =
+      AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 220),
+        value: 0,
+      )..addStatusListener((AnimationStatus status) {
+        if (status == AnimationStatus.completed && !_locked && mounted) {
+          setState(() => _showLockOverlay = false);
+        }
+      });
+  late final Animation<double> _unlockProgress = _unlockController.drive(
+    CurveTween(curve: emphasizedDecelerate),
+  );
+  late final Animation<double> _unlockOpacity = _unlockProgress.drive(
+    Tween<double>(begin: 1, end: 0),
+  );
+  late final Animation<double> _unlockScale = _unlockProgress.drive(
+    Tween<double>(begin: 1, end: 1.035),
+  );
 
   bool get _locked => widget.appLockEnabled && !widget.coordinator.unlocked;
 
@@ -324,6 +348,8 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
     super.initState();
     _lifecycle =
         WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
+    _wasLocked = _locked;
+    _showLockOverlay = _locked;
     WidgetsBinding.instance.addObserver(this);
     widget.coordinator.addListener(_onLockChanged);
     _schedulePrompt();
@@ -331,9 +357,28 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _unlockController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     widget.coordinator.removeListener(_onLockChanged);
     super.dispose();
+  }
+
+  void _syncLockTransition() {
+    final bool locked = _locked;
+    if (locked == _wasLocked) return;
+    _wasLocked = locked;
+    if (locked) {
+      // Lock immediately on the exact frame to never expose sensitive data.
+      _unlockController.stop();
+      _unlockController.value = 0;
+      _showLockOverlay = true;
+    } else if (MediaQuery.disableAnimationsOf(context)) {
+      _unlockController.value = 1;
+      _showLockOverlay = false;
+    } else {
+      _showLockOverlay = true;
+      _unlockController.forward(from: 0);
+    }
   }
 
   @override
@@ -347,12 +392,14 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
       FocusManager.instance.primaryFocus?.unfocus();
       _autoPrompted = false;
     }
+    _syncLockTransition();
     _schedulePrompt();
   }
 
   void _onLockChanged() {
     if (_locked) FocusManager.instance.primaryFocus?.unfocus();
     if (!_locked) _error = null;
+    _syncLockTransition();
     setState(() {});
   }
 
@@ -421,7 +468,10 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
         _unlockOnResume = true;
       }
     } else {
-      setState(() => _error = result.message);
+      setState(() {
+        _error = result.message;
+        _errorEpoch++;
+      });
     }
   }
 
@@ -451,7 +501,27 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                 ),
               ),
             ),
-          if (_locked) LockScreen(onUnlock: _authenticate, error: _error),
+          if (_locked || _showLockOverlay)
+            IgnorePointer(
+              ignoring: !_locked,
+              child: ExcludeFocus(
+                excluding: !_locked,
+                child: ExcludeSemantics(
+                  excluding: !_locked,
+                  child: FadeTransition(
+                    opacity: _unlockOpacity,
+                    child: ScaleTransition(
+                      scale: _unlockScale,
+                      child: LockScreen(
+                        onUnlock: _authenticate,
+                        error: _error,
+                        errorEpoch: _errorEpoch,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

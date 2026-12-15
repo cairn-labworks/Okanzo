@@ -812,6 +812,7 @@ void main() {
       final List<int> original = <int>[1, 2, 3];
       HoldingGroupList<int> list(HoldingSort sort) => HoldingGroupList<int>(
         items: original,
+        keyOf: (id) => id,
         name: (id) => <String>['Zulu', 'Alpha', 'Pending'][id - 1],
         value: (id) => <double>[100, 200, 0][id - 1],
         priced: (id) => id != 3,
@@ -3147,24 +3148,33 @@ void main() {
             strings.text('Collapse'),
             strings.text('Drag to reorder'),
           };
-          return tester
-              .widgetList<Row>(
-                find.byWidgetPredicate(
-                  (Widget widget) =>
-                      widget is Row &&
-                      widget.children.whereType<Icon>().any(
-                        (icon) => labels.contains(icon.semanticLabel),
-                      ),
+          final Iterable<Element> icons = find
+              .byWidgetPredicate(
+                (Widget widget) =>
+                    widget is Icon && labels.contains(widget.semanticLabel),
+              )
+              .evaluate();
+          final List<Text> results = <Text>[];
+          final Set<Row> seenRows = <Row>{};
+          for (final Element iconElement in icons) {
+            final Finder rowFinder = find.ancestor(
+              of: find.byElementPredicate((Element e) => e == iconElement),
+              matching: find.byType(Row),
+            );
+            if (rowFinder.evaluate().isEmpty) continue;
+            final Row row = tester.widget<Row>(rowFinder.first);
+            if (!seenRows.add(row)) continue;
+            final Iterable<Text> texts = tester.widgetList<Text>(
+              find.descendant(
+                of: rowFinder.first,
+                matching: find.byWidgetPredicate(
+                  (Widget w) => w is Text && w.textAlign == TextAlign.end,
                 ),
-              )
-              .map(
-                (row) => row.children
-                    .whereType<Flexible>()
-                    .map((child) => child.child)
-                    .whereType<Text>()
-                    .single,
-              )
-              .toList();
+              ),
+            );
+            results.addAll(texts);
+          }
+          return results;
         }
 
         double? alignedEdge;

@@ -205,10 +205,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               localizations: AppLocalizations.of(context),
                             ),
                           ),
-                trailing: IconButton(
+                trailing: _AnimatedRefreshButton(
                   tooltip: 'Refresh rates'.tr(context),
                   onPressed: viewModel.refreshRates,
-                  icon: const Icon(Icons.refresh),
                 ),
               ),
               _SettingRow(
@@ -450,8 +449,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 return ClipRect(
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 240),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
+                    reverseDuration: const Duration(milliseconds: 180),
+                    switchInCurve: emphasizedDecelerate,
+                    switchOutCurve: exitAccelerate,
                     layoutBuilder:
                         (Widget? currentChild, List<Widget> previousChildren) =>
                             Stack(
@@ -801,8 +801,11 @@ class _ThemeSegmentedRowState extends State<_ThemeSegmentedRow> {
                                 ? -1
                                 : 1,
                           ),
-                          duration: interactionDuration(context),
-                          curve: interactionCurve,
+                          duration: motionDuration(
+                            context,
+                            const Duration(milliseconds: 200),
+                          ),
+                          curve: emphasizedDecelerate,
                           child: FractionallySizedBox(
                             widthFactor: 1 / columns,
                             heightFactor: 1 / rows,
@@ -1014,8 +1017,11 @@ class _SnapshotCadenceSegmentedRowState
                   Positioned.fill(
                     child: AnimatedAlign(
                       alignment: AlignmentDirectional(alignmentX, 0),
-                      duration: interactionDuration(context),
-                      curve: interactionCurve,
+                      duration: motionDuration(
+                        context,
+                        const Duration(milliseconds: 200),
+                      ),
+                      curve: emphasizedDecelerate,
                       child: FractionallySizedBox(
                         widthFactor: 1 / 3,
                         heightFactor: 1.0,
@@ -1105,6 +1111,44 @@ class _SnapshotCadenceSegmentedRowState
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _AnimatedRefreshButton extends StatefulWidget {
+  const _AnimatedRefreshButton({
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  State<_AnimatedRefreshButton> createState() => _AnimatedRefreshButtonState();
+}
+
+class _AnimatedRefreshButtonState extends State<_AnimatedRefreshButton> {
+  double _turns = 0;
+
+  void _handlePressed() {
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _turns += 1);
+    }
+    widget.onPressed();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: widget.tooltip,
+      onPressed: _handlePressed,
+      icon: AnimatedRotation(
+        turns: _turns,
+        duration: motionDuration(context, const Duration(milliseconds: 420)),
+        curve: emphasizedDecelerate,
+        child: const Icon(Icons.refresh),
       ),
     );
   }

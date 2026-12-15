@@ -22,7 +22,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Canonical interactive UX prototype for Okanzo: net worth trend chart (#68), themes, standardized branding, Quiet Overview Home, Canvas & Guide holding flows, Statistics, Portfolios, Settings, and App Lock.">
-<title>Okanzo — Living UX Prototype (v1.7.1 · Issue #68 Trend)</title>
+<title>Okanzo — Living UX Prototype (v1.8.0 · Purposeful Motion)</title>
 <style>
 :root {
   color-scheme: light;
@@ -38,6 +38,8 @@
   --move: 220ms;
   --morph: 360ms;
   --ease-out: cubic-bezier(0.215, 0.61, 0.355, 1);
+  --ease-emph-decel: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-exit: cubic-bezier(0.55, 0.055, 0.675, 0.19);
   --ease-emph: cubic-bezier(0.05, 0.7, 0.1, 1.0);
 }
 body[data-reduced-motion="true"] {
@@ -51,6 +53,20 @@ body[data-reduced-motion="true"] *::after,
 body[data-reduced-motion="true"] *::backdrop {
   animation-duration: 0.01ms !important;
   transition-duration: 0ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  body:not([data-reduced-motion="false"]) {
+    --quick: 0ms;
+    --move: 0ms;
+    --morph: 0ms;
+  }
+  body:not([data-reduced-motion="false"]) *,
+  body:not([data-reduced-motion="false"]) *::before,
+  body:not([data-reduced-motion="false"]) *::after,
+  body:not([data-reduced-motion="false"]) *::backdrop {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0ms !important;
+  }
 }
 * { box-sizing: border-box; }
 body {
@@ -627,6 +643,7 @@ body[data-resolved-theme="dark"] .tone-tile.is-neg { background: color-mix(in sr
 .cov-item { display: inline-flex; align-items: center; gap: 6px; }
 .cov-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
 .cov-neg-note { display: block; margin-top: 4px; font-size: 0.7em; font-weight: 600; color: var(--neg); }
+.cov-neg-note[hidden] { display: none; }
 
 /* Issue #68: Periodic Snapshots & Scrubbable Net Worth Trend Chart */
 .nw-trend-strip {
@@ -733,7 +750,7 @@ body[data-resolved-theme="dark"] .tone-tile.is-neg { background: color-mix(in sr
 .trend-dot-core { fill: var(--trend-line); stroke: var(--surface); stroke-width: 2.2; }
 .trend-dot-sub { stroke: var(--surface); stroke-width: 1.6; }
 .trend-y-label {
-  fill: var(--muted); font-size: 9.5px; font-weight: 500;
+  fill: var(--muted); stroke: none; font-size: 9.5px; font-weight: 500;
   font-variant-numeric: tabular-nums; text-anchor: end;
 }
 .trend-axis-row {
@@ -741,18 +758,24 @@ body[data-resolved-theme="dark"] .tone-tile.is-neg { background: color-mix(in sr
   padding: 4px 4px 0; font-size: 0.64em; color: var(--muted);
 }
 .trend-ranges {
-  display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+  position: relative; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
   margin-top: 12px; padding: 3.5px; border-radius: 13px;
   background: var(--surface); border: 1px solid var(--line);
 }
+.trend-ranges-thumb {
+  position: absolute; top: 3.5px; bottom: 3.5px; inset-inline-start: 3.5px;
+  width: calc((100% - 7px) / 5); border-radius: 9.5px; background: var(--tint);
+  transition: transform 200ms var(--ease-emph-decel); pointer-events: none;
+}
 .trend-range-btn {
+  position: relative; z-index: 1;
   min-height: 32px; padding: 5px 4px; border-radius: 9.5px;
   font-size: 0.72em; font-weight: 600; color: var(--muted);
-  transition: background var(--quick) ease, color var(--quick) ease;
+  transition: color var(--quick) ease;
 }
 .trend-range-btn:hover { color: var(--ink); }
 .trend-range-btn[aria-pressed="true"] {
-  background: var(--tint); color: var(--on-tint);
+  background: transparent; color: var(--on-tint); opacity: 1;
 }
 .trend-range-btn.is-short { opacity: 0.62; }
 .trend-foot-note {
@@ -1195,11 +1218,138 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
 .switcher-label { min-width: 152px; text-align: center; padding: 0 12px; font-size: 12px; font-weight: 600; }
 .switcher-label small { display: block; color: #B9CBB5; font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; }
 .live-region { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-#app.enter-view .page { animation: enter-view var(--move) var(--ease-out); }
-@keyframes enter-view { from { opacity: 0.62; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+#app.enter-view .page { animation: enter-view var(--move) var(--ease-emph-decel); }
+#app.enter-forward .page { animation: enter-forward var(--move) var(--ease-emph-decel); }
+#app.enter-back .page { animation: enter-back var(--move) var(--ease-emph-decel); }
+[dir="rtl"] #app.enter-forward .page { animation: enter-back var(--move) var(--ease-emph-decel); }
+[dir="rtl"] #app.enter-back .page { animation: enter-forward var(--move) var(--ease-emph-decel); }
+@keyframes enter-view { from { opacity: 0.58; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes enter-forward { from { opacity: 0.58; transform: translate(14px, 6px); } to { opacity: 1; transform: translate(0, 0); } }
+@keyframes enter-back { from { opacity: 0.58; transform: translate(-14px, 6px); } to { opacity: 1; transform: translate(0, 0); } }
+
+/* Purposeful Motion across all windows (1:1 parity with lib/ui/theme/motion.dart) */
+.balance-settle { animation: balance-settle 220ms var(--ease-emph-decel); }
+.balance-reveal { animation: balance-reveal 220ms var(--ease-emph-decel); transform-origin: left center; }
+[dir="rtl"] .balance-reveal { transform-origin: right center; }
+@keyframes balance-settle { from { opacity: 0.35; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes balance-reveal { from { opacity: 0.35; transform: scale(0.97); } to { opacity: 1; transform: scale(1); } }
+.eye-morph svg { animation: eye-pop 180ms var(--ease-emph-decel); }
+@keyframes eye-pop { from { opacity: 0.4; transform: scale(0.82); } to { opacity: 1; transform: scale(1); } }
+
+.group-chev { transition: transform 200ms var(--ease-emph-decel); }
+.group-toggle[aria-expanded="true"] .group-chev { transform: rotate(180deg); }
+.cat-accordion {
+  display: grid; grid-template-rows: 0fr; opacity: 0;
+  transition: grid-template-rows 200ms var(--ease-emph-decel), opacity 180ms ease;
+}
+.cat-accordion.is-open { grid-template-rows: 1fr; opacity: 1; }
+.cat-accordion-inner { overflow: hidden; min-height: 0; }
+.cat-accordion.is-open .holding-row {
+  animation: row-stagger 190ms var(--ease-emph-decel) backwards;
+  animation-delay: calc(min(var(--row-i, 0), 5) * 24ms);
+}
+@keyframes row-stagger { from { opacity: 0.2; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+.holdings-axis-forward { animation: enter-forward 220ms var(--ease-emph-decel); }
+.holdings-axis-back { animation: enter-back 220ms var(--ease-emph-decel); }
+[dir="rtl"] .holdings-axis-forward { animation: enter-back 220ms var(--ease-emph-decel); }
+[dir="rtl"] .holdings-axis-back { animation: enter-forward 220ms var(--ease-emph-decel); }
+
+.trend-line-net.is-drawing {
+  stroke-dasharray: 1400; stroke-dashoffset: 0;
+  animation: trend-ink-draw 420ms var(--ease-emph-decel) backwards;
+}
+.trend-area-draw { animation: trend-area-in 380ms ease 60ms backwards; }
+.trend-series-fade { animation: trend-area-in 220ms var(--ease-emph-decel) backwards; }
+@keyframes trend-ink-draw { from { stroke-dashoffset: 1400; } to { stroke-dashoffset: 0; } }
+@keyframes trend-area-in { from { opacity: 0; } to { opacity: 1; } }
+
+.donut-bloom .donut-fan-mask {
+  stroke-dasharray: 460 460; stroke-dashoffset: 0;
+  animation: donut-fan-sweep 420ms var(--ease-emph-decel) backwards;
+}
+.donut-slice {
+  transition: stroke-width 200ms var(--ease-emph-decel), opacity 200ms var(--ease-emph-decel);
+}
+.donut-center-anim { animation: balance-settle 200ms var(--ease-emph-decel); }
+@keyframes donut-fan-sweep { from { stroke-dashoffset: 460; } to { stroke-dashoffset: 0; } }
+
+.portfolio-card {
+  transition: border-color 220ms var(--ease-emph-decel), background-color 220ms var(--ease-emph-decel), box-shadow 220ms var(--ease-emph-decel);
+}
+.portfolio-badge-in { animation: eye-pop 200ms var(--ease-emph-decel); }
+
+.fx-spin svg { animation: fx-turn 420ms var(--ease-emph-decel); }
+@keyframes fx-turn { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+.app-dialog[open] { animation: dialog-in 200ms var(--ease-emph-decel); }
+@keyframes dialog-in { from { opacity: 0.4; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+.share-bar-fill { transform-origin: left center; animation: bar-grow 340ms var(--ease-emph-decel); }
+[dir="rtl"] .share-bar-fill { transform-origin: right center; }
+@keyframes bar-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+.check-badge {
+  display: inline-grid; place-items: center; width: 22px; height: 22px;
+  border-radius: 50%; background: var(--tint); color: var(--on-tint); flex-shrink: 0;
+}
+.check-badge.is-liab { background: var(--neg-soft); color: var(--neg); }
+.check-badge svg { width: 14px; height: 14px; }
+.check-badge path {
+  stroke-dasharray: 32; stroke-dashoffset: 0;
+  animation: check-stroke 340ms var(--ease-emph-decel) backwards;
+}
+@keyframes check-stroke { from { stroke-dashoffset: 32; } to { stroke-dashoffset: 0; } }
+
+.lock-stack { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.lock-shell-under { display: flex; flex-direction: column; flex: 1; min-height: 0; visibility: hidden; pointer-events: none; }
+.lock-shell-under.is-revealed { visibility: visible; pointer-events: auto; }
+.lock-gate-overlay {
+  position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column;
+  background: var(--bg);
+}
+.lock-gate-enter { animation: lock-enter 280ms var(--ease-emph-decel); }
+.lock-gate-parting {
+  animation: lock-part 220ms var(--ease-emph-decel) forwards;
+  pointer-events: none;
+}
+.lock-vault-shake { animation: vault-shake 260ms ease-out; }
+@keyframes lock-enter { from { opacity: 0.4; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes lock-part { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(1.035); } }
+@keyframes vault-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  50% { transform: translateX(5px); }
+  80% { transform: translateX(-3px); }
+}
+
+.cadence-seg {
+  position: relative; display: grid; grid-template-columns: repeat(3, 1fr);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 3px;
+}
+.cadence-thumb {
+  position: absolute; top: 3px; bottom: 3px; inset-inline-start: 3px;
+  width: calc((100% - 6px) / 3); border-radius: 11px; background: var(--panel);
+  transition: transform 200ms var(--ease-emph-decel); pointer-events: none;
+}
+.cadence-seg button {
+  position: relative; z-index: 1; min-height: 40px; border-radius: 11px;
+  font-size: 0.76em; color: var(--muted); font-weight: 500;
+}
+.cadence-seg button[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
+
+.motion-lab-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.motion-lab-btn {
+  padding: 8px 9px; border-radius: 9px; background: #FFFFFF;
+  border: 1px solid var(--lab-line); text-align: left; font-size: 11.5px; font-weight: 600;
+  display: flex; align-items: center; gap: 6px; color: var(--lab-ink);
+}
+.motion-lab-btn:hover { background: var(--lab-sage); border-color: #9BB89E; }
+.motion-lab-btn svg { width: 14px; height: 14px; color: var(--lab-pine); }
+
 @media (max-width: 1200px) {
   .studio { grid-template-columns: 1fr; justify-items: center; }
   .studio > section, .studio > aside { width: 100%; max-width: 724px; }
+  .device-wrap { order: -1; }
 }
 </style>
 </head>
@@ -1277,7 +1427,7 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
   <div class="brand-cluster">
     <span class="okanzo-mark" style="width:30px;height:30px"><svg aria-hidden="true"><use href="#okanzo-emblem"/></svg></span>
     <span class="brand-name">Okanzo</span>
-    <span class="brand-sub">Living UX Prototype · v1.7.1 + Issue #68 Net Worth Trend</span>
+    <span class="brand-sub">Living UX Prototype · v1.8.0 · Purposeful Motion Across All Windows</span>
   </div>
   <div class="header-pills">
     <button class="q-pill" id="pill-orient" data-action="toggle-orient" aria-pressed="false">Phone (&lt;600dp)</button>
@@ -1289,46 +1439,63 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
 </header>
 
 <main class="studio">
-  <section aria-label="Navigation & design variants">
+  <section aria-label="Navigation & purposeful motion walkthrough">
     <div class="panel-card" style="border-color:#9BB89E;background:linear-gradient(180deg,#F5F9F2 0%,var(--lab-surface) 44%)">
-      <p class="eyebrow" style="color:var(--lab-pine)">Issue #68 · Active Prototype</p>
-      <h2>Net Worth Trend &amp; Snapshots</h2>
-      <p>Scrubbable local snapshot history for net worth, assets, and liabilities. Compare placement options and edge states before implementation.</p>
+      <h2>Purposeful Motion (Baseline UI)</h2>
+      <p>Okanzo's exact baseline look across Sage Polish, Sculpted, and Liquid Glass — upgraded with calm, reduced-motion-safe animations in every window (1:1 parity with <code>lib/ui/theme/motion.dart</code>).</p>
 
-      <span class="screen-map-lbl">1. Placement Option</span>
-      <div class="concepts" aria-label="Choose trend chart placement">
-        <button class="concept" data-action="trend-placement" data-value="hybrid" aria-pressed="true">
-          <span class="concept-key">1</span>
-          <span><strong>Hybrid (recommended)</strong><small>Quiet sparkline strip on Home + full scrubbable Trend Card at top of Statistics</small></span>
-        </button>
-        <button class="concept" data-action="trend-placement" data-value="home-hero" aria-pressed="false">
-          <span class="concept-key">2</span>
-          <span><strong>Home Hero live-scrub</strong><small>Curve inside NetWorthCard; scrubbing updates headline, tiles &amp; coverage bar live</small></span>
-        </button>
-        <button class="concept" data-action="trend-placement" data-value="home-card" aria-pressed="false">
-          <span class="concept-key">3</span>
-          <span><strong>Home collapsible card</strong><small>Dedicated expandable Trend Card beneath NetWorthCard + full view on Statistics</small></span>
-        </button>
+      <span class="screen-map-lbl">Test Motion Across Every Window</span>
+      <div class="motion-lab-grid">
+        <button class="motion-lab-btn" data-action="toggle-home-curr"><svg aria-hidden="true"><use href="#i-refresh"/></svg>Home INR ↔ USD</button>
+        <button class="motion-lab-btn" data-action="hide"><svg aria-hidden="true"><use href="#i-eye-off"/></svg>Privacy Veil</button>
+        <button class="motion-lab-btn" data-action="jump" data-value="statistics"><svg aria-hidden="true"><use href="#i-chart"/></svg>Trend &amp; Donuts</button>
+        <button class="motion-lab-btn" data-action="jump" data-value="portfolios"><svg aria-hidden="true"><use href="#i-folder"/></svg>Portfolio Morph</button>
+        <button class="motion-lab-btn" data-action="scenario" data-kind="asset" data-type="stock"><svg aria-hidden="true"><use href="#i-trend"/></svg>Editor Tabs</button>
+        <button class="motion-lab-btn" data-action="demo-saved-glance"><svg aria-hidden="true"><use href="#i-check"/></svg>Saved Checkmark</button>
+        <button class="motion-lab-btn" data-action="jump-settings" data-value="data"><svg aria-hidden="true"><use href="#i-settings"/></svg>Settings &amp; FX</button>
+        <button class="motion-lab-btn" data-action="jump" data-value="lock"><svg aria-hidden="true"><use href="#i-lock"/></svg>Vault Unlock</button>
+        <button class="motion-lab-btn" style="grid-column:1 / -1" data-action="lock-fail-demo"><svg aria-hidden="true"><use href="#i-info"/></svg>Simulate Lock Failure Shake</button>
       </div>
+      <p style="margin:8px 0 0;font-size:11.5px">Privacy invariant: turning <em>Hide balances</em> on conceals figures instantaneously (0ms); revealing, flipping currency, switching tabs, expanding categories, scrubbing charts, and unlocking part smoothly with exponential ease-out.</p>
+    </div>
 
-      <span class="screen-map-lbl">2. History State / Edge Cases</span>
-      <div class="lab-pill-row" id="history-presets">
-        <button class="lab-mini-btn" data-action="history-preset" data-value="rich" aria-pressed="true">18M Rich</button>
-        <button class="lab-mini-btn" data-action="history-preset" data-value="short" aria-pressed="false">3 Weeks</button>
-        <button class="lab-mini-btn" data-action="history-preset" data-value="day1" aria-pressed="false">Day 1 (1 pt)</button>
-        <button class="lab-mini-btn" data-action="history-preset" data-value="empty" aria-pressed="false">Empty (0 pts)</button>
-        <button class="lab-mini-btn" data-action="history-preset" data-value="negative" aria-pressed="false">Crosses Zero</button>
-        <button class="lab-mini-btn" data-action="history-preset" data-value="mixed-fx" aria-pressed="false">FX Change (USD→INR)</button>
-      </div>
+    <div class="panel-card">
+      <details class="design-notes">
+        <summary>Net Worth Trend &amp; Snapshot Lab (#68)</summary>
+        <span class="screen-map-lbl">1. Placement Option</span>
+        <div class="concepts" aria-label="Choose trend chart placement">
+          <button class="concept" data-action="trend-placement" data-value="hybrid" aria-pressed="true">
+            <span class="concept-key">1</span>
+            <span><strong>Hybrid (recommended)</strong><small>Quiet sparkline strip on Home + full scrubbable Trend Card at top of Statistics</small></span>
+          </button>
+          <button class="concept" data-action="trend-placement" data-value="home-hero" aria-pressed="false">
+            <span class="concept-key">2</span>
+            <span><strong>Home Hero live-scrub</strong><small>Curve inside NetWorthCard; scrubbing updates headline, tiles &amp; coverage bar live</small></span>
+          </button>
+          <button class="concept" data-action="trend-placement" data-value="home-card" aria-pressed="false">
+            <span class="concept-key">3</span>
+            <span><strong>Home collapsible card</strong><small>Dedicated expandable Trend Card beneath NetWorthCard + full view on Statistics</small></span>
+          </button>
+        </div>
 
-      <span class="screen-map-lbl">3. Quick Checks &amp; Live Upsert</span>
-      <div class="lab-pill-row">
-        <button class="lab-mini-btn" id="lab-toggle-series" data-action="toggle-trend-series" aria-pressed="false">Overlay Assets &amp; Liab</button>
-        <button class="lab-mini-btn" id="lab-toggle-hide" data-action="hide" aria-pressed="false">Hide balances</button>
-        <button class="lab-mini-btn" id="lab-toggle-simple" data-action="toggle-simple-nw" aria-pressed="true">Simple net worth</button>
-        <button class="lab-mini-btn" data-action="simulate-next-day">+1 Day Snapshot</button>
-      </div>
-      <p style="margin:4px 0 0;font-size:11px">Tip: Edit or add a holding on Home to watch today's snapshot upsert automatically without duplicating the day bucket.</p>
+        <span class="screen-map-lbl">2. History State / Edge Cases</span>
+        <div class="lab-pill-row" id="history-presets">
+          <button class="lab-mini-btn" data-action="history-preset" data-value="rich" aria-pressed="true">18M Rich</button>
+          <button class="lab-mini-btn" data-action="history-preset" data-value="short" aria-pressed="false">3 Weeks</button>
+          <button class="lab-mini-btn" data-action="history-preset" data-value="day1" aria-pressed="false">Day 1 (1 pt)</button>
+          <button class="lab-mini-btn" data-action="history-preset" data-value="empty" aria-pressed="false">Empty (0 pts)</button>
+          <button class="lab-mini-btn" data-action="history-preset" data-value="negative" aria-pressed="false">Crosses Zero</button>
+          <button class="lab-mini-btn" data-action="history-preset" data-value="mixed-fx" aria-pressed="false">FX Change (USD→INR)</button>
+        </div>
+
+        <span class="screen-map-lbl">3. Quick Checks &amp; Live Upsert</span>
+        <div class="lab-pill-row">
+          <button class="lab-mini-btn" id="lab-toggle-series" data-action="toggle-trend-series" aria-pressed="false">Overlay Assets &amp; Liab</button>
+          <button class="lab-mini-btn" id="lab-toggle-hide" data-action="hide" aria-pressed="false">Hide balances</button>
+          <button class="lab-mini-btn" id="lab-toggle-simple" data-action="toggle-simple-nw" aria-pressed="true">Simple net worth</button>
+          <button class="lab-mini-btn" data-action="simulate-next-day">+1 Day Snapshot</button>
+        </div>
+      </details>
     </div>
 
     <div class="panel-card">
@@ -1482,7 +1649,7 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
 
 <script>
 'use strict';
-const APP_VERSION = '1.7.1';
+const APP_VERSION = '1.8.0';
 const ASSETS = [
   {id:'stock',label:'Stock',icon:'trend',mode:'market',hint:'Company shares'},
   {id:'mutualFund',label:'Mutual fund / ETF',icon:'grid',mode:'market',hint:'Funds and indexes'},
@@ -1705,7 +1872,7 @@ const state = {
   appLockEnabled:false,
   blockScreenshots:false,
   language:'system',
-  reducedMotion:window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  reducedMotion:params.has('reducedMotion')?params.get('reducedMotion')==='1':window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   fxUpdatedLabel:'Updated 6m ago',
   snapshotCadence:'daily',
   homeTab:'asset',
@@ -1758,6 +1925,8 @@ const GUIDED_TOUR_STEPS = [
   {target:'privacy',screen:'home',icon:'eye',title:'Hide balances',message:'Tap the eye to hide balances. Settings has app lock, encrypted backups, and this tour.',selector:'.networth-card',tapSelector:'[data-action="hide"]'}
 ];
 const guidedTour = {active:false,index:0,acted:false,snapshot:null,focus:null,focusId:'',selection:null,scrollTop:0,timer:null,frame:null,observer:null};
+const motion = {navDir:0,balanceKind:'',homeTabDir:0,drawTrend:true,bloomDonut:true,donutCenterChart:'',eyePop:false,fxSpin:false,lockError:'',lockEnter:false};
+const TAB_ORDER = {home:0,statistics:1,portfolios:2};
 let pendingAction = null;
 let pickerConfig = null;
 let dialogReturnFocus = null;
@@ -2208,9 +2377,9 @@ function renderTrendPlotHtml(chartId,points,dispCurr,{compact=false,isHero=false
           ${!state.hidden?`<text class="trend-y-label" x="${(W-2).toFixed(1)}" y="${(y+3).toFixed(1)}">${escapeHTML(formatCompactAmountRaw(v,dispCurr))}</text>`:''}`;
       }).join('')}
       ${hasZeroLine?`<line class="trend-zero-line" x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${(W-padR).toFixed(1)}" y2="${zeroY.toFixed(1)}"/>`:''}
-      <path d="${netArea}" fill="url(#${gradId})" stroke="none"/>
-      ${showSeries?`<path class="trend-line-assets" d="${assetLine}"/><path class="trend-line-liab" d="${liabLine}"/>`:''}
-      <path class="trend-line-net" d="${netLine}"/>
+      <path class="${motion.drawTrend?'trend-area-draw':''}" d="${netArea}" fill="url(#${gradId})" stroke="none"/>
+      ${showSeries?`<path class="trend-line-assets trend-series-fade" d="${assetLine}"/><path class="trend-line-liab trend-series-fade" d="${liabLine}"/>`:''}
+      <path class="trend-line-net${motion.drawTrend?' is-drawing':''}" d="${netLine}"/>
       <line class="trend-crosshair" id="trend-xhair-${chartId}" x1="${activeCoord.x.toFixed(1)}" y1="${padT}" x2="${activeCoord.x.toFixed(1)}" y2="${baselineY.toFixed(1)}" style="opacity:${pinnedIdx!==null?0.75:0}"/>
       ${showSeries?`<circle class="trend-dot-sub" id="trend-dot-a-${chartId}" cx="${activeA.x.toFixed(1)}" cy="${activeA.y.toFixed(1)}" r="3.6" fill="var(--pos)" style="opacity:${pinnedIdx!==null?1:0}"/>
         <circle class="trend-dot-sub" id="trend-dot-l-${chartId}" cx="${activeL.x.toFixed(1)}" cy="${activeL.y.toFixed(1)}" r="3.6" fill="var(--neg)" style="opacity:${pinnedIdx!==null?1:0}"/>`:''}
@@ -2225,7 +2394,10 @@ function renderTrendPlotHtml(chartId,points,dispCurr,{compact=false,isHero=false
   </div>`;
 }
 function renderTrendRanges(totalSpanDays) {
+  const activeIdx=Math.max(0,TREND_RANGES.findIndex(r=>r.id===state.trendRange));
+  const rtlSign=state.language==='ar'?-1:1;
   return `<div class="trend-ranges" role="group" aria-label="Trend time range">
+    <span class="trend-ranges-thumb" aria-hidden="true" style="transform:translateX(${activeIdx*100*rtlSign}%)"></span>
     ${TREND_RANGES.map(r=>{
       const short=r.days&&totalSpanDays<r.days-2;
       return `<button class="trend-range-btn${short?' is-short':''}" type="button" data-action="trend-range" data-value="${r.id}" aria-pressed="${state.trendRange===r.id}">${r.label}</button>`;
@@ -2444,7 +2616,7 @@ function homeAppBar() {
       ${portfolioPillMenu(useRail,true)}
     </div>
     <div class="header-actions">
-      <button class="icon-button" data-action="hide" aria-label="${state.hidden?'Show':'Hide'} balances" aria-pressed="${state.hidden}">${icon(state.hidden?'eye-off':'eye')}</button>
+      <button class="icon-button${motion.eyePop?' eye-morph':''}" data-action="hide" aria-label="${state.hidden?'Show':'Hide'} balances" aria-pressed="${state.hidden}">${icon(state.hidden?'eye-off':'eye')}</button>
       <button class="icon-button" data-action="open-settings" aria-label="Settings">${icon('settings')}</button>
     </div>
   </header>`;
@@ -2453,7 +2625,7 @@ function statisticsAppBar() {
   return `<header class="app-header">
     <div class="header-title-row">${portfolioPillMenu(true,false)}</div>
     <div class="header-actions">
-      <button class="icon-button" data-action="hide" aria-label="${state.hidden?'Show':'Hide'} balances" aria-pressed="${state.hidden}">${icon(state.hidden?'eye-off':'eye')}</button>
+      <button class="icon-button${motion.eyePop?' eye-morph':''}" data-action="hide" aria-label="${state.hidden?'Show':'Hide'} balances" aria-pressed="${state.hidden}">${icon(state.hidden?'eye-off':'eye')}</button>
       <button class="icon-button" data-action="open-settings" aria-label="Settings">${icon('settings')}</button>
     </div>
   </header>`;
@@ -2463,7 +2635,7 @@ function tabAppBar(title,extraAction='') {
     <h1 class="header-screen-title">${escapeHTML(title)}</h1>
     <div class="header-actions">
       ${extraAction}
-      <button class="icon-button" data-action="hide" aria-label="${state.hidden?'Show':'Hide'} balances" aria-pressed="${state.hidden}">${icon(state.hidden?'eye-off':'eye')}</button>
+      <button class="icon-button${motion.eyePop?' eye-morph':''}" data-action="hide" aria-label="${state.hidden?'Show':'Hide'} balances" aria-pressed="${state.hidden}">${icon(state.hidden?'eye-off':'eye')}</button>
       <button class="icon-button" data-action="open-settings" aria-label="Settings">${icon('settings')}</button>
     </div>
   </header>`;
@@ -2554,16 +2726,16 @@ function homeGroups(dispCurr,sectionTotal) {
         <span class="tile-icon${isLiab?' is-liab':''}">${onlyMetal?metalIcon(onlyMetal):icon(type.icon)}</span>
         <span class="grow"><strong>${escapeHTML(label)}</strong><small class="tabular">${escapeHTML(subParts.join(' · '))}</small></span>
         <span class="group-total">${state.hidden?'••••':pending===holdings.length?'Price pending':money(total,dispCurr)}</span>
-        ${icon(expanded?'up-chev':'down-chev')}
+        ${icon('down-chev','group-chev')}
       </button>
-      ${expanded||demoCategory?`${demoCategory?`<div class="tour-category-reveal${expanded?' is-open':''}" id="${id}"><div class="tour-category-inner">`:''}<div class="group-holdings"${demoCategory?'':` id="${id}"`}>
+      ${demoCategory?`<div class="tour-category-reveal${expanded?' is-open':''}" id="${id}"><div class="tour-category-inner">`:`<div class="cat-accordion${expanded?' is-open':''}" id="${id}"${expanded?'':' inert'}><div class="cat-accordion-inner">`}<div class="group-holdings">
         <div class="group-list-heading">
           <span>Your holdings</span>
           <button class="icon-button compact" data-action="group-options" data-value="${type.id}" aria-label="Sort or arrange ${escapeHTML(label.toLowerCase())}">${icon('more')}</button>
         </div>
-        ${holdings.map(h=>{
+        ${holdings.map((h,rIdx)=>{
           const sub=holdingItemSubtitle(h,dispCurr);
-          return `<div class="holding-row" data-holding="${h.id}">
+          return `<div class="holding-row" data-holding="${h.id}" style="--row-i:${rIdx}">
             <button class="holding-open" data-action="holding-details" data-id="${h.id}">
               ${h.metal?metalIcon(h.metal):''}
               <span class="grow">
@@ -2574,7 +2746,7 @@ function homeGroups(dispCurr,sectionTotal) {
             </button>
           </div>`;
         }).join('')}
-      </div>${demoCategory?'</div></div>':''}`:`<div id="${id}" hidden></div>`}
+      </div></div></div>
     </section>`;
   }).join('');
   return rendered;
@@ -2671,6 +2843,7 @@ function homeView() {
             <span class="curr-pill-seg${state.showUsdOnHome?' is-active':''}">USD</span>
           </button>`}
       </div>
+      <div class="${motion.balanceKind&&!state.hidden?motion.balanceKind:''}">
       <div class="networth-val${isNeg?' is-negative':''}" id="nw-hero-val">${showHeadline()}</div>
       ${isHeroTrend&&hasCurve?`<div class="nw-hero-delta-row"><span class="trend-delta ${heroDelta.tone}" id="nw-hero-delta">${heroDelta.html}</span><span class="subtle" id="nw-hero-delta-ctx" style="margin:0">${escapeHTML(heroDelta.subNote||(pinnedIdx!==null?`Since ${formatShortDate(rangePts[0].date,{allowToday:false})}`:state.trendRange==='All'?'All time':`Past ${state.trendRange}`))}</span></div>`:''}
       ${t.unpriced?`<p class="subtle">Excludes ${t.unpriced} unpriced holding${t.unpriced===1?'':'s'}</p>`:''}
@@ -2684,6 +2857,7 @@ function homeView() {
           <div class="tone-tile-head"><span class="tone-badge">${icon('down')}</span><span>Liabilities</span></div>
           <strong id="nw-hero-liab">${showTile(shown.liabilities)}</strong>
         </div>
+      </div>
       </div>
       ${showCoverage?`<div class="coverage-wrap">
         <div class="coverage-bar" aria-hidden="true">
@@ -2736,7 +2910,7 @@ function homeView() {
           <strong>No matching holdings</strong>
           <p>Try another name, ticker, or currency code.</p>
         </div>`
-      :`<div class="app-card holdings">${groupsHtml}</div>`}
+      :`<div class="app-card holdings${motion.homeTabDir>0?' holdings-axis-forward':motion.homeTabDir<0?' holdings-axis-back':''}">${groupsHtml}</div>`}
   </div></div>
   <div class="home-backdrop" id="home-backdrop" data-action="close-add" aria-hidden="true"></div>
   <footer class="home-bottom"${guidedTour.active&&guidedTour.index===4&&state.expanded[groupKey('asset','stock')]?' hidden':''}>${addHoldingControl()}</footer>`;
@@ -2752,21 +2926,25 @@ function donutCard(chartKey,title,subtitle,slices,totalVal,{defaultCenterLabel='
   const active=slices.find(s=>s.id===selectedId)||null;
   const r=68,circ=2*Math.PI*r;
   let offset=0;
-  const arcs=slices.map(s=>{
+  const arcs=slices.map((s,idx)=>{
     const len=(s.value/totalVal)*circ;
     const isSel=active?.id===s.id;
-    const arc=`<circle class="donut-slice" data-action="select-slice" data-chart="${chartKey}" data-value="${s.id}" cx="92" cy="92" r="${r}" stroke="${s.color}" stroke-width="${isSel?24:18}" stroke-dasharray="${Math.max(0,len-2)} ${circ}" stroke-dashoffset="${-offset}" style="opacity:${active&&!isSel?0.42:1}"/>`;
+    const arc=`<circle class="donut-slice" style="--slice-i:${idx};opacity:${active&&!isSel?0.30:1}" data-action="select-slice" data-chart="${chartKey}" data-value="${s.id}" cx="92" cy="92" r="${r}" stroke="${s.color}" stroke-width="${isSel?24:18}" stroke-dasharray="${Math.max(0,len-2)} ${circ}" stroke-dashoffset="${-offset}"/>`;
     offset+=len;
     return arc;
   }).join('');
+  const maskId=`donut-mask-${chartKey}`;
   const centerLabel=active?active.label:defaultCenterLabel;
   const centerAmt=state.hidden?maskedHeadline(state.baseCurrency):money(active?active.value:defaultCenterVal,state.baseCurrency);
   return `<section class="app-card" style="margin-bottom:16px;overflow:hidden${isLiab?';border-color:color-mix(in srgb,var(--line),var(--neg) 30%)':''}">
     <div style="padding:18px 20px 0"><h2 style="margin:0;font-size:1.06em;font-weight:600">${escapeHTML(title)}</h2><small class="muted" style="font-size:0.74em">${escapeHTML(subtitle)}</small></div>
     <div class="donut-wrap">
-      <div class="donut-stage">
-        <svg viewBox="0 0 184 184" role="img" aria-label="${escapeHTML(title)} chart">${arcs}</svg>
-        <div class="donut-center"><small>${escapeHTML(centerLabel)}</small><strong>${centerAmt}</strong>${active&&!state.hidden?`<small>${centerPercentage(active.value/totalVal)}</small>`:''}</div>
+      <div class="donut-stage${motion.bloomDonut?' donut-bloom':''}">
+        <svg viewBox="0 0 184 184" role="img" aria-label="${escapeHTML(title)} chart">
+          <defs><mask id="${maskId}"><circle class="donut-fan-mask" cx="92" cy="92" r="${r}" fill="none" stroke="#FFFFFF" stroke-width="34"/></mask></defs>
+          <g mask="url(#${maskId})">${arcs}</g>
+        </svg>
+        <div class="donut-center${motion.donutCenterChart===chartKey?' donut-center-anim':''}"><small>${escapeHTML(centerLabel)}</small><strong>${centerAmt}</strong>${active&&!state.hidden?`<small>${centerPercentage(active.value/totalVal)}</small>`:''}</div>
       </div>
     </div>
     <div class="legend-list">
@@ -2927,13 +3105,14 @@ function settingsView() {
       <div style="padding:16px;border-bottom:1px solid var(--line)">
         <strong style="display:block;font-size:0.84em;margin-bottom:2px">Snapshot frequency</strong>
         <small style="display:block;color:var(--muted);font-size:0.74em;margin-bottom:10px">How often local net worth snapshots are saved</small>
-        <div class="segmented" style="margin:0" role="group" aria-label="Snapshot frequency">
+        <div class="cadence-seg" role="group" aria-label="Snapshot frequency">
+          <span class="cadence-thumb" aria-hidden="true" style="transform:translateX(${Math.max(0,['daily','weekly','monthly'].indexOf(state.snapshotCadence))*100*(state.language==='ar'?-1:1)}%)"></span>
           ${[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']].map(([c,lbl])=>`<button data-action="set-snapshot-cadence" data-value="${c}" aria-pressed="${state.snapshotCadence===c}"><span>${lbl}</span></button>`).join('')}
         </div>
       </div>
       <div class="settings-row">
         <span class="grow"><strong>Exchange rates</strong><small>${escapeHTML(state.fxUpdatedLabel)}</small></span>
-        <button class="icon-button" data-action="refresh-fx" aria-label="Refresh rates">${icon('refresh')}</button>
+        <button class="icon-button${motion.fxSpin?' fx-spin':''}" data-action="refresh-fx" aria-label="Refresh rates">${icon('refresh')}</button>
       </div>
       <button class="settings-row" data-action="open-export">
         <span class="grow"><strong>Export portfolios</strong><small>Save an encrypted, password-protected backup</small></span>
@@ -2970,11 +3149,19 @@ function settingsView() {
 }
 
 function lockGateView() {
-  return `<div class="lock-gate">
-    ${okanzoVaultMark()}
-    <h1 class="page-title" style="font-size:1.5em;margin-bottom:6px">Okanzo is locked</h1>
-    <p class="app-copy" style="max-width:260px">Confirm with fingerprint, face, or device PIN to view your portfolios.</p>
-    <button class="primary" style="max-width:210px" data-action="unlock-gate">${icon('lock')}Unlock</button>
+  const useRail=state.orient==='landscape';
+  const underShell=`<div class="shell-frame ${useRail?'is-rail':'is-phone'}">${useRail?shellNavigation():''}<div class="root-page">${homeView()}</div>${useRail?'':shellNavigation()}</div>`;
+  return `<div class="lock-stack">
+    <div class="lock-shell-under" id="lock-shell-under" aria-hidden="true">${underShell}</div>
+    <div class="lock-gate-overlay" id="lock-gate-surface">
+      <div class="lock-gate${motion.lockEnter?' lock-gate-enter':''}">
+        <div class="${motion.lockError?'lock-vault-shake':''}">${okanzoVaultMark()}</div>
+        <h1 class="page-title" style="font-size:1.5em;margin-bottom:6px">Okanzo is locked</h1>
+        <p class="app-copy" style="max-width:260px">Unlock with your fingerprint or device PIN to view your net worth.</p>
+        ${motion.lockError?`<p class="subtle" style="color:var(--danger);font-weight:500;margin:0 0 14px">${escapeHTML(motion.lockError)}</p>`:''}
+        <button class="primary" style="max-width:210px" data-action="unlock-gate">${icon('lock')}Unlock</button>
+      </div>
+    </div>
   </div>`;
 }
 const EXCHANGE_EXAMPLES = {
@@ -3229,7 +3416,7 @@ function holdingGlanceContent(holding,{status,notice='',actions}) {
       <span class="badge-pill subtle-pill">${escapeHTML(provenance)}</span>
       <button class="icon-button detail-close" data-action="close-modal" aria-label="Close">${icon('close')}</button>
     </div>
-    ${status?`<p class="app-eyebrow" style="margin-top:4px">${escapeHTML(status)}</p>`:''}
+    ${status?`<div class="row" style="gap:8px;margin-top:4px"><span class="check-badge${holding.kind==='liability'?' is-liab':''}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span><p class="app-eyebrow" style="margin:0">${escapeHTML(status)}</p></div>`:''}
     <h2 id="dialog-title" style="margin:4px 0 2px">${escapeHTML(holding.name)}</h2>
     <p class="success-value tabular num-ltr">${holding.priced?escapeHTML(val(holding.amount)):'Price pending'}</p>
     ${shareRatio!==null&&!state.hidden?`<div style="margin:8px 0 12px"><div class="row between subtle"><span>Share of ${holding.kind==='asset'?'assets':'liabilities'}</span><strong class="tabular">${pct1(shareRatio)}</strong></div><div class="share-bar-track"><div class="share-bar-fill" style="width:${Math.min(100,shareRatio*100)}%"></div></div></div>`:''}
@@ -3576,7 +3763,13 @@ function render(keepScroll=false) {
   activeTrendScrub=null;
   const app=document.getElementById('app');
   const viewKey=state.screen==='editor'?`editor:${state.variant}:${state.phase}:${state.kind}`:state.screen==='settings'?`settings:${state.settingsSection||'root'}`:state.screen;
-  app.classList.toggle('enter-view',app.dataset.view!==viewKey);
+  const changedView=app.dataset.view!==viewKey;
+  app.classList.remove('enter-view','enter-forward','enter-back');
+  if(changedView){
+    if(motion.navDir>0)app.classList.add('enter-forward');
+    else if(motion.navDir<0)app.classList.add('enter-back');
+    else app.classList.add('enter-view');
+  }
   app.dataset.view=viewKey;
 
   const scroll=document.querySelector('.app-scroll');
@@ -3622,6 +3815,7 @@ function render(keepScroll=false) {
   if((state.busy||keepScroll)&&nextScroll)nextScroll.scrollTop=previousScroll;
   app.inert=guidedTour.active;
   if(guidedTour.active)renderGuidedTour();
+  motion.navDir=0;motion.balanceKind='';motion.homeTabDir=0;motion.drawTrend=false;motion.bloomDonut=false;motion.donutCenterChart='';motion.eyePop=false;motion.fxSpin=false;motion.lockEnter=false;
   exposeState();
 }
 
@@ -4072,10 +4266,10 @@ document.addEventListener('click',event=>{
   }
   else if(action==='toggle-trend-series'){state.trendShowSeries=!state.trendShowSeries;syncUrl();render(true);}
   else if(action==='simulate-next-day')simulateNextDay();
-  else if(action==='trend-range'){state.trendRange=value;state.trendPinnedIndex=null;syncUrl();render(true);}
+  else if(action==='trend-range'){state.trendRange=value;state.trendPinnedIndex=null;motion.drawTrend=true;syncUrl();render(true);}
   else if(action==='trend-reset-inspect'){state.trendPinnedIndex=null;render(true);}
-  else if(action==='toggle-home-trend-card'){state.trendHomeCardOpen=!state.trendHomeCardOpen;state.trendPinnedIndex=null;render(true);}
-  else if(action==='open-stats-trend'){state.screen='statistics';state.trendPinnedIndex=null;render();}
+  else if(action==='toggle-home-trend-card'){state.trendHomeCardOpen=!state.trendHomeCardOpen;state.trendPinnedIndex=null;motion.drawTrend=state.trendHomeCardOpen;render(true);}
+  else if(action==='open-stats-trend'){motion.navDir=1;motion.drawTrend=true;motion.bloomDonut=true;state.screen='statistics';state.trendPinnedIndex=null;render();}
   else if(action==='import-kind'){state.importKind=value;showImportDialog();}
   else if(action==='previous-variant'||action==='next-variant'){const k=Object.keys(CONCEPTS),i=k.indexOf(state.variant);switchVariant(k[(i+(action==='next-variant'?1:k.length-1))%k.length]);}
   else if(action==='toggle-orient'){state.orient=state.orient==='landscape'?'portrait':'landscape';syncUrl();render(true);}
@@ -4086,12 +4280,23 @@ document.addEventListener('click',event=>{
   }
   else if(action==='toggle-rtl'){state.language=state.language==='ar'?'system':'ar';render(true);}
   else if(action==='toggle-motion'){state.reducedMotion=!state.reducedMotion;render(true);}
-  else if(action==='jump'){closeDialog();state.addOpen=false;state.portfolioMenuOpen=false;state.portfolioCardMenu=null;state.settingsSection=null;state.screen=value;render();}
-  else if(action==='jump-settings'){closeDialog();state.addOpen=false;state.portfolioMenuOpen=false;state.screen='settings';state.settingsSection=value;render();}
-  else if(action==='navigate'){state.request++;state.busy=false;state.addOpen=false;state.portfolioMenuOpen=false;state.portfolioCardMenu=null;state.settingsSection=null;state.screen=value;render();}
-  else if(action==='open-settings'){state.settingsReturnScreen=state.screen;state.addOpen=false;state.portfolioMenuOpen=false;state.portfolioCardMenu=null;state.settingsSection=null;state.screen='settings';render();}
-  else if(action==='open-settings-sec'){state.settingsSection=value;render();}
-  else if(action==='settings-back'){if(state.settingsSection)state.settingsSection=null;else state.screen=state.settingsReturnScreen;render();}
+  else if(action==='jump'){
+    closeDialog();state.addOpen=false;state.portfolioMenuOpen=false;state.portfolioCardMenu=null;state.settingsSection=null;
+    if(value in TAB_ORDER&&state.screen in TAB_ORDER)motion.navDir=Math.sign(TAB_ORDER[value]-TAB_ORDER[state.screen]);
+    if(value==='statistics'){motion.drawTrend=true;motion.bloomDonut=true;}
+    if(value==='lock'){motion.lockError='';motion.lockEnter=true;}
+    state.screen=value;render();
+  }
+  else if(action==='jump-settings'){closeDialog();state.addOpen=false;state.portfolioMenuOpen=false;motion.navDir=1;state.screen='settings';state.settingsSection=value;render();}
+  else if(action==='navigate'){
+    state.request++;state.busy=false;state.addOpen=false;state.portfolioMenuOpen=false;state.portfolioCardMenu=null;state.settingsSection=null;
+    if(value in TAB_ORDER&&state.screen in TAB_ORDER)motion.navDir=Math.sign(TAB_ORDER[value]-TAB_ORDER[state.screen]);
+    if(value==='statistics'){motion.drawTrend=true;motion.bloomDonut=true;}
+    state.screen=value;render();
+  }
+  else if(action==='open-settings'){state.settingsReturnScreen=state.screen;state.addOpen=false;state.portfolioMenuOpen=false;state.portfolioCardMenu=null;state.settingsSection=null;motion.navDir=1;state.screen='settings';render();}
+  else if(action==='open-settings-sec'){motion.navDir=1;state.settingsSection=value;render();}
+  else if(action==='settings-back'){motion.navDir=-1;if(state.settingsSection)state.settingsSection=null;else state.screen=state.settingsReturnScreen;render();}
   else if(action==='focus-picker-search'){document.getElementById('picker-query')?.focus();}
   else if(action==='set-mode'){
     state.mode=value;syncUrl();render(true);
@@ -4103,11 +4308,30 @@ document.addEventListener('click',event=>{
   else if(action==='pick-language'){state.language=value;closeDialog();render(true);}
   else if(action==='base-currency-picker')currencyPicker(true);
   else if(action==='pick-base-currency'){state.baseCurrency=value;if(value==='USD')state.showUsdOnHome=false;closeDialog();render(true);}
-  else if(action==='toggle-simple-nw'){state.simpleNetWorth=!state.simpleNetWorth;render(true);}
+  else if(action==='toggle-simple-nw'){state.simpleNetWorth=!state.simpleNetWorth;motion.balanceKind='balance-settle';render(true);}
   else if(action==='toggle-app-lock'){state.appLockEnabled=!state.appLockEnabled;render(true);announce(state.appLockEnabled?'App lock enabled.':'App lock disabled.');}
   else if(action==='toggle-screenshots'){state.blockScreenshots=!state.blockScreenshots;render(true);}
-  else if(action==='unlock-gate'){state.screen='home';render();announce('Okanzo unlocked.');}
-  else if(action==='refresh-fx'){state.fxUpdatedLabel='Updated just now';render(true);announce('Exchange rates updated.');}
+  else if(action==='lock-fail-demo'){state.screen='lock';motion.lockEnter=false;motion.lockError='Authentication failed';render(true);announce(motion.lockError);}
+  else if(action==='unlock-gate'){
+    motion.lockError='';
+    const gate=document.getElementById('lock-gate-surface');
+    const under=document.getElementById('lock-shell-under');
+    if(!state.reducedMotion&&gate){
+      if(under)under.classList.add('is-revealed');
+      gate.classList.add('lock-gate-parting');
+      setTimeout(()=>{state.screen='home';render();announce('Okanzo unlocked.');},220);
+    }else{
+      state.screen='home';render();announce('Okanzo unlocked.');
+    }
+  }
+  else if(action==='demo-saved-glance'){
+    const sample=state.holdings.find(h=>h.portfolio===state.portfolio)||state.holdings[0];
+    if(sample){
+      state.saved=sample;
+      showDialog(holdingGlanceContent(sample,{status:'Asset added',actions:`<button class="primary" data-action="close-modal">Back to portfolio</button><button class="secondary" data-action="add-another">${icon('plus')}Add another holding</button>`}));
+    }
+  }
+  else if(action==='refresh-fx'){state.fxUpdatedLabel='Updated just now';motion.fxSpin=true;render(true);announce('Exchange rates updated.');}
   else if(action==='set-snapshot-cadence'){state.snapshotCadence=value;render(true);announce(`Snapshot frequency set to ${value}.`);}
   else if(action==='open-about')showOkanzoAboutDialog();
   else if(action==='open-licenses'){showDialog(`<p class="app-eyebrow">Open source</p><h2 id="dialog-title">Software licenses</h2><p class="app-copy">Flutter, Drift / SQLCipher, Cryptography (Argon2id + AES-GCM), Intl, and Material Symbols — all permissive open-source licenses.</p><button class="primary" data-action="open-about">Back to About</button>`);}
@@ -4181,9 +4405,9 @@ document.addEventListener('click',event=>{
     state.trendPinnedIndex=null;
     render(true);
   }
-  else if(action==='toggle-home-curr'){state.showUsdOnHome=!state.showUsdOnHome;render(true);}
-  else if(action==='home-curr'){state.showUsdOnHome=value==='usd';render(true);}
-  else if(action==='home-tab'){state.homeTab=value;render(true);}
+  else if(action==='toggle-home-curr'){state.showUsdOnHome=!state.showUsdOnHome;motion.balanceKind='balance-settle';render(true);}
+  else if(action==='home-curr'){state.showUsdOnHome=value==='usd';motion.balanceKind='balance-settle';render(true);}
+  else if(action==='home-tab'){if(value!==state.homeTab){motion.homeTabDir=value==='liability'?1:-1;state.homeTab=value;render(true);}}
   else if(action==='toggle-filter'){
     if(state.filterOpen){state.filterOpen=false;state.quickFind='';state.filterCollapsed={};render(true);}
     else{state.filterOpen=true;render(true);document.getElementById('quick-find-input')?.focus();}
@@ -4202,6 +4426,7 @@ document.addEventListener('click',event=>{
   else if(action==='select-slice'){
     const chart=btn.dataset.chart;
     state.statSelections[chart]=state.statSelections[chart]===value?null:value;
+    motion.donutCenterChart=chart;
     render(true);
   }
   else if(action==='add')addHolding();
@@ -4280,7 +4505,7 @@ document.addEventListener('click',event=>{
   }
   else if(action==='use-manual-ticker')useManualTicker(value);
   else if(action==='scenario'){const next=()=>begin(btn.dataset.kind,btn.dataset.type,true,btn.dataset.material);if(state.screen==='editor'||state.screen==='review')confirmDiscard(next);else next();}
-  else if(action==='kind'){if(value!==state.kind&&draft().id===null){state.request++;state.busy=false;state.kind=value;state.phase=state.variant==='B'?'type':'details';state.errors={};render();focusEditorStart();}}
+  else if(action==='kind'){if(value!==state.kind&&draft().id===null){state.request++;state.busy=false;motion.navDir=value==='liability'?1:-1;state.kind=value;state.phase=state.variant==='B'?'type':'details';state.errors={};render();focusEditorStart();}}
   else if(action==='type'){changeType(value);render(true);}
   else if(action==='next-type'){state.phase='details';render();focusEditorStart();}
   else if(action==='quote')pickQuote(btn.dataset.symbol);
@@ -4292,7 +4517,14 @@ document.addEventListener('click',event=>{
   else if(action==='edit'){state.request++;state.busy=false;state.screen='editor';state.phase='details';render();focusEditorStart();}
   else if(action==='keep-editing'||action==='close-modal')dismissDialog();
   else if(action==='discard'){const next=pendingAction;pendingAction=null;closeDialog();state.drafts[state.kind]=initialDraft(state.kind,state.baseCurrency);next?.();}
-  else if(action==='hide'){state.hidden=!state.hidden;render(true);}
+  else if(action==='hide'){
+    const wasHidden=state.hidden;
+    state.hidden=!state.hidden;
+    motion.eyePop=true;
+    // Privacy invariant: hiding conceals immediately (0ms); revealing animates smoothly.
+    if(wasHidden&&!state.hidden)motion.balanceKind='balance-reveal';
+    render(true);
+  }
   else if(action==='refresh-holdings')void refreshHoldings();
   else if(action==='undo'){
     if(state.undoOriginal){const idx=state.holdings.findIndex(h=>h.id===state.saved.id);state.holdings[idx]=state.undoOriginal;}

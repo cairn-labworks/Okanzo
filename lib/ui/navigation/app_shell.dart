@@ -341,8 +341,8 @@ class _AppShellState extends State<AppShell> {
     );
 
     final Widget body = ClipRect(
-      child: MotionEntrance(
-        trigger: _index,
+      child: DirectionalAxisTransition(
+        index: _index,
         child: IndexedStack(
           index: _index,
           children: <Widget>[

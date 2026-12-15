@@ -622,6 +622,7 @@ class _HomeContent extends StatelessWidget {
           onToggle: () => onToggleExpanded(key),
           expandedContentBuilder: () => HoldingGroupList<AssetLine>(
             items: group.items,
+            keyOf: (line) => line.asset.id,
             name: (line) => line.asset.displayName,
             value: (line) => line.convertedValue,
             priced: (line) => line.asset.isPriced,
@@ -692,6 +693,7 @@ class _HomeContent extends StatelessWidget {
           onToggle: () => onToggleExpanded(key),
           expandedContentBuilder: () => HoldingGroupList<LiabilityLine>(
             items: group.items,
+            keyOf: (line) => line.liability.id,
             name: (line) => line.liability.name,
             value: (line) => line.convertedValue,
             priced: (_) => true,
@@ -773,6 +775,7 @@ class _HomeContent extends StatelessWidget {
                             ),
                             hideBalances: state.hideBalances,
                             simpleNetWorth: state.simpleNetWorth,
+                            portfolioId: state.activePortfolio?.id,
                             configuredBaseCurrency: state.baseCurrency,
                             showingUsd: state.displayInUsd,
                             onToggleCurrency: viewModel.toggleDisplayCurrency,
@@ -785,6 +788,7 @@ class _HomeContent extends StatelessWidget {
                       summary: state.summary,
                       hideBalances: state.hideBalances,
                       simpleNetWorth: state.simpleNetWorth,
+                      portfolioId: state.activePortfolio?.id,
                       configuredBaseCurrency: state.baseCurrency,
                       showingUsd: state.displayInUsd,
                       onToggleCurrency: viewModel.toggleDisplayCurrency,
@@ -936,8 +940,9 @@ class _HomeContent extends StatelessWidget {
                         )
                       : const SizedBox(height: 12),
                 ),
-                MotionEntrance(
-                  trigger: showAssets,
+                DirectionalAxisTransition(
+                  index: showAssets ? 0 : 1,
+                  distance: 14,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
@@ -1605,18 +1610,24 @@ class _CategoryCardShell extends StatelessWidget {
           ),
           Flexible(
             fit: FlexFit.tight,
-            child: Text(
-              totalText,
-              textAlign: TextAlign.end,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w500,
-                color: accent,
+            child: BalanceVeilSwitch(
+              valueKey: totalText,
+              masked: totalText == CurrencyUtil.maskShort,
+              alignment: AlignmentDirectional.centerEnd,
+              travel: 4,
+              child: Text(
+                totalText,
+                textAlign: TextAlign.end,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w500,
+                  color: accent,
+                ),
               ),
             ),
           ),
           const SizedBox(width: 8),
-          Icon(
-            isExpanded ? Icons.expand_less : Icons.expand_more,
+          AnimatedChevron(
+            expanded: isExpanded,
             size: 18,
             color: theme.colorScheme.onSurfaceVariant,
             semanticLabel: (isExpanded ? 'Collapse' : 'Expand').tr(context),
