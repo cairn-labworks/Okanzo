@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:okanzo/data/local/entity/asset_entity.dart';
 import 'package:okanzo/data/local/entity/portfolio_entity.dart';
+import 'package:okanzo/data/repository/portfolio_repository.dart';
 import 'package:okanzo/di/app_container.dart';
 import 'package:okanzo/domain/model/asset_type.dart';
 import 'package:okanzo/ui/portfolio/portfolio_screen.dart';
@@ -20,15 +21,11 @@ void main() {
       final AppContainer container = await AppContainer.create();
       final settings = container.settingsRepository;
       final String tag = 'LockTest ${DateTime.now().millisecondsSinceEpoch}';
-      final int firstId = await container.portfolioRepository.create(
-        '$tag Main',
-      );
-      final int targetId = await container.portfolioRepository.create(
-        '$tag Vault',
-      );
+      final String vaultName = '$tag Vault';
       final int? previousSelection = settings.current.selectedPortfolioId;
       final bool wasHidden = settings.current.hideBalances;
       final String currency = settings.current.baseCurrency;
+      int? targetId;
 
       Future<void> waitFor(Finder finder, {bool present = true}) async {
         for (int attempt = 0; attempt < 100; attempt++) {
@@ -38,12 +35,29 @@ void main() {
         expect(finder, present ? findsWidgets : findsNothing);
       }
 
+      Future<void> scrollToCard(String name) async {
+        final Finder label = find.text(name);
+        if (label.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            label,
+            240,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+        }
+        await waitFor(label);
+      }
+
       Finder cardFor(String name) =>
           find.ancestor(of: find.text(name), matching: find.byType(Card));
 
       try {
+        final int defaultId = await container.portfolioRepository
+            .ensureDefaultPortfolio();
+        targetId = await container.portfolioRepository.create(vaultName);
+
         await settings.setHideBalances(false);
-        await settings.setSelectedPortfolioId(firstId);
+        await settings.setSelectedPortfolioId(defaultId);
 
         await tester.pumpWidget(
           AppScope(
@@ -55,12 +69,13 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await waitFor(find.text('$tag Vault'));
+        await waitFor(find.byType(Card));
+        await scrollToCard(vaultName);
 
         // Initially unlocked: no lock icon on the Vault card.
         expect(
           find.descendant(
-            of: cardFor('$tag Vault'),
+            of: cardFor(vaultName),
             matching: find.byIcon(Icons.lock_outline),
           ),
           findsNothing,
@@ -70,7 +85,7 @@ void main() {
         await tap(
           tester,
           find.descendant(
-            of: cardFor('$tag Vault'),
+            of: cardFor(vaultName),
             matching: find.byTooltip('More'),
           ),
         );
@@ -79,7 +94,7 @@ void main() {
 
         await waitFor(
           find.descendant(
-            of: cardFor('$tag Vault'),
+            of: cardFor(vaultName),
             matching: find.byIcon(Icons.lock_outline),
           ),
         );
@@ -90,7 +105,10 @@ void main() {
         );
 
         // Repository refuses deletion while locked.
-        expect(await container.portfolioRepository.delete(targetId), isFalse);
+        expect(
+          await container.portfolioRepository.delete(targetId),
+          PortfolioDeleteResult.locked,
+        );
         expect(
           await container.portfolioRepository.getById(targetId),
           isNotNull,
@@ -114,7 +132,7 @@ void main() {
         await tap(
           tester,
           find.descendant(
-            of: cardFor('$tag Vault'),
+            of: cardFor(vaultName),
             matching: find.byTooltip('More'),
           ),
         );
@@ -131,7 +149,7 @@ void main() {
         await tap(tester, find.text('Unlock'));
         await waitFor(
           find.descendant(
-            of: cardFor('$tag Vault'),
+            of: cardFor(vaultName),
             matching: find.byIcon(Icons.lock_outline),
           ),
           present: false,
@@ -156,27 +174,25 @@ void main() {
             },
           ),
           (
-            'delete temporary portfolios',
+            'delete temporary portfolio',
             () async {
+              final int? createdId = targetId;
+              if (createdId == null) return;
               final PortfolioEntity? target = await container
                   .portfolioRepository
-                  .getById(targetId);
+                  .getById(createdId);
               if (target != null) {
                 if (target.isLocked) {
                   await container.portfolioRepository.setLocked(
-                    targetId,
+                    createdId,
                     false,
                   );
                 }
                 expect(
-                  await container.portfolioRepository.delete(targetId),
-                  isTrue,
+                  await container.portfolioRepository.delete(createdId),
+                  PortfolioDeleteResult.deleted,
                 );
               }
-              expect(
-                await container.portfolioRepository.delete(firstId),
-                isTrue,
-              );
             },
           ),
           ('close database', container.database.close),

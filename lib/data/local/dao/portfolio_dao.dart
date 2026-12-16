@@ -7,6 +7,8 @@ class DuplicatePortfolioNameException implements Exception {
   const DuplicatePortfolioNameException();
 }
 
+enum PortfolioDeleteResult { deleted, locked, lastPortfolio, notFound }
+
 class PortfolioDao {
   const PortfolioDao(this._database);
 
@@ -125,6 +127,61 @@ class PortfolioDao {
       });
     }
     return deleted;
+  }
+
+  /// Atomically validates lock and last-portfolio invariants, deletes [id],
+  /// and promotes a replacement default if needed.
+  Future<PortfolioDeleteResult> deletePortfolio(int id) async {
+    final PortfolioDeleteResult result = await _db.transaction((
+      Transaction txn,
+    ) async {
+      final List<Map<String, Object?>> targetRows = await txn.query(
+        Tables.portfolios,
+        where: 'id = ?',
+        whereArgs: <Object?>[id],
+        limit: 1,
+      );
+      if (targetRows.isEmpty) return PortfolioDeleteResult.notFound;
+      final PortfolioEntity target = PortfolioEntity.fromMap(targetRows.first);
+      if (target.isLocked) return PortfolioDeleteResult.locked;
+      final int total =
+          Sqflite.firstIntValue(
+            await txn.rawQuery('SELECT COUNT(*) FROM ${Tables.portfolios}'),
+          ) ??
+          0;
+      if (total <= 1) return PortfolioDeleteResult.lastPortfolio;
+      final int deleted = await txn.delete(
+        Tables.portfolios,
+        where: 'id = ? AND isLocked = 0',
+        whereArgs: <Object?>[id],
+      );
+      if (deleted == 0) return PortfolioDeleteResult.notFound;
+      if (target.isDefault) {
+        final List<Map<String, Object?>> remaining = await txn.query(
+          Tables.portfolios,
+          columns: <String>['id'],
+          orderBy: _order,
+          limit: 1,
+        );
+        if (remaining.isNotEmpty) {
+          await txn.rawUpdate('UPDATE ${Tables.portfolios} SET isDefault = 0');
+          await txn.rawUpdate(
+            'UPDATE ${Tables.portfolios} SET isDefault = 1 WHERE id = ?',
+            <Object?>[remaining.first['id']],
+          );
+        }
+      }
+      return PortfolioDeleteResult.deleted;
+    });
+    if (result == PortfolioDeleteResult.deleted) {
+      _database.notify(<String>{
+        Tables.portfolios,
+        Tables.assets,
+        Tables.liabilities,
+        Tables.portfolioSnapshots,
+      });
+    }
+    return result;
   }
 
   /// Atomically make [id] the one and only default portfolio.

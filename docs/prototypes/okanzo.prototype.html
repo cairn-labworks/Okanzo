@@ -3009,7 +3009,7 @@ function portfoliosView() {
             ${!isDef?`<button class="popup-item" data-action="make-default-portfolio" data-value="${escapeHTML(name)}">Set as default</button>`:''}
             <button class="popup-item" data-action="rename-portfolio" data-value="${escapeHTML(name)}">Rename</button>
             <button class="popup-item" data-action="toggle-lock-portfolio" data-value="${escapeHTML(name)}">${isLocked?'Unlock':'Lock'}</button>
-            <button class="popup-item is-danger" data-action="delete-portfolio" data-value="${escapeHTML(name)}"${isLocked?' disabled style="opacity:.4;pointer-events:none"':''}>Delete</button>
+            <button class="popup-item is-danger" data-action="delete-portfolio" data-value="${escapeHTML(name)}"${isLocked||state.portfolios.length<=1?' disabled style="opacity:.4;pointer-events:none"':''}>Delete</button>
           </div>`:''}
         </div>
         <div data-action="choose-portfolio" data-value="${escapeHTML(name)}" style="cursor:pointer">
@@ -4406,7 +4406,8 @@ document.addEventListener('click',event=>{
   }
   else if(action==='delete-portfolio'){
     state.portfolioCardMenu=null;
-    if(state.lockedPortfolios.includes(value)||state.portfolios.length<=1)return;
+    if(state.lockedPortfolios.includes(value)){announce('Unlock this portfolio before deleting it');render(true);return;}
+    if(state.portfolios.length<=1){announce('You must keep at least one portfolio');render(true);return;}
     state.portfolios=state.portfolios.filter(p=>p!==value);
     state.holdings=state.holdings.filter(h=>h.portfolio!==value);
     delete state.snapshots[value];

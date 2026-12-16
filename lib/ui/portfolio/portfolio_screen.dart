@@ -345,6 +345,7 @@ class _PortfolioCard extends StatelessWidget {
                             ),
                             child: Tooltip(
                               message: 'Locked'.tr(context),
+                              excludeFromSemantics: true,
                               child: Icon(
                                 Icons.lock_outline,
                                 size: 18,

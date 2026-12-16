@@ -129,7 +129,7 @@ class AppDatabase {
           'ALTER TABLE portfolios '
           'ADD COLUMN isLocked INTEGER NOT NULL DEFAULT 0',
         );
-        await txn.execute('PRAGMA user_version = $schemaVersion');
+        await txn.execute('PRAGMA user_version = 7');
       });
     }
   }

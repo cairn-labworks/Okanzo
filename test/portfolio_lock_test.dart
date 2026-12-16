@@ -22,6 +22,7 @@ import 'package:okanzo/data/repository/liability_repository.dart';
 import 'package:okanzo/data/repository/portfolio_repository.dart';
 import 'package:okanzo/data/repository/portfolio_snapshot_repository.dart';
 import 'package:okanzo/data/repository/settings_repository.dart';
+import 'package:okanzo/data/security/backup_crypto.dart';
 import 'package:okanzo/di/app_container.dart';
 import 'package:okanzo/domain/model/asset_type.dart';
 import 'package:okanzo/l10n/app_localizations.dart';
@@ -238,6 +239,12 @@ class _InMemoryTransaction extends Fake implements Transaction {
       _db.execute(sql, arguments);
 
   @override
+  Future<List<Map<String, Object?>>> rawQuery(
+    String sql, [
+    List<Object?>? arguments,
+  ]) => _db.rawQuery(sql, arguments);
+
+  @override
   Future<List<Map<String, Object?>>> query(
     String table, {
     bool? distinct,
@@ -293,6 +300,10 @@ class _InMemoryTransaction extends Fake implements Transaction {
   @override
   Future<int> rawUpdate(String sql, [List<Object?>? arguments]) =>
       _db.rawUpdate(sql, arguments);
+
+  @override
+  Future<int> delete(String table, {String? where, List<Object?>? whereArgs}) =>
+      _db.delete(table, where: where, whereArgs: whereArgs);
 
   @override
   Batch batch() => _InMemoryBatch(_db);
@@ -427,9 +438,10 @@ void main() {
       expect((await portfolios.getById(secondId))?.isLocked, isTrue);
 
       // Deletion is refused at both repository and DAO layers while locked.
-      expect(await portfolios.delete(secondId), isFalse);
+      expect(await portfolios.delete(secondId), PortfolioDeleteResult.locked);
       expect(await portfolioDao.deleteById(secondId), 0);
       expect(await portfolios.getById(secondId), isNotNull);
+      expect(await portfolios.delete(99999), PortfolioDeleteResult.notFound);
 
       // Changes inside the locked portfolio remain allowed.
       await portfolios.rename(secondId, 'Long Term');
@@ -455,14 +467,21 @@ void main() {
       // Unlocking allows deletion again (and promotes remaining portfolio).
       await portfolios.setLocked(secondId, false);
       expect((await portfolios.getById(secondId))?.isLocked, isFalse);
-      expect(await portfolios.delete(secondId), isTrue);
+      expect(await portfolios.delete(secondId), PortfolioDeleteResult.deleted);
       expect(await portfolios.getById(secondId), isNull);
       expect((await portfolios.getDefault())?.id, firstId);
+
+      // Final unlocked portfolio cannot be deleted.
+      expect(
+        await portfolios.delete(firstId),
+        PortfolioDeleteResult.lastPortfolio,
+      );
+      expect(await portfolios.getById(firstId), isNotNull);
     });
   });
 
   group('Backup serialization for locked portfolios', () {
-    test('omits isLocked when unlocked and preserves it when locked', () async {
+    test('omits isLocked when unlocked, imports legacy backups as unlocked, and preserves existing locked portfolios on name collision', () async {
       const BackupPortfolio unlocked = BackupPortfolio(
         name: 'Main',
         isDefault: true,
@@ -470,6 +489,17 @@ void main() {
         liabilities: <BackupLiability>[],
       );
       expect(unlocked.toJson().containsKey('isLocked'), isFalse);
+
+      // Legacy backup JSON lacking isLocked parses as unlocked.
+      final BackupPortfolio parsedLegacy = BackupPortfolio.fromJson(
+        <String, Object?>{
+          'name': 'Legacy',
+          'isDefault': false,
+          'assets': <Object?>[],
+          'liabilities': <Object?>[],
+        },
+      );
+      expect(parsedLegacy.isLocked, isFalse);
 
       const BackupPortfolio locked = BackupPortfolio(
         name: 'Vault',
@@ -501,14 +531,62 @@ void main() {
         snapshotDao,
       );
 
-      final int id = await portfolios.create('Protected');
-      await portfolios.setLocked(id, true);
-      final Uint8List encrypted = await backup.export(<int>[id], 'secret123');
+      final int originalId = await portfolios.create('Protected');
+      await portfolios.setLocked(originalId, true);
+      final Uint8List encrypted = await backup.export(<int>[
+        originalId,
+      ], 'secret123');
       await backup.import(encrypted, 'secret123');
 
-      final List<PortfolioEntity> all = await portfolios.getAll();
-      expect(all.length, 2);
-      expect(all.every((PortfolioEntity p) => p.isLocked), isTrue);
+      final List<PortfolioEntity> afterLockedImport = await portfolios.getAll();
+      expect(afterLockedImport.length, 2);
+      final PortfolioEntity original = afterLockedImport.singleWhere(
+        (PortfolioEntity p) => p.id == originalId,
+      );
+      final PortfolioEntity copy = afterLockedImport.singleWhere(
+        (PortfolioEntity p) => p.id != originalId,
+      );
+      expect(original.name, 'Protected');
+      expect(original.isLocked, isTrue);
+      expect(copy.name, 'Protected (2)');
+      expect(copy.isLocked, isTrue);
+
+      // Importing a legacy payload (no isLocked key) colliding with 'Protected'
+      // leaves the existing locked portfolio untouched and imports as unlocked.
+      final Uint8List legacyPayload = Uint8List.fromList(
+        utf8.encode(
+          jsonEncode(<String, Object?>{
+            'schema': 1,
+            'app': 'Okanzo',
+            'exportedAt': 1700000000000,
+            'portfolios': <Object?>[
+              <String, Object?>{
+                'name': 'Protected',
+                'isDefault': false,
+                'assets': <Object?>[],
+                'liabilities': <Object?>[],
+              },
+            ],
+          }),
+        ),
+      );
+      final Uint8List encryptedLegacy = await BackupCrypto.encryptAsync(
+        legacyPayload,
+        'secret123',
+      );
+      await backup.import(encryptedLegacy, 'secret123');
+
+      final List<PortfolioEntity> afterLegacyImport = await portfolios.getAll();
+      expect(afterLegacyImport.length, 3);
+      final PortfolioEntity originalAfterLegacy = afterLegacyImport.singleWhere(
+        (PortfolioEntity p) => p.id == originalId,
+      );
+      final PortfolioEntity legacyCopy = afterLegacyImport.singleWhere(
+        (PortfolioEntity p) => p.name == 'Protected (3)',
+      );
+      expect(originalAfterLegacy.name, 'Protected');
+      expect(originalAfterLegacy.isLocked, isTrue);
+      expect(legacyCopy.isLocked, isFalse);
     });
   });
 
@@ -597,6 +675,24 @@ void main() {
           ),
           findsOneWidget,
         );
+        // Tooltip excludes semantics so TalkBack/VoiceOver only reads Icon.semanticLabel once.
+        final Tooltip lockTooltip = tester.widget(
+          find.ancestor(
+            of: find.descendant(
+              of: cardFor('Retirement'),
+              matching: find.byIcon(Icons.lock_outline),
+            ),
+            matching: find.byType(Tooltip),
+          ),
+        );
+        expect(lockTooltip.excludeFromSemantics, isTrue);
+        final Icon lockIcon = tester.widget(
+          find.descendant(
+            of: cardFor('Retirement'),
+            matching: find.byIcon(Icons.lock_outline),
+          ),
+        );
+        expect(lockIcon.semanticLabel, 'Locked');
         expect(
           find.descendant(
             of: cardFor('Primary'),
@@ -689,7 +785,7 @@ void main() {
       },
     );
 
-    test('PortfolioListViewModel surfaces lock message if delete is invoked programmatically', () async {
+    test('PortfolioListViewModel maps typed delete outcomes without relying on cached list state', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final SettingsRepository settings = SettingsRepository(prefs);
@@ -707,7 +803,7 @@ void main() {
         LiabilityDao(appDb),
       );
 
-      await portfolios.create('Primary');
+      final int primaryId = await portfolios.create('Primary');
       final int lockedId = await portfolios.create('Protected');
       await portfolios.setLocked(lockedId, true);
 
@@ -720,11 +816,25 @@ void main() {
       );
       addTearDown(vm.dispose);
 
-      await Future<void>.delayed(Duration.zero);
+      // Immediately deleting before stream emission still reports the lock message.
       await vm.delete(lockedId);
-
       expect(vm.message, 'Unlock this portfolio before deleting it');
       expect(await portfolios.getById(lockedId), isNotNull);
+      vm.consumeMessage();
+
+      // Deleting a non-existent portfolio produces no misleading snackbar.
+      await vm.delete(99999);
+      expect(vm.message, isNull);
+
+      // Unlocking and deleting succeeds; deleting the final remaining one reports last-portfolio message.
+      await portfolios.setLocked(lockedId, false);
+      await vm.delete(lockedId);
+      expect(vm.message, isNull);
+      expect(await portfolios.getById(lockedId), isNull);
+
+      await vm.delete(primaryId);
+      expect(vm.message, 'You must keep at least one portfolio');
+      expect(await portfolios.getById(primaryId), isNotNull);
     });
   });
 
