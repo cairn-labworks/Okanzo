@@ -344,6 +344,8 @@ class SettingsRepository {
   }
 
   Future<void> setNetWorthHistoryEnabled(bool enabled) async {
+    _netWorthHistoryEnabled ??=
+        _prefs.getBool(_keyNetWorthHistoryEnabled) ?? true;
     bool saved = false;
     try {
       saved = await _prefs.setBool(_keyNetWorthHistoryEnabled, enabled);

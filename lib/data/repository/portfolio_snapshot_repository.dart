@@ -169,6 +169,8 @@ class PortfolioSnapshotRepository {
       return;
     }
 
+    if (!_settingsRepository.current.netWorthHistoryEnabled) return;
+
     await _snapshotDao.upsert(
       PortfolioSnapshotEntity(
         portfolioId: portfolioId,

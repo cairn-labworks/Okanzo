@@ -169,7 +169,6 @@ class TrendSparklineStrip extends StatelessWidget {
     required this.series,
     required this.hideBalances,
     required this.simpleNetWorth,
-    this.snapshotCadence = SnapshotCadence.daily,
     this.onTap,
     super.key,
   });
@@ -177,7 +176,6 @@ class TrendSparklineStrip extends StatelessWidget {
   final TrendSeries series;
   final bool hideBalances;
   final bool simpleNetWorth;
-  final SnapshotCadence snapshotCadence;
   final VoidCallback? onTap;
 
   @override
@@ -197,12 +195,110 @@ class TrendSparklineStrip extends StatelessWidget {
             hideBalances: hideBalances,
             simpleNetWorth: simpleNetWorth,
           );
+    final bool hasDelta = hasCurve && delta != null && deltaCopy != null;
 
     final String labelText = hasCurve
         ? l10n
               .text('{range} history')
               .replaceAll('{range}', series.range.label.tr(context))
         : l10n.text('History saved on device');
+
+    final Widget leadingVisual = hasCurve
+        ? Directionality(
+            textDirection: TextDirection.ltr,
+            child: SizedBox(
+              width: 42,
+              height: 15,
+              child: RepaintBoundary(
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(
+                    begin: MediaQuery.disableAnimationsOf(context) ? 1 : 0,
+                    end: 1,
+                  ),
+                  duration: motionDuration(
+                    context,
+                    const Duration(milliseconds: 360),
+                  ),
+                  curve: emphasizedDecelerate,
+                  builder: (BuildContext context, double progress, _) =>
+                      CustomPaint(
+                        painter: _SparklinePainter(
+                          points: series.visiblePoints,
+                          lineColor: finance.trendLine,
+                          gridColor: colors.onSurfaceVariant.withValues(
+                            alpha: 0.28,
+                          ),
+                          drawProgress: progress,
+                        ),
+                      ),
+                ),
+              ),
+            ),
+          )
+        : Container(
+            width: 13,
+            height: 13,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: finance.trendLine.withValues(alpha: 0.20),
+              shape: BoxShape.circle,
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: finance.trendLine,
+                shape: BoxShape.circle,
+              ),
+              child: const SizedBox(width: 7, height: 7),
+            ),
+          );
+
+    Widget buildLabel() => Text(
+      labelText,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.labelMedium?.copyWith(
+        color: colors.onSurfaceVariant,
+        fontWeight: FontWeight.w500,
+      ),
+    );
+
+    Widget buildDeltaContent() => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          _DeltaDirectionIcon(
+            direction: delta!.direction,
+            color: _deltaForeground(delta.direction, context),
+          ),
+          const SizedBox(width: 3),
+          Flexible(
+            child: Text(
+              deltaCopy!.label,
+              key: const ValueKey<String>('net-worth-trend-strip-delta'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textDirection: TextDirection.ltr,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: _deltaForeground(delta.direction, context),
+                fontWeight: FontWeight.w600,
+                fontFeatures: _tabularFigures,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    Widget buildViewText() => Text(
+      l10n.text('View'),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.labelMedium?.copyWith(
+        color: colors.primary,
+        fontWeight: FontWeight.w600,
+      ),
+    );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -227,158 +323,106 @@ class TrendSparklineStrip extends StatelessWidget {
                     vertical: 6,
                   ),
                   child: LayoutBuilder(
-                    builder: (BuildContext context, BoxConstraints constraints) {
-                      final double maxDeltaWidth = constraints.hasBoundedWidth
-                          ? math.min(
-                              165.0,
-                              math.max(96.0, constraints.maxWidth * 0.48),
-                            )
-                          : 165.0;
-                      return Row(
-                        children: <Widget>[
-                          if (hasCurve)
-                            Directionality(
-                              textDirection: TextDirection.ltr,
-                              child: SizedBox(
-                                width: 42,
-                                height: 15,
-                                child: RepaintBoundary(
-                                  child: TweenAnimationBuilder<double>(
-                                    tween: Tween<double>(
-                                      begin:
-                                          MediaQuery.disableAnimationsOf(
-                                            context,
-                                          )
-                                          ? 1
-                                          : 0,
-                                      end: 1,
-                                    ),
-                                    duration: motionDuration(
-                                      context,
-                                      const Duration(milliseconds: 360),
-                                    ),
-                                    curve: emphasizedDecelerate,
-                                    builder:
-                                        (
-                                          BuildContext context,
-                                          double progress,
-                                          _,
-                                        ) => CustomPaint(
-                                          painter: _SparklinePainter(
-                                            points: series.visiblePoints,
-                                            lineColor: finance.trendLine,
-                                            gridColor: colors.onSurfaceVariant
-                                                .withValues(alpha: 0.28),
-                                            drawProgress: progress,
-                                          ),
-                                        ),
-                                  ),
-                                ),
-                              ),
-                            )
-                          else
-                            Container(
-                              width: 13,
-                              height: 13,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: finance.trendLine.withValues(
-                                  alpha: 0.20,
-                                ),
-                                shape: BoxShape.circle,
-                              ),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: finance.trendLine,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const SizedBox(width: 7, height: 7),
-                              ),
-                            ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              labelText,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: colors.onSurfaceVariant,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            flex: 0,
-                            child: Row(
+                    builder:
+                        (BuildContext context, BoxConstraints constraints) {
+                          final bool largeText =
+                              MediaQuery.textScalerOf(context).scale(1) > 1.3;
+                          final bool stacked =
+                              largeText ||
+                              (constraints.hasBoundedWidth &&
+                                  constraints.maxWidth < 200.0);
+
+                          if (stacked) {
+                            return Column(
                               mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
-                                if (hasCurve &&
-                                    delta != null &&
-                                    deltaCopy != null)
-                                  Directionality(
-                                    textDirection: TextDirection.ltr,
-                                    child: ConstrainedBox(
-                                      constraints: BoxConstraints(
-                                        maxWidth: maxDeltaWidth,
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: <Widget>[
-                                          _DeltaDirectionIcon(
-                                            direction: delta.direction,
-                                            color: _deltaForeground(
-                                              delta.direction,
-                                              context,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 3),
-                                          Flexible(
-                                            child: Text(
-                                              deltaCopy.label,
-                                              key: const ValueKey<String>(
-                                                'net-worth-trend-strip-delta',
-                                              ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              textDirection: TextDirection.ltr,
-                                              style: theme.textTheme.labelMedium
-                                                  ?.copyWith(
-                                                    color: _deltaForeground(
-                                                      delta.direction,
-                                                      context,
-                                                    ),
-                                                    fontWeight: FontWeight.w600,
-                                                    fontFeatures:
-                                                        _tabularFigures,
-                                                  ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                Row(
+                                  children: <Widget>[
+                                    leadingVisual,
+                                    const SizedBox(width: 8),
+                                    Expanded(child: buildLabel()),
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      Icons.chevron_right,
+                                      size: 16,
+                                      color: colors.onSurfaceVariant,
                                     ),
-                                  )
-                                else
-                                  Text(
-                                    l10n.text('View'),
-                                    style: theme.textTheme.labelMedium
-                                        ?.copyWith(
-                                          color: colors.primary,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                  ),
-                                const SizedBox(width: 4),
-                                Icon(
-                                  Icons.chevron_right,
-                                  size: 16,
-                                  color: colors.onSurfaceVariant,
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: <Widget>[
+                                    Flexible(
+                                      child: hasDelta
+                                          ? buildDeltaContent()
+                                          : buildViewText(),
+                                    ),
+                                  ],
                                 ),
                               ],
-                            ),
-                          ),
-                        ],
-                      );
-                    },
+                            );
+                          }
+
+                          final double leadingWidth = hasCurve ? 42.0 : 13.0;
+                          const double rowChrome = 8.0 + 8.0 + 4.0 + 16.0;
+                          final double available = constraints.hasBoundedWidth
+                              ? math.max(
+                                  0.0,
+                                  constraints.maxWidth -
+                                      leadingWidth -
+                                      rowChrome,
+                                )
+                              : double.infinity;
+                          final double minLabelWidth =
+                              constraints.hasBoundedWidth
+                              ? math.min(48.0, available * 0.24)
+                              : 0.0;
+                          final double maxTrailingContentWidth =
+                              constraints.hasBoundedWidth
+                              ? (hasDelta
+                                    ? math.max(0.0, available - minLabelWidth)
+                                    : math.max(0.0, available * 0.42))
+                              : double.infinity;
+
+                          return Row(
+                            children: <Widget>[
+                              leadingVisual,
+                              const SizedBox(width: 8),
+                              Expanded(child: buildLabel()),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                flex: 0,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: maxTrailingContentWidth,
+                                      ),
+                                      child: hasDelta
+                                          ? buildDeltaContent()
+                                          : Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: <Widget>[
+                                                Flexible(
+                                                  child: buildViewText(),
+                                                ),
+                                              ],
+                                            ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      Icons.chevron_right,
+                                      size: 16,
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          );
+                        },
                   ),
                 ),
               ),
@@ -404,6 +448,7 @@ class NetWorthTrendCard extends StatefulWidget {
     required this.onToggleBreakdownSeries,
     this.portfolioId,
     this.snapshotCadence = SnapshotCadence.daily,
+    this.hasHoldings = false,
     this.pinnedIndex,
     this.onPinnedIndexChanged,
     this.now,
@@ -421,6 +466,7 @@ class NetWorthTrendCard extends StatefulWidget {
   final ValueChanged<TrendRange> onRangeChanged;
   final VoidCallback onToggleBreakdownSeries;
   final SnapshotCadence snapshotCadence;
+  final bool hasHoldings;
   final int? pinnedIndex;
   final ValueChanged<int?>? onPinnedIndexChanged;
   final DateTime? now;
@@ -868,6 +914,7 @@ class _NetWorthTrendCardState extends State<NetWorthTrendCard> {
                 series: series,
                 today: today,
                 snapshotCadence: widget.snapshotCadence,
+                hasHoldings: widget.hasHoldings,
               ),
             ],
           ],
@@ -1228,11 +1275,13 @@ class _TrendInitialState extends StatelessWidget {
     required this.series,
     required this.today,
     required this.snapshotCadence,
+    this.hasHoldings = false,
   });
 
   final TrendSeries series;
   final DateTime today;
   final SnapshotCadence snapshotCadence;
+  final bool hasHoldings;
 
   @override
   Widget build(BuildContext context) {
@@ -1339,6 +1388,10 @@ class _TrendInitialState extends StatelessWidget {
                                 'month is saved.'
                             .tr(context),
                     }
+                  : hasHoldings
+                  ? 'Your next balance will be saved automatically on this '
+                            'device.'
+                        .tr(context)
                   : 'Add a holding to save your first balance on this device.'
                         .tr(context),
               textAlign: TextAlign.center,

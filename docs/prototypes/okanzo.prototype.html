@@ -1759,6 +1759,7 @@ const HISTORY_COPY = {
     :'Okanzo saves one daily balance privately on this device. Your chart appears once a second day is saved.',
   statsEmptyHeading:'No history yet',
   statsEmptyBody:'Add a holding to save your first balance on this device.',
+  statsEmptyBodyWithHoldings:'Your next balance will be saved automatically on this device.',
   settingsHubData:'History, rates, export & import',
   settingsToggleTitle:'Net worth history',
   settingsToggleDesc:'Save periodic balances privately on this device',
@@ -2489,7 +2490,7 @@ function renderTrendRanges(totalSpanDays) {
     }).join('')}
   </div>`;
 }
-function renderTrendEmpty(allPoints,dispCurr,{compact=false}={}) {
+function renderTrendEmpty(allPoints,dispCurr,{compact=false,hasHoldings=false}={}) {
   const w=activeWording();
   if(!allPoints.length){
     return `<div class="trend-empty"${compact?' style="padding:14px 12px"':''}>
@@ -2498,7 +2499,7 @@ function renderTrendEmpty(allPoints,dispCurr,{compact=false}={}) {
         <circle cx="120" cy="30" r="4" fill="var(--line)"/>
       </svg>
       <strong>${escapeHTML(w.statsEmptyHeading)}</strong>
-      <p>${escapeHTML(w.statsEmptyBody)}</p>
+      <p>${escapeHTML(hasHoldings?w.statsEmptyBodyWithHoldings:w.statsEmptyBody)}</p>
     </div>`;
   }
   const only=allPoints[0];
@@ -2580,7 +2581,7 @@ function renderTrendCard(chartId,dispCurr,{collapsible=false,extraClass=''}={}) 
           <span>${shorterThanRange?`Showing all ${totalSpanDays} days recorded so far`:`<span class="trend-kbd-hint">Drag or tap curve to inspect · &larr;/&rarr; keys</span>`}</span>
           ${hasConverted?`<span class="trend-fx-badge">${icon('info')}Converted via cached FX</span>`:''}
         </div>`
-      :renderTrendEmpty(allPoints,dispCurr)}
+      :renderTrendEmpty(allPoints,dispCurr,{hasHoldings:state.holdings.some(h=>h.portfolio===state.portfolio)})}
   </section>`;
 }
 function applyTrendInspection(chartId,idx,{pinned=false,announcePoint=false}={}) {
@@ -3641,7 +3642,7 @@ function startGuidedTour() {
     homeTab:'asset',filterOpen:false,quickFind:'',filterCollapsed:{},portfolioMenuOpen:false,portfolioCardMenu:null,
     hidden:false,errors:{},message:'',addLayout:'expand',addOpen:false,busy:false,phase:'details',
     portfolios:['Personal','Family','Business'],expanded:{},sorts:{},statSelections:{overview:null,assets:null,liabilities:null},
-    trendPlacement:'hybrid',trendRange:'3M',trendShowSeries:false,trendPinnedIndex:null,
+    trendRange:'3M',trendShowSeries:false,trendPinnedIndex:null,
     snapshots:{Personal:tourTrendSnapshots,Family:[],Business:[]},
     holdings:[
       {id:-101,portfolio:'Personal',kind:'asset',type:'stock',name:'Apple Inc.',quoteName:'Apple Inc.',symbol:'AAPL',exchange:'us',quantity:'240',price:225.83,amount:54200,currency,priced:true,order:0},
@@ -4341,7 +4342,7 @@ document.addEventListener('click',event=>{
   else if(action==='toggle-net-worth-history'){
     state.netWorthHistoryEnabled=!state.netWorthHistoryEnabled;
     state.trendPinnedIndex=null;
-    if(state.netWorthHistoryEnabled)upsertTodaySnapshot(state.portfolio);
+    if(state.netWorthHistoryEnabled){for(const p of state.portfolios)upsertTodaySnapshot(p);}
     syncUrl();render(true);
     announce(state.netWorthHistoryEnabled?'Net worth history enabled.':'Net worth history disabled.');
   }
@@ -4430,7 +4431,7 @@ document.addEventListener('click',event=>{
     }
   }
   else if(action==='refresh-fx'){state.fxUpdatedLabel='Updated just now';motion.fxSpin=true;render(true);announce('Exchange rates updated.');}
-  else if(action==='set-snapshot-cadence'){state.snapshotCadence=value;render(true);announce(`Snapshot frequency set to ${value}.`);}
+  else if(action==='set-snapshot-cadence'){state.snapshotCadence=value;render(true);announce(`History frequency set to ${value}.`);}
   else if(action==='open-about')showOkanzoAboutDialog();
   else if(action==='open-licenses'){showDialog(`<p class="app-eyebrow">Open source</p><h2 id="dialog-title">Software licenses</h2><p class="app-copy">Flutter, Drift / SQLCipher, Cryptography (Argon2id + AES-GCM), Intl, and Material Symbols — all permissive open-source licenses.</p><button class="primary" data-action="open-about">Back to About</button>`);}
   else if(action==='open-whats-new')showWhatsNewDialog();

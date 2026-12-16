@@ -155,6 +155,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                                     showBreakdownSeries:
                                         state.showTrendBreakdown,
                                     snapshotCadence: state.snapshotCadence,
+                                    hasHoldings: state.hasHoldings,
                                     tourKey: widget.showcaseTourKey,
                                     plotTourKey: widget.plotTourKey,
                                     compactTourSpotlight: compactTrendSpotlight,

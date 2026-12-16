@@ -9,7 +9,6 @@ import 'package:okanzo/data/local/dao/portfolio_snapshot_dao.dart';
 import 'package:okanzo/data/local/entity/asset_entity.dart';
 import 'package:okanzo/data/local/entity/liability_entity.dart';
 import 'package:okanzo/data/local/entity/portfolio_snapshot_entity.dart';
-import 'package:okanzo/data/repository/settings_repository.dart';
 import 'package:okanzo/di/app_container.dart';
 import 'package:okanzo/domain/model/app_language.dart';
 import 'package:okanzo/domain/model/app_theme.dart';
@@ -25,6 +24,8 @@ import 'package:okanzo/util/screenshot_protection.dart';
 import 'package:path/path.dart' as path;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart' show getDatabasesPath;
+
+import 'helpers/device_test_cleanup.dart';
 
 Future<void> _waitUntil(
   WidgetTester tester,
@@ -80,22 +81,49 @@ void main() {
     'Net worth history Option B on Home, History wording, Settings toggle and Clear saved history',
     (WidgetTester tester) async {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      final SettingsRepository initialSettings = SettingsRepository(prefs);
-      final AppSettings original = initialSettings.current;
-      await initialSettings.dispose();
+      const List<String> preferenceKeys = <String>[
+        'last_seen_version',
+        'guided_tour_seen',
+        'app_lock_enabled',
+        'block_screenshots',
+        'hide_balances',
+        'simple_net_worth',
+        'net_worth_history_enabled',
+        'snapshot_cadence',
+        'base_currency',
+        'theme_mode',
+        'app_theme',
+        'app_language',
+      ];
+      final Map<String, Object?> originalPreferences = <String, Object?>{
+        for (final String key in preferenceKeys) key: prefs.get(key),
+      };
+      final bool originalBlockScreenshots =
+          prefs.getBool('block_screenshots') ?? true;
 
+      final String appDataRoot = path.dirname(await getDatabasesPath());
       final Directory evidenceDir = Directory(
-        path.join(path.dirname(await getDatabasesPath()), 'history-evidence'),
+        path.join(appDataRoot, 'history-evidence'),
       );
       if (await evidenceDir.exists()) {
         await evidenceDir.delete(recursive: true);
       }
       await evidenceDir.create(recursive: true);
 
+      // Isolate database storage so pre-existing device portfolios and saved
+      // snapshots are never modified or wiped by Clear saved history.
+      final Directory isolatedDbDir = Directory(
+        path.join(appDataRoot, 'history-e2e-db'),
+      );
+
       AppContainer? container;
-      int? testPortfolioId;
 
       try {
+        if (await isolatedDbDir.exists()) {
+          await isolatedDbDir.delete(recursive: true);
+        }
+        await isolatedDbDir.create(recursive: true);
+
         await prefs.setString(
           'last_seen_version',
           AppReleaseNotes.currentVersion,
@@ -116,7 +144,11 @@ void main() {
         await prefs.setString('app_language', AppLanguage.english.storageName);
         await ScreenshotProtection.setEnabled(false);
 
-        container = await AppContainer.create(preferences: prefs);
+        container = await AppContainer.create(
+          preferences: prefs,
+          databasesDirFuture: Future<String>.value(isolatedDbDir.path),
+          passphraseFuture: Future<String>.value('history-e2e-test-passphrase'),
+        );
         await tester.pumpWidget(
           RepaintBoundary(
             key: const ValueKey<String>('history-evidence'),
@@ -133,9 +165,9 @@ void main() {
           container.database,
         );
 
-        // Start from a clean snapshot table and isolated portfolio.
-        await container.snapshotRepository.deleteAll();
-        testPortfolioId = await container.portfolioRepository.create(
+        // Start from a clean isolated snapshot table and test portfolio.
+        expect(await container.snapshotRepository.hasAny(), isFalse);
+        final int testPortfolioId = await container.portfolioRepository.create(
           'History E2E',
         );
         await container.settingsRepository.setSelectedPortfolioId(
@@ -371,34 +403,42 @@ void main() {
           hasLength(1),
         );
       } finally {
-        if (container != null) {
-          if (testPortfolioId != null) {
-            await container.portfolioRepository.delete(testPortfolioId);
-          }
-          await container.settingsRepository.setNetWorthHistoryEnabled(
-            original.netWorthHistoryEnabled,
-          );
-          await container.settingsRepository.setSnapshotCadence(
-            original.snapshotCadence,
-          );
-          await container.settingsRepository.setBaseCurrency(
-            original.baseCurrency,
-          );
-          await container.settingsRepository.setSimpleNetWorth(
-            original.simpleNetWorth,
-          );
-          await container.settingsRepository.setHideBalances(
-            original.hideBalances,
-          );
-          await container.settingsRepository.setAppearanceMode(
-            original.appearanceMode,
-          );
-          await container.settingsRepository.setAppTheme(original.themeStyle);
-          await container.settingsRepository.setLanguage(original.language);
-          await container.settingsRepository.setSelectedPortfolioId(
-            original.selectedPortfolioId,
-          );
-        }
+        await runDeviceTestCleanup(<DeviceTestCleanupStep>[
+          (
+            'restore native screenshot protection',
+            () => ScreenshotProtection.setEnabled(originalBlockScreenshots),
+          ),
+          for (final MapEntry<String, Object?> entry
+              in originalPreferences.entries)
+            (
+              'restore ${entry.key}',
+              () => restoreDeviceTestPreference(prefs, entry.key, entry.value),
+            ),
+          (
+            'unmount test widgets',
+            () => tester.pumpWidget(const SizedBox.shrink()),
+          ),
+          (
+            'settle test widgets',
+            () async {
+              await tester.pumpAndSettle();
+            },
+          ),
+          if (container case final AppContainer activeContainer) ...<
+            DeviceTestCleanupStep
+          >[
+            ('dispose settings', activeContainer.settingsRepository.dispose),
+            ('close isolated database', activeContainer.database.close),
+          ],
+          (
+            'delete isolated test database directory',
+            () async {
+              if (await isolatedDbDir.exists()) {
+                await isolatedDbDir.delete(recursive: true);
+              }
+            },
+          ),
+        ]);
       }
     },
   );

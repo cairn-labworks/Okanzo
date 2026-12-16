@@ -17,7 +17,6 @@ import '../../domain/model/asset_type.dart';
 import '../../domain/model/liability_type.dart';
 import '../../domain/model/net_worth_summary.dart';
 import '../../domain/model/net_worth_trend.dart';
-import '../../domain/model/snapshot_cadence.dart';
 import '../../util/category_order.dart';
 import '../../util/collections.dart';
 import '../../util/result.dart';
@@ -39,7 +38,6 @@ class HomeState {
     this.hideBalances = false,
     this.simpleNetWorth = false,
     this.netWorthHistoryEnabled = true,
-    this.snapshotCadence = SnapshotCadence.daily,
   }) : _summary = summary;
 
   final bool loading;
@@ -55,7 +53,6 @@ class HomeState {
   final bool hideBalances;
   final bool simpleNetWorth;
   final bool netWorthHistoryEnabled;
-  final SnapshotCadence snapshotCadence;
 
   String get displayCurrency =>
       displayInUsd && baseCurrency != 'USD' ? 'USD' : baseCurrency;
@@ -188,7 +185,6 @@ class HomeViewModel extends ChangeNotifier {
           previous.hideBalances == settings.hideBalances &&
           previous.simpleNetWorth == settings.simpleNetWorth &&
           previous.netWorthHistoryEnabled == settings.netWorthHistoryEnabled &&
-          previous.snapshotCadence == settings.snapshotCadence &&
           !_categoryOrderChanged(settings.selectedPortfolioId)) {
         return;
       }
@@ -423,7 +419,6 @@ class HomeViewModel extends ChangeNotifier {
       hideBalances: settings.hideBalances,
       simpleNetWorth: settings.simpleNetWorth,
       netWorthHistoryEnabled: settings.netWorthHistoryEnabled,
-      snapshotCadence: settings.snapshotCadence,
     );
     notifyListeners();
   }
