@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../theme/motion.dart';
 
 class AddHoldingButton extends StatelessWidget {
   const AddHoldingButton({
@@ -41,8 +42,8 @@ class AddHoldingButton extends StatelessWidget {
           const SizedBox.shrink(),
       transitionBuilder: (context, animation, secondaryAnimation, child) {
         final double progress = animation.status == AnimationStatus.reverse
-            ? Curves.easeInCubic.transform(animation.value)
-            : Curves.easeOutCubic.transform(animation.value);
+            ? exitAccelerate.transform(animation.value)
+            : emphasizedDecelerate.transform(animation.value);
         final double endWidth = (MediaQuery.sizeOf(context).width - 32).clamp(
           0,
           272,

@@ -883,16 +883,18 @@ Future<T?> showSelectionPickerDialog<T>(
     barrierColor: appDialogBarrierColor(context),
     builder: (BuildContext context) => BackdropFilter(
       filter: ImageFilter.blur(sigmaX: glass ? 14 : 3, sigmaY: glass ? 14 : 3),
-      child: _SelectionPickerDialog<T>(
-        eyebrow: eyebrow,
-        title: title,
-        searchPlaceholder: searchPlaceholder,
-        selected: selected,
-        options: options,
-        optionLabel: optionLabel,
-        optionSubtitle: optionSubtitle,
-        optionIcon: optionIcon,
-        searchable: searchable,
+      child: MotionDialogEntrance(
+        child: _SelectionPickerDialog<T>(
+          eyebrow: eyebrow,
+          title: title,
+          searchPlaceholder: searchPlaceholder,
+          selected: selected,
+          options: options,
+          optionLabel: optionLabel,
+          optionSubtitle: optionSubtitle,
+          optionIcon: optionIcon,
+          searchable: searchable,
+        ),
       ),
     ),
   );

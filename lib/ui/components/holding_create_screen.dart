@@ -8,6 +8,7 @@ import '../asset/asset_form_state.dart';
 import '../liability/liability_edit_screen.dart';
 import '../liability/liability_edit_view_model.dart';
 import '../liability/liability_form_state.dart';
+import '../theme/motion.dart';
 
 class HoldingCreateScreen extends StatefulWidget {
   const HoldingCreateScreen({
@@ -77,21 +78,27 @@ class _HoldingCreateScreenState extends State<HoldingCreateScreen> {
             _initialLiability.toEntity(now: 0).toMap(),
             _liability!.form.toEntity(now: 0).toMap(),
           );
-      return _showAsset
-          ? AssetEditScreen(
-              portfolioId: widget.portfolioId,
-              assetId: 0,
-              viewModel: _asset,
-              hasUnsavedChanges: dirty,
-              onKindSelected: _selectKind,
-            )
-          : LiabilityEditScreen(
-              portfolioId: widget.portfolioId,
-              liabilityId: 0,
-              viewModel: _liability,
-              hasUnsavedChanges: dirty,
-              onKindSelected: _selectKind,
-            );
+      return ClipRect(
+        child: DirectionalAxisTransition(
+          index: _showAsset ? 0 : 1,
+          distance: 16,
+          child: _showAsset
+              ? AssetEditScreen(
+                  portfolioId: widget.portfolioId,
+                  assetId: 0,
+                  viewModel: _asset,
+                  hasUnsavedChanges: dirty,
+                  onKindSelected: _selectKind,
+                )
+              : LiabilityEditScreen(
+                  portfolioId: widget.portfolioId,
+                  liabilityId: 0,
+                  viewModel: _liability,
+                  hasUnsavedChanges: dirty,
+                  onKindSelected: _selectKind,
+                ),
+        ),
+      );
     },
   );
 }

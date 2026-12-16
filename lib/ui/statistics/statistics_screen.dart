@@ -148,6 +148,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                             (BuildContext context, int? trendSelection, _) =>
                                 NetWorthTrendCard(
                                   series: state.trendSeries,
+                                  portfolioId: state.activePortfolio?.id,
                                   hideBalances: state.hideBalances,
                                   simpleNetWorth: state.simpleNetWorth,
                                   showBreakdownSeries: state.showTrendBreakdown,
@@ -553,32 +554,38 @@ class _DonutCenterReadout extends StatelessWidget {
             child: valueWidget,
           );
         }
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            valueWidget,
-            if (percentageText != null && percentageText!.isNotEmpty)
+        return BalanceVeilSwitch(
+          valueKey: '$label:$displayValue:${percentageText ?? ''}',
+          masked: hideBalances,
+          alignment: Alignment.center,
+          travel: 4,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
               Text(
-                percentageText!,
-                textDirection: TextDirection.ltr,
+                label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
+                style: theme.textTheme.labelMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
-                  fontFeatures: _tabular,
                 ),
               ),
-          ],
+              valueWidget,
+              if (percentageText != null && percentageText!.isNotEmpty)
+                Text(
+                  percentageText!,
+                  textDirection: TextDirection.ltr,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontFeatures: _tabular,
+                  ),
+                ),
+            ],
+          ),
         );
       },
     );

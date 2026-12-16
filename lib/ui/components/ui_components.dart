@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../theme/app_material.dart';
 import '../theme/app_style.dart';
+import '../theme/motion.dart';
 
 /// App-bar action that toggles Hide Balances across browsing screens.
 class HideBalancesButton extends StatelessWidget {
@@ -16,13 +17,39 @@ class HideBalancesButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    onPressed: onPressed,
-    tooltip: (hideBalances ? 'Show balances' : 'Hide balances').tr(context),
-    icon: Icon(
+  Widget build(BuildContext context) {
+    final Duration duration = motionDuration(
+      context,
+      const Duration(milliseconds: 180),
+    );
+    final Widget iconWidget = Icon(
       hideBalances ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-    ),
-  );
+      key: ValueKey<bool>(hideBalances),
+    );
+    return IconButton(
+      onPressed: onPressed,
+      tooltip: (hideBalances ? 'Show balances' : 'Hide balances').tr(context),
+      icon: duration == Duration.zero
+          ? iconWidget
+          : AnimatedSwitcher(
+              duration: duration,
+              switchInCurve: emphasizedDecelerate,
+              switchOutCurve: exitAccelerate,
+              transitionBuilder: (Widget child, Animation<double> animation) =>
+                  FadeTransition(
+                    opacity: animation,
+                    child: ScaleTransition(
+                      scale: Tween<double>(
+                        begin: 0.82,
+                        end: 1.0,
+                      ).animate(animation),
+                      child: child,
+                    ),
+                  ),
+              child: iconWidget,
+            ),
+    );
+  }
 }
 
 class PageHeading extends StatelessWidget {

@@ -21,6 +21,7 @@ class NetWorthCard extends StatelessWidget {
     required this.summary,
     required this.hideBalances,
     this.simpleNetWorth = false,
+    this.portfolioId,
     this.configuredBaseCurrency,
     this.showingUsd = false,
     this.onToggleCurrency,
@@ -33,6 +34,7 @@ class NetWorthCard extends StatelessWidget {
   final NetWorthSummary summary;
   final bool hideBalances;
   final bool simpleNetWorth;
+  final int? portfolioId;
   final String? configuredBaseCurrency;
   final bool showingUsd;
   final VoidCallback? onToggleCurrency;
@@ -163,86 +165,99 @@ class NetWorthCard extends StatelessWidget {
                     ),
               ),
               const SizedBox(height: 8),
-              MotionEntrance(
-                trigger: summary.baseCurrency,
-                distance: 0,
-                enabled: !hideBalances,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      hideBalances
-                          ? CurrencyUtil.masked(summary.baseCurrency)
-                          : simpleNetWorth
-                          ? CurrencyUtil.formatCompact(
-                              summary.netWorth,
-                              summary.baseCurrency,
-                            )
-                          : CurrencyUtil.format(
-                              summary.netWorth,
-                              summary.baseCurrency,
+              Builder(
+                builder: (BuildContext context) {
+                  final String headlineText = hideBalances
+                      ? CurrencyUtil.masked(summary.baseCurrency)
+                      : simpleNetWorth
+                      ? CurrencyUtil.formatCompact(
+                          summary.netWorth,
+                          summary.baseCurrency,
+                        )
+                      : CurrencyUtil.format(
+                          summary.netWorth,
+                          summary.baseCurrency,
+                        );
+                  final String assetsAmount = hideBalances
+                      ? CurrencyUtil.maskShort
+                      : CurrencyUtil.format(
+                          summary.totalAssets,
+                          summary.baseCurrency,
+                        );
+                  final String liabilitiesAmount = hideBalances
+                      ? CurrencyUtil.maskShort
+                      : CurrencyUtil.format(
+                          summary.totalLiabilities,
+                          summary.baseCurrency,
+                        );
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      BalanceVeilSwitch(
+                        valueKey:
+                            '${summary.baseCurrency}|$simpleNetWorth|${portfolioId ?? ''}',
+                        masked: hideBalances,
+                        travel: 6,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              headlineText,
+                              key: const ValueKey<String>('net-worth-headline'),
+                              style: theme.textTheme.displaySmall?.copyWith(
+                                fontSize: 42,
+                                height: 1.15,
+                                letterSpacing: -1.8,
+                                fontWeight: FontWeight.w500,
+                                color: headlineColor,
+                              ),
                             ),
-                      key: const ValueKey<String>('net-worth-headline'),
-                      style: theme.textTheme.displaySmall?.copyWith(
-                        fontSize: 42,
-                        height: 1.15,
-                        letterSpacing: -1.8,
-                        fontWeight: FontWeight.w500,
-                        color: headlineColor,
+                            const SizedBox(height: 16),
+                            Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: _MetricTile(
+                                    key: const ValueKey<String>(
+                                      'net-worth-assets-tile',
+                                    ),
+                                    icon: Icons.trending_up,
+                                    accent: finance.positive,
+                                    label: 'Assets'.tr(context),
+                                    amount: assetsAmount,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _MetricTile(
+                                    key: const ValueKey<String>(
+                                      'net-worth-liabilities-tile',
+                                    ),
+                                    icon: Icons.trending_down,
+                                    accent: finance.negative,
+                                    label: 'Liabilities'.tr(context),
+                                    amount: liabilitiesAmount,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: _MetricTile(
-                            key: const ValueKey<String>(
-                              'net-worth-assets-tile',
-                            ),
-                            icon: Icons.trending_up,
-                            accent: finance.positive,
-                            label: 'Assets'.tr(context),
-                            amount: hideBalances
-                                ? CurrencyUtil.maskShort
-                                : CurrencyUtil.format(
-                                    summary.totalAssets,
-                                    summary.baseCurrency,
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _MetricTile(
-                            key: const ValueKey<String>(
-                              'net-worth-liabilities-tile',
-                            ),
-                            icon: Icons.trending_down,
-                            accent: finance.negative,
-                            label: 'Liabilities'.tr(context),
-                            amount: hideBalances
-                                ? CurrencyUtil.maskShort
-                                : CurrencyUtil.format(
-                                    summary.totalLiabilities,
-                                    summary.baseCurrency,
-                                  ),
-                          ),
-                        ),
+                      if (showCoverage) ...<Widget>[
+                        const SizedBox(height: 14),
+                        _CoverageBar(summary: summary, isNegative: isNegative),
                       ],
-                    ),
-                    if (showCoverage) ...<Widget>[
-                      const SizedBox(height: 14),
-                      _CoverageBar(summary: summary, isNegative: isNegative),
+                      if (trendSeries != null && !trendSeries!.isEmpty)
+                        TrendSparklineStrip(
+                          series: trendSeries!,
+                          hideBalances: hideBalances,
+                          simpleNetWorth: simpleNetWorth,
+                          snapshotCadence: snapshotCadence,
+                          onTap: onOpenTrend,
+                        ),
                     ],
-                    if (trendSeries != null && !trendSeries!.isEmpty)
-                      TrendSparklineStrip(
-                        series: trendSeries!,
-                        hideBalances: hideBalances,
-                        simpleNetWorth: simpleNetWorth,
-                        snapshotCadence: snapshotCadence,
-                        onTap: onOpenTrend,
-                      ),
-                  ],
-                ),
+                  );
+                },
               ),
             ],
           ),
@@ -288,8 +303,11 @@ class _CoverageBar extends StatelessWidget {
             builder: (BuildContext context, BoxConstraints constraints) =>
                 TweenAnimationBuilder<double>(
                   tween: Tween<double>(end: targetAssetsFraction),
-                  duration: interactionDuration(context),
-                  curve: interactionCurve,
+                  duration: motionDuration(
+                    context,
+                    const Duration(milliseconds: 260),
+                  ),
+                  curve: emphasizedDecelerate,
                   builder:
                       (BuildContext context, double fraction, Widget? child) {
                         if (hasAssets && !hasLiabilities) {
