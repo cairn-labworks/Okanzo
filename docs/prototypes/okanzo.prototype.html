@@ -1866,6 +1866,7 @@ const state = {
   portfolios:seedPortfolios(),
   portfolio:'Personal',
   defaultPortfolio:'Personal',
+  lockedPortfolios:[],
   baseCurrency:'INR',
   showUsdOnHome:false,
   simpleNetWorth:true,
@@ -2993,7 +2994,7 @@ function portfoliosView() {
       const t=totals(name,state.baseCurrency);
       const pHoldings=state.holdings.filter(h=>h.portfolio===name);
       const aCount=pHoldings.filter(h=>h.kind==='asset').length,lCount=pHoldings.filter(h=>h.kind==='liability').length;
-      const isViewing=state.portfolio===name,isDef=state.defaultPortfolio===name;
+      const isViewing=state.portfolio===name,isDef=state.defaultPortfolio===name,isLocked=state.lockedPortfolios.includes(name);
       const isNeg=!state.hidden&&t.net<-0.005;
       const menuOpen=state.portfolioCardMenu===name;
       return `<section class="app-card portfolio-card" style="padding:18px 20px;margin-bottom:12px${isViewing?';border:1.5px solid color-mix(in srgb,var(--accent) 65%,transparent)':''}">
@@ -3002,11 +3003,13 @@ function portfoliosView() {
             <span style="color:${isViewing?'var(--accent)':'var(--muted)'};display:grid;place-items:center">${icon('folder')}</span>
             <strong style="font-size:0.98em;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(name)}</strong>
           </button>
+          ${isLocked?`<span title="Locked" aria-label="Locked" style="color:var(--muted);display:grid;place-items:center;margin-inline-end:2px">${icon('lock').replace('<svg','<svg style="width:17px;height:17px"')}</span>`:''}
           <button class="icon-button compact" data-action="toggle-portfolio-card-menu" data-value="${escapeHTML(name)}" aria-label="More options for ${escapeHTML(name)}">${icon('more-vert')}</button>
           ${menuOpen?`<div class="popup-menu align-end" role="menu">
             ${!isDef?`<button class="popup-item" data-action="make-default-portfolio" data-value="${escapeHTML(name)}">Set as default</button>`:''}
             <button class="popup-item" data-action="rename-portfolio" data-value="${escapeHTML(name)}">Rename</button>
-            ${state.portfolios.length>1?`<button class="popup-item is-danger" data-action="delete-portfolio" data-value="${escapeHTML(name)}">Delete</button>`:''}
+            <button class="popup-item" data-action="toggle-lock-portfolio" data-value="${escapeHTML(name)}">${isLocked?'Unlock':'Lock'}</button>
+            <button class="popup-item is-danger" data-action="delete-portfolio" data-value="${escapeHTML(name)}"${isLocked?' disabled style="opacity:.4;pointer-events:none"':''}>Delete</button>
           </div>`:''}
         </div>
         <div data-action="choose-portfolio" data-value="${escapeHTML(name)}" style="cursor:pointer">
@@ -3557,7 +3560,7 @@ function startGuidedTour() {
     return {date,totalAssets:assets,totalLiabilities:liab,netWorth:assets-liab,baseCurrency:currency,updatedAt:`${date}T12:00:00Z`};
   });
   Object.assign(state,{
-    variant:'A',portfolio:'Personal',defaultPortfolio:'Personal',showUsdOnHome:false,simpleNetWorth:false,
+    variant:'A',portfolio:'Personal',defaultPortfolio:'Personal',lockedPortfolios:[],showUsdOnHome:false,simpleNetWorth:false,
     homeTab:'asset',filterOpen:false,quickFind:'',filterCollapsed:{},portfolioMenuOpen:false,portfolioCardMenu:null,
     hidden:false,errors:{},message:'',addLayout:'expand',addOpen:false,busy:false,phase:'details',
     portfolios:['Personal','Family','Business'],expanded:{},sorts:{},statSelections:{overview:null,assets:null,liabilities:null},
@@ -4377,6 +4380,12 @@ document.addEventListener('click',event=>{
     render();
   }
   else if(action==='make-default-portfolio'){state.portfolioCardMenu=null;state.defaultPortfolio=value;state.portfolio=value;state.trendPinnedIndex=null;render(true);}
+  else if(action==='toggle-lock-portfolio'){
+    state.portfolioCardMenu=null;
+    if(state.lockedPortfolios.includes(value))state.lockedPortfolios=state.lockedPortfolios.filter(p=>p!==value);
+    else state.lockedPortfolios=[...state.lockedPortfolios,value];
+    render(true);
+  }
   else if(action==='new-portfolio'){state.portfolioCardMenu=null;portfolioNameDialog('new');}
   else if(action==='rename-portfolio'){state.portfolioCardMenu=null;portfolioNameDialog('rename',value);}
   else if(action==='save-portfolio-name'){
@@ -4387,6 +4396,7 @@ document.addEventListener('click',event=>{
     if(mode==='new'){state.portfolios.push(raw);state.snapshots[raw]=[];state.portfolio=raw;state.trendPinnedIndex=null;}
     else{
       const idx=state.portfolios.indexOf(target);if(idx>=0)state.portfolios[idx]=raw;
+      state.lockedPortfolios=state.lockedPortfolios.map(p=>p===target?raw:p);
       state.holdings.forEach(h=>{if(h.portfolio===target)h.portfolio=raw;});
       if(Object.hasOwn(state.snapshots,target)){state.snapshots[raw]=state.snapshots[target];delete state.snapshots[target];}
       if(state.portfolio===target)state.portfolio=raw;
@@ -4396,7 +4406,7 @@ document.addEventListener('click',event=>{
   }
   else if(action==='delete-portfolio'){
     state.portfolioCardMenu=null;
-    if(state.portfolios.length<=1)return;
+    if(state.lockedPortfolios.includes(value)||state.portfolios.length<=1)return;
     state.portfolios=state.portfolios.filter(p=>p!==value);
     state.holdings=state.holdings.filter(h=>h.portfolio!==value);
     delete state.snapshots[value];
@@ -4544,7 +4554,7 @@ document.addEventListener('click',event=>{
   else if(action==='reset'){
     state.request++;state.busy=false;state.refreshingBanner=false;state.portfolios=seedPortfolios();state.holdings=seedHoldings();
     state.drafts={asset:initialDraft('asset','INR'),liability:initialDraft('liability','INR')};
-    Object.assign(state,{screen:'home',settingsSection:null,portfolio:'Personal',defaultPortfolio:'Personal',baseCurrency:'INR',showUsdOnHome:false,simpleNetWorth:true,kind:'asset',homeTab:'asset',filterOpen:false,quickFind:'',filterCollapsed:{},portfolioMenuOpen:false,portfolioCardMenu:null,phase:'type',errors:{},saved:null,message:'',addOpen:false,hidden:false,connection:'online',preferred:['nse','bse','us'],expanded:{'Personal:asset:stock':true,'Personal:asset:metals':true},sorts:{},undoOriginal:null,nextId:100,quoteFetches:0,todayDate:'2026-12-09',trendPlacement:'hybrid',trendRange:'3M',trendHistoryPreset:'rich',trendShowSeries:false,trendHomeCardOpen:true,trendPinnedIndex:null,importKind:'v2'});
+    Object.assign(state,{screen:'home',settingsSection:null,portfolio:'Personal',defaultPortfolio:'Personal',lockedPortfolios:[],baseCurrency:'INR',showUsdOnHome:false,simpleNetWorth:true,kind:'asset',homeTab:'asset',filterOpen:false,quickFind:'',filterCollapsed:{},portfolioMenuOpen:false,portfolioCardMenu:null,phase:'type',errors:{},saved:null,message:'',addOpen:false,hidden:false,connection:'online',preferred:['nse','bse','us'],expanded:{'Personal:asset:stock':true,'Personal:asset:metals':true},sorts:{},undoOriginal:null,nextId:100,quoteFetches:0,todayDate:'2026-12-09',trendPlacement:'hybrid',trendRange:'3M',trendHistoryPreset:'rich',trendShowSeries:false,trendHomeCardOpen:true,trendPinnedIndex:null,importKind:'v2'});
     state.snapshots=seedAllSnapshots('rich');
     closeDialog();syncUrl();render();announce('All fictional data reset.');
   }

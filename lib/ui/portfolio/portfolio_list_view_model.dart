@@ -202,10 +202,26 @@ class PortfolioListViewModel extends ChangeNotifier {
     await _settingsRepository.setSelectedPortfolioId(null);
   }
 
+  Future<void> setLocked(int id, bool isLocked) =>
+      _portfolioRepository.setLocked(id, isLocked);
+
   Future<void> delete(int id) async {
+    final PortfolioEntity? target = _portfolios
+        .where((PortfolioEntity p) => p.id == id)
+        .firstOrNull;
+    if (target?.isLocked ?? false) {
+      _message = 'Unlock this portfolio before deleting it';
+      notifyListeners();
+      return;
+    }
     final bool removed = await _portfolioRepository.delete(id);
     if (!removed) {
-      _message = 'You must keep at least one portfolio';
+      final PortfolioEntity? current = _portfolios
+          .where((PortfolioEntity p) => p.id == id)
+          .firstOrNull;
+      _message = (current?.isLocked ?? false)
+          ? 'Unlock this portfolio before deleting it'
+          : 'You must keep at least one portfolio';
       notifyListeners();
       return;
     }

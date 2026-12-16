@@ -39,13 +39,18 @@ class PortfolioRepository {
 
   Future<void> setDefault(int id) => _dao.setDefault(id);
 
+  Future<void> setLocked(int id, bool isLocked) =>
+      _dao.setLocked(id, isLocked, DateTime.now().millisecondsSinceEpoch);
+
   /// Deletes a portfolio (cascading its assets/liabilities). Refuses to remove
-  /// the final portfolio. If the default is removed, the next one is promoted.
+  /// locked portfolios or the final portfolio. If the default is removed, the
+  /// next one is promoted.
   Future<bool> delete(int id) async {
-    if (await _dao.count() <= 1) return false;
     final PortfolioEntity? target = await _dao.getById(id);
-    if (target == null) return false;
-    await _dao.deleteById(id);
+    if (target == null || target.isLocked) return false;
+    if (await _dao.count() <= 1) return false;
+    final int deleted = await _dao.deleteById(id);
+    if (deleted == 0) return false;
     if (target.isDefault) {
       final List<PortfolioEntity> remaining = await _dao.getAll();
       if (remaining.isNotEmpty) await _dao.setDefault(remaining.first.id);

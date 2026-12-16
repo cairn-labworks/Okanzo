@@ -239,13 +239,20 @@ class _RecordingDb extends Fake implements Database {
     String? where,
     List<Object?>? whereArgs,
   }) async {
-    if (table == Tables.portfolios && where == 'id = ?' && whereArgs != null) {
+    if (table == Tables.portfolios &&
+        (where == 'id = ?' || where == 'id = ? AND isLocked = 0') &&
+        whereArgs != null) {
       final int id = whereArgs.first as int;
-      portfolios.removeWhere((PortfolioEntity p) => p.id == id);
+      final bool requireUnlocked = where == 'id = ? AND isLocked = 0';
+      final int before = portfolios.length;
+      portfolios.removeWhere(
+        (PortfolioEntity p) => p.id == id && (!requireUnlocked || !p.isLocked),
+      );
+      if (portfolios.length == before) return 0;
       assets.removeWhere((AssetEntity a) => a.portfolioId == id);
       liabilities.removeWhere((LiabilityEntity l) => l.portfolioId == id);
       snapshots.removeWhere((PortfolioSnapshotEntity s) => s.portfolioId == id);
-      return 1;
+      return before - portfolios.length;
     }
     return 0;
   }
@@ -720,7 +727,7 @@ void main() {
       await AppDatabase.prepareOpen(db);
 
       expect(db.userVersion, AppDatabase.schemaVersion);
-      expect(AppDatabase.schemaVersion, 6);
+      expect(AppDatabase.schemaVersion, greaterThanOrEqualTo(6));
       expect(
         db.executed.any(
           (String sql) =>

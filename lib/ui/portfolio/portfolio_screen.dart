@@ -13,7 +13,7 @@ import '../theme/theme.dart';
 import '../theme/app_material.dart';
 import 'portfolio_list_view_model.dart';
 
-/// Manage portfolios: create, rename, set default and delete.
+/// Manage portfolios: create, rename, lock, set default and delete.
 class PortfolioScreen extends StatefulWidget {
   const PortfolioScreen({
     this.onClose,
@@ -87,6 +87,14 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
               ? () {}
               : () => unawaited(viewModel.setDefault(row.portfolio.id)),
           onRename: isPreview ? () {} : () => _showRenameDialog(row.portfolio),
+          onToggleLock: isPreview
+              ? () {}
+              : () => unawaited(
+                  viewModel.setLocked(
+                    row.portfolio.id,
+                    !row.portfolio.isLocked,
+                  ),
+                ),
           onDelete: isPreview ? () {} : () => _showDeleteDialog(row.portfolio),
         );
         const EdgeInsets listPadding = EdgeInsets.only(
@@ -184,6 +192,7 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
   }
 
   Future<void> _showDeleteDialog(PortfolioEntity portfolio) async {
+    if (portfolio.isLocked) return;
     final bool confirmed =
         await showDialog<bool>(
           context: context,
@@ -237,6 +246,7 @@ class _PortfolioCard extends StatelessWidget {
     required this.onSelect,
     required this.onSetDefault,
     required this.onRename,
+    required this.onToggleLock,
     required this.onDelete,
     super.key,
   });
@@ -246,6 +256,7 @@ class _PortfolioCard extends StatelessWidget {
   final VoidCallback onSelect;
   final VoidCallback onSetDefault;
   final VoidCallback onRename;
+  final VoidCallback onToggleLock;
   final VoidCallback onDelete;
 
   @override
@@ -321,6 +332,29 @@ class _PortfolioCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  AnimatedSwitcher(
+                    duration: duration,
+                    switchInCurve: emphasizedDecelerate,
+                    switchOutCurve: exitAccelerate,
+                    child: row.portfolio.isLocked
+                        ? Padding(
+                            key: const ValueKey<bool>(true),
+                            padding: const EdgeInsetsDirectional.only(
+                              start: 8,
+                              end: 2,
+                            ),
+                            child: Tooltip(
+                              message: 'Locked'.tr(context),
+                              child: Icon(
+                                Icons.lock_outline,
+                                size: 18,
+                                color: colors.onSurfaceVariant,
+                                semanticLabel: 'Locked'.tr(context),
+                              ),
+                            ),
+                          )
+                        : const SizedBox.shrink(key: ValueKey<bool>(false)),
+                  ),
                   PopupMenuButton<String>(
                     tooltip: 'More'.tr(context),
                     icon: const Icon(Icons.more_vert),
@@ -330,8 +364,11 @@ class _PortfolioCard extends StatelessWidget {
                           onSetDefault();
                         case 'rename':
                           onRename();
+                        case 'lock':
+                        case 'unlock':
+                          onToggleLock();
                         case 'delete':
-                          onDelete();
+                          if (!row.portfolio.isLocked) onDelete();
                       }
                     },
                     itemBuilder: (BuildContext context) =>
@@ -346,7 +383,16 @@ class _PortfolioCard extends StatelessWidget {
                             child: Text('Rename'.tr(context)),
                           ),
                           PopupMenuItem<String>(
+                            value: row.portfolio.isLocked ? 'unlock' : 'lock',
+                            child: Text(
+                              (row.portfolio.isLocked ? 'Unlock' : 'Lock').tr(
+                                context,
+                              ),
+                            ),
+                          ),
+                          PopupMenuItem<String>(
                             value: 'delete',
+                            enabled: !row.portfolio.isLocked,
                             child: Text('Delete'.tr(context)),
                           ),
                         ],

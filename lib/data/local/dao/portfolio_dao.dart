@@ -100,18 +100,31 @@ class PortfolioDao {
     }
   }
 
-  Future<void> deleteById(int id) async {
-    await _db.delete(
+  Future<void> setLocked(int id, bool isLocked, int updatedAt) async {
+    await _db.update(
       Tables.portfolios,
+      <String, Object?>{'isLocked': isLocked ? 1 : 0, 'updatedAt': updatedAt},
       where: 'id = ?',
       whereArgs: <Object?>[id],
     );
-    _database.notify(<String>{
+    _notifyPortfolios();
+  }
+
+  Future<int> deleteById(int id) async {
+    final int deleted = await _db.delete(
       Tables.portfolios,
-      Tables.assets,
-      Tables.liabilities,
-      Tables.portfolioSnapshots,
-    });
+      where: 'id = ? AND isLocked = 0',
+      whereArgs: <Object?>[id],
+    );
+    if (deleted > 0) {
+      _database.notify(<String>{
+        Tables.portfolios,
+        Tables.assets,
+        Tables.liabilities,
+        Tables.portfolioSnapshots,
+      });
+    }
+    return deleted;
   }
 
   /// Atomically make [id] the one and only default portfolio.
