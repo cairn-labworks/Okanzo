@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:okanzo/data/local/app_database.dart';
 import 'package:okanzo/data/local/entity/asset_entity.dart';
+import 'package:okanzo/data/repository/portfolio_repository.dart';
 import 'package:okanzo/data/repository/settings_repository.dart';
 import 'package:okanzo/data/repository/asset_repository.dart';
 import 'package:okanzo/di/app_container.dart';
@@ -457,7 +458,10 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
       await tester.runAsync(() async {
-        expect(await container.portfolioRepository.delete(portfolioId), isTrue);
+        expect(
+          await container.portfolioRepository.delete(portfolioId),
+          PortfolioDeleteResult.deleted,
+        );
         expect(
           await container.database.db.query('assets', orderBy: 'id'),
           originalAssets,

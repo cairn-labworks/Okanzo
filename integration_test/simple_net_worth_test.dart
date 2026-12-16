@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:okanzo/data/local/entity/asset_entity.dart';
 import 'package:okanzo/data/local/entity/liability_entity.dart';
+import 'package:okanzo/data/repository/portfolio_repository.dart';
 import 'package:okanzo/data/repository/settings_repository.dart';
 import 'package:okanzo/di/app_container.dart';
 import 'package:okanzo/domain/model/app_language.dart';
@@ -396,7 +397,7 @@ void main() {
         for (final int portfolioId in testPortfolios) {
           expect(
             await cleanup.portfolioRepository.delete(portfolioId),
-            isTrue,
+            PortfolioDeleteResult.deleted,
             reason: 'Delete temporary test portfolio',
           );
           expect(

@@ -93,18 +93,19 @@ class _InMemoryPortfolioRepository extends Fake implements PortfolioRepository {
   }
 
   @override
-  Future<bool> delete(int id) async {
-    if (_items.length <= 1) return false;
+  Future<PortfolioDeleteResult> delete(int id) async {
     final int index = _items.indexWhere(
       (PortfolioEntity item) => item.id == id,
     );
-    if (index < 0) return false;
+    if (index < 0) return PortfolioDeleteResult.notFound;
+    if (_items[index].isLocked) return PortfolioDeleteResult.locked;
+    if (_items.length <= 1) return PortfolioDeleteResult.lastPortfolio;
     final PortfolioEntity removed = _items.removeAt(index);
     _emit();
     if (removed.isDefault && _items.isNotEmpty) {
       await setDefault(_sorted().first.id);
     }
-    return true;
+    return PortfolioDeleteResult.deleted;
   }
 
   @override

@@ -1,7 +1,8 @@
 import '../local/dao/portfolio_dao.dart';
 import '../local/entity/portfolio_entity.dart';
 
-export '../local/dao/portfolio_dao.dart' show DuplicatePortfolioNameException;
+export '../local/dao/portfolio_dao.dart'
+    show DuplicatePortfolioNameException, PortfolioDeleteResult;
 
 class PortfolioRepository {
   const PortfolioRepository(this._dao);
@@ -39,19 +40,13 @@ class PortfolioRepository {
 
   Future<void> setDefault(int id) => _dao.setDefault(id);
 
-  /// Deletes a portfolio (cascading its assets/liabilities). Refuses to remove
-  /// the final portfolio. If the default is removed, the next one is promoted.
-  Future<bool> delete(int id) async {
-    if (await _dao.count() <= 1) return false;
-    final PortfolioEntity? target = await _dao.getById(id);
-    if (target == null) return false;
-    await _dao.deleteById(id);
-    if (target.isDefault) {
-      final List<PortfolioEntity> remaining = await _dao.getAll();
-      if (remaining.isNotEmpty) await _dao.setDefault(remaining.first.id);
-    }
-    return true;
-  }
+  Future<void> setLocked(int id, bool isLocked) =>
+      _dao.setLocked(id, isLocked, DateTime.now().millisecondsSinceEpoch);
+
+  /// Atomically deletes a portfolio (cascading its assets/liabilities).
+  /// Refuses to remove locked portfolios or the final portfolio. If the
+  /// default is removed, the next one is promoted inside the same transaction.
+  Future<PortfolioDeleteResult> delete(int id) => _dao.deletePortfolio(id);
 
   /// Ensures at least one (default) portfolio exists; returns its id.
   Future<int> ensureDefaultPortfolio([

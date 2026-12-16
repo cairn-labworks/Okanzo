@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:okanzo/data/local/entity/asset_entity.dart';
 import 'package:okanzo/data/local/entity/liability_entity.dart';
+import 'package:okanzo/data/repository/portfolio_repository.dart';
 import 'package:okanzo/di/app_container.dart';
 import 'package:okanzo/domain/model/app_language.dart';
 import 'package:okanzo/domain/model/app_theme.dart';
@@ -261,8 +262,10 @@ void main() {
         if (fixtureId case final int id) ...<DeviceTestCleanupStep>[
           (
             'delete test portfolio',
-            () async =>
-                expect(await container.portfolioRepository.delete(id), isTrue),
+            () async => expect(
+              await container.portfolioRepository.delete(id),
+              PortfolioDeleteResult.deleted,
+            ),
           ),
           (
             'verify test assets removed',
