@@ -38,6 +38,11 @@ class SettingsViewModel extends ChangeNotifier {
       _portfolios = portfolios;
       notifyListeners();
     });
+    _hasHistorySub = snapshotRepository?.observeHasAny().listen((bool hasAny) {
+      if (_hasSavedHistory == hasAny) return;
+      _hasSavedHistory = hasAny;
+      notifyListeners();
+    });
     unawaited(_loadFxTimestamp());
   }
 
@@ -49,6 +54,7 @@ class SettingsViewModel extends ChangeNotifier {
 
   StreamSubscription<AppSettings>? _settingsSub;
   StreamSubscription<List<PortfolioEntity>>? _portfolioSub;
+  StreamSubscription<bool>? _hasHistorySub;
 
   AppSettings _settings;
   List<PortfolioEntity> _portfolios = const <PortfolioEntity>[];
@@ -56,6 +62,9 @@ class SettingsViewModel extends ChangeNotifier {
   String? _message;
   bool _savingBlockScreenshots = false;
   bool _savingSimpleNetWorth = false;
+  bool _savingNetWorthHistory = false;
+  bool _hasSavedHistory = false;
+  bool _clearingHistory = false;
   bool _disposed = false;
 
   AppSettings get settings => _settings;
@@ -69,6 +78,12 @@ class SettingsViewModel extends ChangeNotifier {
   bool get isSavingBlockScreenshots => _savingBlockScreenshots;
 
   bool get isSavingSimpleNetWorth => _savingSimpleNetWorth;
+
+  bool get isSavingNetWorthHistory => _savingNetWorthHistory;
+
+  bool get hasSavedHistory => _hasSavedHistory;
+
+  bool get isClearingHistory => _clearingHistory;
 
   Future<void> _loadFxTimestamp() async {
     _fxUpdatedAt = await _fxRepository.latestTimestamp();
@@ -90,6 +105,45 @@ class SettingsViewModel extends ChangeNotifier {
       await _snapshotRepository?.recordAllPortfolios();
     } on Object {
       // Snapshot recording is non-fatal when changing snapshot cadence.
+    }
+  }
+
+  Future<void> setNetWorthHistoryEnabled(bool enabled) async {
+    if (_savingNetWorthHistory) return;
+    _savingNetWorthHistory = true;
+    notifyListeners();
+    try {
+      await _settingsRepository.setNetWorthHistoryEnabled(enabled);
+      if (enabled) {
+        try {
+          await _snapshotRepository?.recordAllPortfolios();
+        } on Object {
+          // Snapshot recording is non-fatal when re-enabling history.
+        }
+      }
+    } on Object catch (error) {
+      _message = "Couldn't save net worth history: $error";
+    } finally {
+      _savingNetWorthHistory = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<bool> clearSavedHistory() async {
+    if (_clearingHistory || _snapshotRepository == null) return false;
+    _clearingHistory = true;
+    notifyListeners();
+    try {
+      await _snapshotRepository.deleteAll();
+      _hasSavedHistory = false;
+      _message = 'Saved history cleared';
+      return true;
+    } on Object catch (error) {
+      _message = "Couldn't clear saved history: $error";
+      return false;
+    } finally {
+      _clearingHistory = false;
+      if (!_disposed) notifyListeners();
     }
   }
 
@@ -170,6 +224,7 @@ class SettingsViewModel extends ChangeNotifier {
     _disposed = true;
     _settingsSub?.cancel();
     _portfolioSub?.cancel();
+    _hasHistorySub?.cancel();
     super.dispose();
   }
 }

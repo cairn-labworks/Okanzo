@@ -142,42 +142,46 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                       right: 24,
                     ),
                     children: <Widget>[
-                      ValueListenableBuilder<int?>(
-                        valueListenable: _trendSelection,
-                        builder:
-                            (BuildContext context, int? trendSelection, _) =>
-                                NetWorthTrendCard(
-                                  series: state.trendSeries,
-                                  portfolioId: state.activePortfolio?.id,
-                                  hideBalances: state.hideBalances,
-                                  simpleNetWorth: state.simpleNetWorth,
-                                  showBreakdownSeries: state.showTrendBreakdown,
-                                  snapshotCadence: state.snapshotCadence,
-                                  tourKey: widget.showcaseTourKey,
-                                  plotTourKey: widget.plotTourKey,
-                                  compactTourSpotlight: compactTrendSpotlight,
-                                  pinnedIndex: widget.previewState != null
-                                      ? widget.previewSelectedIndex
-                                      : trendSelection,
-                                  onPinnedIndexChanged:
-                                      widget.previewState != null
-                                      ? (_) {}
-                                      : (int? index) =>
-                                            _trendSelection.value = index,
-                                  onRangeChanged: widget.previewState != null
-                                      ? (_) {}
-                                      : (TrendRange range) {
-                                          _trendSelection.value = null;
-                                          viewModel.setTrendRange(range);
-                                        },
-                                  onToggleBreakdownSeries:
-                                      widget.previewState != null
-                                      ? () {}
-                                      : viewModel.toggleTrendBreakdown,
-                                ),
-                      ),
+                      if (state.netWorthHistoryEnabled)
+                        ValueListenableBuilder<int?>(
+                          valueListenable: _trendSelection,
+                          builder:
+                              (BuildContext context, int? trendSelection, _) =>
+                                  NetWorthTrendCard(
+                                    series: state.trendSeries,
+                                    portfolioId: state.activePortfolio?.id,
+                                    hideBalances: state.hideBalances,
+                                    simpleNetWorth: state.simpleNetWorth,
+                                    showBreakdownSeries:
+                                        state.showTrendBreakdown,
+                                    snapshotCadence: state.snapshotCadence,
+                                    hasHoldings: state.hasHoldings,
+                                    tourKey: widget.showcaseTourKey,
+                                    plotTourKey: widget.plotTourKey,
+                                    compactTourSpotlight: compactTrendSpotlight,
+                                    pinnedIndex: widget.previewState != null
+                                        ? widget.previewSelectedIndex
+                                        : trendSelection,
+                                    onPinnedIndexChanged:
+                                        widget.previewState != null
+                                        ? (_) {}
+                                        : (int? index) =>
+                                              _trendSelection.value = index,
+                                    onRangeChanged: widget.previewState != null
+                                        ? (_) {}
+                                        : (TrendRange range) {
+                                            _trendSelection.value = null;
+                                            viewModel.setTrendRange(range);
+                                          },
+                                    onToggleBreakdownSeries:
+                                        widget.previewState != null
+                                        ? () {}
+                                        : viewModel.toggleTrendBreakdown,
+                                  ),
+                        ),
                       if (state.hasHoldings) ...<Widget>[
-                        const SizedBox(height: 16),
+                        if (state.netWorthHistoryEnabled)
+                          const SizedBox(height: 16),
                         ValueListenableBuilder<int?>(
                           valueListenable: _overviewSelection,
                           builder:

@@ -17,7 +17,6 @@ import '../../domain/model/asset_type.dart';
 import '../../domain/model/liability_type.dart';
 import '../../domain/model/net_worth_summary.dart';
 import '../../domain/model/net_worth_trend.dart';
-import '../../domain/model/snapshot_cadence.dart';
 import '../../util/category_order.dart';
 import '../../util/collections.dart';
 import '../../util/result.dart';
@@ -38,7 +37,7 @@ class HomeState {
     this.isRefreshing = false,
     this.hideBalances = false,
     this.simpleNetWorth = false,
-    this.snapshotCadence = SnapshotCadence.daily,
+    this.netWorthHistoryEnabled = true,
   }) : _summary = summary;
 
   final bool loading;
@@ -53,7 +52,7 @@ class HomeState {
   final bool isRefreshing;
   final bool hideBalances;
   final bool simpleNetWorth;
-  final SnapshotCadence snapshotCadence;
+  final bool netWorthHistoryEnabled;
 
   String get displayCurrency =>
       displayInUsd && baseCurrency != 'USD' ? 'USD' : baseCurrency;
@@ -185,7 +184,7 @@ class HomeViewModel extends ChangeNotifier {
           previous.baseCurrency == settings.baseCurrency &&
           previous.hideBalances == settings.hideBalances &&
           previous.simpleNetWorth == settings.simpleNetWorth &&
-          previous.snapshotCadence == settings.snapshotCadence &&
+          previous.netWorthHistoryEnabled == settings.netWorthHistoryEnabled &&
           !_categoryOrderChanged(settings.selectedPortfolioId)) {
         return;
       }
@@ -383,7 +382,9 @@ class HomeViewModel extends ChangeNotifier {
     }
 
     _scheduleBackgroundFxCheck();
-    _scheduleOpenSnapshot(active.id);
+    if (settings.netWorthHistoryEnabled) {
+      _scheduleOpenSnapshot(active.id);
+    }
 
     final List<AssetCategoryGroup> assetGroups = _resolveAssetGroups(
       active.id,
@@ -400,7 +401,9 @@ class HomeViewModel extends ChangeNotifier {
       hasApproximateConversions:
           _memoAssetSummaryApprox || _memoLiabilitySummaryApprox,
     );
-    final TrendSeries? trendSeries = _resolveTrendSeries(effectiveCurrency);
+    final TrendSeries? trendSeries = settings.netWorthHistoryEnabled
+        ? _resolveTrendSeries(effectiveCurrency)
+        : null;
 
     _state = HomeState(
       loading: false,
@@ -415,7 +418,7 @@ class HomeViewModel extends ChangeNotifier {
       isRefreshing: _refreshing,
       hideBalances: settings.hideBalances,
       simpleNetWorth: settings.simpleNetWorth,
-      snapshotCadence: settings.snapshotCadence,
+      netWorthHistoryEnabled: settings.netWorthHistoryEnabled,
     );
     notifyListeners();
   }

@@ -135,8 +135,8 @@ class AppGuidedTour {
       target: GuidedTourTarget.statistics,
       destination: GuidedTourDestination.statistics,
       icon: ReleaseHighlightIcon.statistics,
-      title: 'Net worth over time',
-      description: 'Track portfolio growth on this device. Drag or tap the curve to inspect past dates.',
+      title: 'Net worth history',
+      description: 'See how your portfolio changes over time, stored privately on this device. Drag or tap the curve to inspect past dates.',
     ),
     GuidedTourStep(
       target: GuidedTourTarget.portfolios,

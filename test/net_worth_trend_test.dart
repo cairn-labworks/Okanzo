@@ -521,6 +521,19 @@ class _InMemorySnapshotDao extends Fake implements PortfolioSnapshotDao {
       rows.any((PortfolioSnapshotEntity s) => s.portfolioId == portfolioId);
 
   @override
+  Future<bool> hasAny() async => rows.isNotEmpty;
+
+  @override
+  Stream<bool> observeHasAny() => Stream<bool>.value(rows.isNotEmpty);
+
+  @override
+  Future<int> deleteAll() async {
+    final int count = rows.length;
+    rows.clear();
+    return count;
+  }
+
+  @override
   Future<void> upsert(PortfolioSnapshotEntity snapshot) async {
     upsertCalls++;
     final int idx = rows.indexWhere(
@@ -533,6 +546,98 @@ class _InMemorySnapshotDao extends Fake implements PortfolioSnapshotDao {
     } else {
       rows.add(snapshot.copyWith(id: rows.length + 1));
     }
+  }
+}
+
+class _FailingHistoryPrefs extends Fake implements SharedPreferences {
+  _FailingHistoryPrefs({
+    this.persistedValue = true,
+    this.throwOnWrite = false,
+    this.writeGate,
+  }) : cachedValue = persistedValue;
+
+  bool persistedValue;
+  bool? cachedValue;
+  bool throwOnWrite;
+  Completer<void>? writeGate;
+  int reloads = 0;
+
+  @override
+  String? getString(String key) => key == 'base_currency' ? 'USD' : null;
+
+  @override
+  bool? getBool(String key) =>
+      key == 'net_worth_history_enabled' ? cachedValue : null;
+
+  @override
+  int? getInt(String key) => null;
+
+  @override
+  List<String>? getStringList(String key) => null;
+
+  @override
+  Future<bool> setBool(String key, bool value) async {
+    if (key == 'net_worth_history_enabled') {
+      // Mirrors SharedPreferences mutating its in-memory cache synchronously.
+      cachedValue = value;
+    }
+    if (writeGate != null) {
+      await writeGate!.future;
+    }
+    if (throwOnWrite) throw StateError('Disk full');
+    return false;
+  }
+
+  @override
+  Future<void> reload() async {
+    reloads++;
+    cachedValue = persistedValue;
+  }
+}
+
+class _FailingDeleteSnapshotRepository extends FakeSnapshotRepository {
+  _FailingDeleteSnapshotRepository(super.initial, {required this.error});
+
+  final Object error;
+
+  @override
+  Future<int> deleteAll() async {
+    deleteAllCalls++;
+    throw error;
+  }
+}
+
+class _GatedSnapshotDao extends _InMemorySnapshotDao {
+  final List<String> events = <String>[];
+  Completer<void>? readStarted;
+  Completer<void>? readRelease;
+
+  @override
+  Future<PortfolioSnapshotEntity?> getForPortfolioOnDate(
+    int portfolioId,
+    String snapshotDate,
+  ) async {
+    events.add('read:$portfolioId:$snapshotDate');
+    if (readStarted != null && !readStarted!.isCompleted) {
+      readStarted!.complete();
+    }
+    final Completer<void>? gate = readRelease;
+    if (gate != null && !gate.isCompleted) {
+      await gate.future;
+    }
+    return super.getForPortfolioOnDate(portfolioId, snapshotDate);
+  }
+
+  @override
+  Future<void> upsert(PortfolioSnapshotEntity snapshot) async {
+    events.add('upsert:${snapshot.portfolioId}:${snapshot.snapshotDate}');
+    await super.upsert(snapshot);
+  }
+
+  @override
+  Future<int> deleteAll() async {
+    events.add('deleteAll');
+    return super.deleteAll();
   }
 }
 
@@ -1042,6 +1147,67 @@ void main() {
       },
     );
 
+    test('export and import preserve snapshots even when netWorthHistoryEnabled is false', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'base_currency': 'USD',
+        'net_worth_history_enabled': false,
+      });
+      final SettingsRepository settings = SettingsRepository(
+        await SharedPreferences.getInstance(),
+      );
+      addTearDown(settings.dispose);
+      expect(settings.current.netWorthHistoryEnabled, isFalse);
+
+      final _RecordingDb raw = _RecordingDb(userVersion: 6);
+      final AppDatabase appDb = AppDatabase(raw);
+      addTearDown(appDb.close);
+
+      raw.portfolios.add(
+        const PortfolioEntity(
+          id: 1,
+          name: 'Personal',
+          isDefault: true,
+          createdAt: 10,
+          updatedAt: 10,
+        ),
+      );
+      raw.snapshots.add(
+        const PortfolioSnapshotEntity(
+          id: 1,
+          portfolioId: 1,
+          snapshotDate: '2026-12-09',
+          totalAssets: 5000,
+          totalLiabilities: 0,
+          netWorth: 5000,
+          baseCurrency: 'USD',
+          updatedAt: 200,
+        ),
+      );
+
+      final PortfolioSnapshotDao snapshotDao = PortfolioSnapshotDao(appDb);
+      final BackupRepository backupRepo = BackupRepository(
+        PortfolioDao(appDb),
+        AssetDao(appDb),
+        LiabilityDao(appDb),
+        snapshotDao,
+      );
+
+      // Export still includes preserved history while disabled.
+      final Uint8List encrypted = await backupRepo.export(<int>[
+        1,
+      ], 'secret-pass');
+
+      // Clear local rows and import into a clean DB while disabled.
+      raw.snapshots.clear();
+      expect(await snapshotDao.hasAny(), isFalse);
+      final ImportResult restored = await backupRepo.import(
+        encrypted,
+        'secret-pass',
+      );
+      expect(restored.snapshots, 1);
+      expect(await snapshotDao.hasAny(), isTrue);
+    });
+
     test(
       'imports legacy .okanzo backup without snapshots key cleanly',
       () async {
@@ -1245,13 +1411,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Hybrid sparkline strip appears inside NetWorthCard on Home.
+        // Airy 1-line sparkline strip appears inside NetWorthCard on Home.
         expect(
           find.byKey(const ValueKey<String>('net-worth-trend-strip')),
           findsOneWidget,
         );
-        expect(find.text('3M trend'), findsOneWidget);
-        expect(find.text('4 local snapshots'), findsOneWidget);
+        expect(find.text('3M history'), findsOneWidget);
+        expect(find.textContaining('local snapshots'), findsNothing);
         expect(find.textContaining('+66.7%'), findsOneWidget);
 
         // Toggling INR -> USD pill updates the sparkline strip delta currency too.
@@ -1259,18 +1425,20 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining(r'$2.5K (+66.7%)'), findsOneWidget);
 
-        // Hide balances masks monetary amount in delta pill while keeping % change.
+        // Hide balances masks monetary amount in delta text while keeping % change.
         await settings.setHideBalances(true);
         await tester.pumpAndSettle();
         final Text hiddenDelta = tester.widget<Text>(
-          find.descendant(
-            of: find.byKey(
-              const ValueKey<String>('net-worth-trend-strip-delta'),
-            ),
-            matching: find.byType(Text),
-          ),
+          find.byKey(const ValueKey<String>('net-worth-trend-strip-delta')),
         );
-        expect(hiddenDelta.data, '↗ +66.7%');
+        expect(hiddenDelta.data, '+66.7%');
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey<String>('net-worth-trend-strip')),
+            matching: find.byIcon(Icons.north_east),
+          ),
+          findsOneWidget,
+        );
         await settings.setHideBalances(false);
         await tester.pumpAndSettle();
 
@@ -1283,7 +1451,7 @@ void main() {
           find.byKey(const ValueKey<String>('net-worth-trend-card')),
           findsOneWidget,
         );
-        expect(find.text('Net worth over time'), findsOneWidget);
+        expect(find.text('Net worth history'), findsOneWidget);
         expect(find.text('Overview'), findsOneWidget);
       },
     );
@@ -1512,12 +1680,12 @@ void main() {
           find.byKey(const ValueKey<String>('trend-empty-state')),
           findsOneWidget,
         );
-        expect(find.text('Tracking started'), findsOneWidget);
+        expect(find.text('Your history starts today'), findsOneWidget);
 
         // Empty (0 snapshots) clean state.
         await tester.tap(find.byKey(const ValueKey<String>('set-empty')));
         await tester.pumpAndSettle();
-        expect(find.text('No trend history yet'), findsOneWidget);
+        expect(find.text('No history yet'), findsOneWidget);
 
         // Crosses-zero series shows "From -..." sub-note instead of misleading negative %.
         final TrendSeries zeroCrossSeries = buildTrendSeries(
@@ -1574,16 +1742,15 @@ void main() {
 
     test('all new trend localization keys are translated across all 20 non-English locales', () {
       const List<String> keys = <String>[
-        'Net worth over time',
-        '{range} trend',
-        'Tracking started',
-        'Day 1',
-        'Day 1 snapshot saved',
-        '{count} local snapshots',
-        '1 snapshot saved on device',
-        'Local snapshot history',
-        'Past {range} · {count} snapshots',
-        'All recorded history · {count} snapshots',
+        'Net worth history',
+        '{range} history',
+        'History saved on device',
+        'View',
+        'Off',
+        'First balance saved on this device',
+        'Saved privately on this device',
+        'Past {range} · {count} saved',
+        'All history · {count} saved',
         'Latest',
         'All',
         'Today',
@@ -1597,26 +1764,38 @@ void main() {
         'Drag or tap curve to inspect',
         'Converted via cached FX',
         'Some historical values are approximate',
-        'Snapshot saved · {date}',
-        'Okanzo saves one daily snapshot privately on this device. Your trend curve appears after a second day is recorded.',
-        'No trend history yet',
-        'Add a holding to capture your first local snapshot on this device.',
-        'Open full net worth trend in Statistics',
+        'Saved on device · {date}',
+        'Your history starts today',
+        'Okanzo saves one daily balance privately on this device. Your chart appears once a second day is saved.',
+        'Okanzo saves one weekly balance privately on this device. Your chart appears once a second week is saved.',
+        'Okanzo saves one monthly balance privately on this device. Your chart appears once a second month is saved.',
+        'No history yet',
+        'Add a holding to save your first balance on this device.',
+        'Your next balance will be saved automatically on this device.',
+        'Open net worth history in Statistics',
         'Show assets and liabilities lines',
-        'Net worth trend chart',
+        'Net worth history chart',
         'Balances hidden',
         'Imported {portfolios} portfolio(s), {assets} assets, {liabilities} liabilities, {snapshots} snapshots',
-        'Snapshots, rates, export & import',
-        'Snapshot frequency',
-        'How often local net worth snapshots are saved',
+        'History, rates, export & import',
+        'Save periodic balances privately on this device',
+        'History frequency',
+        'How often net worth is saved on this device',
         'Daily',
         'Weekly',
         'Monthly',
-        "Couldn't save snapshot frequency: {error}",
-        'First snapshot saved',
-        '1 saved',
-        'Okanzo saves one weekly snapshot privately on this device. Your trend curve appears after a second week is recorded.',
-        'Okanzo saves one monthly snapshot privately on this device. Your trend curve appears after a second month is recorded.',
+        "Couldn't save history frequency: {error}",
+        "Couldn't save net worth history: {error}",
+        'Clear saved history',
+        'Delete saved net worth history from this device',
+        'Clear saved history?',
+        'This permanently deletes all saved net worth history on this device. Your portfolios and holdings won’t be affected.',
+        'Keep history',
+        'Clear history',
+        'Saved history cleared',
+        "Couldn't clear saved history: {error}",
+        'See how your portfolio changes over time, stored privately on this device. Drag or tap the curve to inspect past dates.',
+        'See how your portfolio changes over time with private on-device daily, weekly or monthly records and an interactive chart.',
       ];
       for (final Locale locale in AppLocalizations.supportedLocales.skip(1)) {
         final AppLocalizations l10n = AppLocalizations(locale);
@@ -1627,7 +1806,7 @@ void main() {
         }
       }
       expect(
-        const AppLocalizations(Locale('de')).text('No trend history yet'),
+        const AppLocalizations(Locale('de')).text('No history yet'),
         'Noch kein Verlauf vorhanden',
       );
     });
@@ -1791,17 +1970,24 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        expect(settings.current.netWorthHistoryEnabled, isTrue);
         expect(settings.current.snapshotCadence, SnapshotCadence.daily);
         await tester.tap(find.text('Data'));
         await tester.pumpAndSettle();
 
         expect(
           find.byKey(
+            const ValueKey<String>('settings-net-worth-history-switch'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(
             const ValueKey<String>('settings-snapshot-cadence-segmented'),
           ),
           findsOneWidget,
         );
-        expect(find.text('Snapshot frequency'), findsOneWidget);
+        expect(find.text('History frequency'), findsOneWidget);
 
         await tester.tap(
           find.byKey(const ValueKey<SnapshotCadence>(SnapshotCadence.weekly)),
@@ -1816,6 +2002,45 @@ void main() {
         await tester.pumpAndSettle();
         expect(settings.current.snapshotCadence, SnapshotCadence.monthly);
         expect(prefs.getString('snapshot_cadence'), 'MONTHLY');
+
+        // Switching Net worth history off persists false and hides frequency.
+        await tester.tap(
+          find.byKey(
+            const ValueKey<String>('settings-net-worth-history-switch'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(settings.current.netWorthHistoryEnabled, isFalse);
+        expect(prefs.getBool('net_worth_history_enabled'), isFalse);
+        expect(
+          find.byKey(
+            const ValueKey<String>('settings-snapshot-cadence-segmented'),
+          ),
+          findsNothing,
+        );
+
+        // Hub Data summary shows "Off" while disabled.
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+        expect(find.text('Off'), findsOneWidget);
+
+        // Turning it back on restores the frequency selector.
+        await tester.tap(find.text('Data'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(
+            const ValueKey<String>('settings-net-worth-history-switch'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(settings.current.netWorthHistoryEnabled, isTrue);
+        expect(prefs.getBool('net_worth_history_enabled'), isTrue);
+        expect(
+          find.byKey(
+            const ValueKey<String>('settings-snapshot-cadence-segmented'),
+          ),
+          findsOneWidget,
+        );
       },
     );
 
@@ -1957,92 +2182,91 @@ void main() {
       expect(backupToSnapshot(bad, 1, 0), isNull);
     });
 
-    testWidgets(
-      'TrendSparklineStrip shows visiblePoints count and cadence-aware Day-1 copy',
-      (WidgetTester tester) async {
-        final List<PortfolioSnapshotEntity> multiYear =
-            <PortfolioSnapshotEntity>[
-              const PortfolioSnapshotEntity(
-                id: 1,
-                portfolioId: 1,
-                snapshotDate: '2025-01-01',
-                totalAssets: 10000,
-                totalLiabilities: 0,
-                netWorth: 10000,
-                baseCurrency: 'USD',
-                updatedAt: 1,
-              ),
-              const PortfolioSnapshotEntity(
-                id: 2,
-                portfolioId: 1,
-                snapshotDate: '2026-11-01',
-                totalAssets: 20000,
-                totalLiabilities: 0,
-                netWorth: 20000,
-                baseCurrency: 'USD',
-                updatedAt: 2,
-              ),
-              const PortfolioSnapshotEntity(
-                id: 3,
-                portfolioId: 1,
-                snapshotDate: '2026-12-10',
-                totalAssets: 25000,
-                totalLiabilities: 0,
-                netWorth: 25000,
-                baseCurrency: 'USD',
-                updatedAt: 3,
-              ),
-            ];
-        final TrendSeries threeMonth = buildTrendSeries(
-          snapshots: multiYear,
-          displayCurrency: 'USD',
-          converter: const CurrencyConverter.empty(),
-          range: TrendRange.threeMonths,
-        );
-        expect(threeMonth.allPoints, hasLength(3));
-        expect(threeMonth.visiblePoints, hasLength(2));
+    testWidgets('TrendSparklineStrip shows range label and calm Day-1 copy', (
+      WidgetTester tester,
+    ) async {
+      final List<PortfolioSnapshotEntity> multiYear = <PortfolioSnapshotEntity>[
+        const PortfolioSnapshotEntity(
+          id: 1,
+          portfolioId: 1,
+          snapshotDate: '2025-01-01',
+          totalAssets: 10000,
+          totalLiabilities: 0,
+          netWorth: 10000,
+          baseCurrency: 'USD',
+          updatedAt: 1,
+        ),
+        const PortfolioSnapshotEntity(
+          id: 2,
+          portfolioId: 1,
+          snapshotDate: '2026-11-01',
+          totalAssets: 20000,
+          totalLiabilities: 0,
+          netWorth: 20000,
+          baseCurrency: 'USD',
+          updatedAt: 2,
+        ),
+        const PortfolioSnapshotEntity(
+          id: 3,
+          portfolioId: 1,
+          snapshotDate: '2026-12-10',
+          totalAssets: 25000,
+          totalLiabilities: 0,
+          netWorth: 25000,
+          baseCurrency: 'USD',
+          updatedAt: 3,
+        ),
+      ];
+      final TrendSeries threeMonth = buildTrendSeries(
+        snapshots: multiYear,
+        displayCurrency: 'USD',
+        converter: const CurrencyConverter.empty(),
+        range: TrendRange.threeMonths,
+      );
+      expect(threeMonth.allPoints, hasLength(3));
+      expect(threeMonth.visiblePoints, hasLength(2));
 
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: buildTheme(brightness: Brightness.light),
-            supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-              AppLocalizations.delegate,
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            home: Scaffold(
-              body: Column(
-                children: <Widget>[
-                  TrendSparklineStrip(
-                    series: threeMonth,
-                    hideBalances: false,
-                    simpleNetWorth: false,
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(brightness: Brightness.light),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: Column(
+              children: <Widget>[
+                TrendSparklineStrip(
+                  series: threeMonth,
+                  hideBalances: false,
+                  simpleNetWorth: false,
+                ),
+                TrendSparklineStrip(
+                  series: buildTrendSeries(
+                    snapshots: <PortfolioSnapshotEntity>[multiYear.last],
+                    displayCurrency: 'USD',
+                    converter: const CurrencyConverter.empty(),
+                    range: TrendRange.threeMonths,
                   ),
-                  TrendSparklineStrip(
-                    series: buildTrendSeries(
-                      snapshots: <PortfolioSnapshotEntity>[multiYear.last],
-                      displayCurrency: 'USD',
-                      converter: const CurrencyConverter.empty(),
-                      range: TrendRange.threeMonths,
-                    ),
-                    hideBalances: false,
-                    simpleNetWorth: false,
-                    snapshotCadence: SnapshotCadence.weekly,
-                  ),
-                ],
-              ),
+                  hideBalances: false,
+                  simpleNetWorth: false,
+                ),
+              ],
             ),
           ),
-        );
-        await tester.pumpAndSettle();
+        ),
+      );
+      await tester.pumpAndSettle();
 
-        expect(find.text('2 local snapshots'), findsOneWidget);
-        expect(find.text('First snapshot saved'), findsOneWidget);
-        expect(find.text('1 saved'), findsOneWidget);
-      },
-    );
+      expect(find.text('3M history'), findsOneWidget);
+      expect(find.textContaining('local snapshots'), findsNothing);
+      expect(find.text('History saved on device'), findsOneWidget);
+      expect(find.text('View'), findsOneWidget);
+      expect(find.textContaining('Tracking'), findsNothing);
+    });
 
     testWidgets(
       'NetWorthTrendCard breakdown chips prioritize value width on 360dp/390dp phones and avoid overflow on huge values',
@@ -2213,6 +2437,793 @@ void main() {
             );
           }
         }
+      },
+    );
+
+    test('disabling Net worth history skips snapshot recording, preserves existing rows, and resumes when re-enabled', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'base_currency': 'USD',
+      });
+      final SettingsRepository settings = SettingsRepository(
+        await SharedPreferences.getInstance(),
+      );
+      addTearDown(settings.dispose);
+      expect(settings.current.netWorthHistoryEnabled, isTrue);
+
+      final _InMemoryPortfolioDao portfolioDao = _InMemoryPortfolioDao(
+        const <PortfolioEntity>[
+          PortfolioEntity(
+            id: 1,
+            name: 'Main',
+            isDefault: true,
+            createdAt: 1,
+            updatedAt: 1,
+          ),
+        ],
+      );
+      final _InMemoryAssetDao assetDao = _InMemoryAssetDao();
+      await assetDao.insert(
+        const AssetEntity(
+          portfolioId: 1,
+          name: 'Cash',
+          type: AssetType.cash,
+          manualValue: 1000,
+          currency: 'USD',
+          createdAt: 1,
+          updatedAt: 1,
+        ),
+      );
+      final _InMemoryLiabilityDao liabilityDao = _InMemoryLiabilityDao();
+      final _InMemorySnapshotDao snapshotDao = _InMemorySnapshotDao();
+      final FxRepository fx = fxRepositoryForTest(
+        rates: const <String, double>{'USD': 1.0},
+      );
+      DateTime now = DateTime(2026, 12, 8, 9, 0);
+      final PortfolioSnapshotRepository repo = PortfolioSnapshotRepository(
+        snapshotDao: snapshotDao,
+        portfolioDao: portfolioDao,
+        assetDao: assetDao,
+        liabilityDao: liabilityDao,
+        fxRepository: fx,
+        settingsRepository: settings,
+        clock: () => now,
+      );
+
+      // Day 1 recorded while enabled by default.
+      await repo.recordForPortfolio(1);
+      expect(await snapshotDao.getForPortfolio(1), hasLength(1));
+
+      // Disable history: existing snapshot stays intact, new days are skipped.
+      await settings.setNetWorthHistoryEnabled(false);
+      now = DateTime(2026, 12, 9, 9, 0);
+      await repo.recordForPortfolio(1);
+      await repo.recordAllPortfolios();
+      expect(await snapshotDao.getForPortfolio(1), hasLength(1));
+
+      // Re-enable history: recording resumes cleanly on the next call.
+      await settings.setNetWorthHistoryEnabled(true);
+      await repo.recordAllPortfolios();
+      final List<PortfolioSnapshotEntity> after = await snapshotDao
+          .getForPortfolio(1);
+      expect(after, hasLength(2));
+      expect(after.last.snapshotDate, '2026-12-09');
+
+      // Clearing saved history removes all rows and updates hasAny().
+      expect(await repo.hasAny(), isTrue);
+      expect(await repo.deleteAll(), 2);
+      expect(await repo.hasAny(), isFalse);
+      expect(await snapshotDao.getForPortfolio(1), isEmpty);
+    });
+
+    testWidgets(
+      'disabling Net worth history hides Home sparkline row and Statistics history card while keeping donuts visible',
+      (WidgetTester tester) async {
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'base_currency': 'INR',
+          'simple_net_worth': true,
+          'last_seen_version': AppReleaseNotes.currentVersion,
+        });
+        final SettingsRepository settings = SettingsRepository(
+          await SharedPreferences.getInstance(),
+        );
+        addTearDown(settings.dispose);
+        final FakeSnapshotRepository snapshots = FakeSnapshotRepository(
+          <int, List<PortfolioSnapshotEntity>>{1: _sampleSnapshots()},
+        );
+        addTearDown(snapshots.dispose);
+
+        final _ShellContainer container = _ShellContainer(
+          settingsRepository: settings,
+          snapshotRepository: snapshots,
+        );
+
+        await tester.pumpWidget(
+          AppScope(
+            container: container,
+            child: MaterialApp(
+              theme: buildTheme(brightness: Brightness.light),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: const AppShell(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Visible by default on Home.
+        expect(
+          find.byKey(const ValueKey<String>('net-worth-trend-strip')),
+          findsOneWidget,
+        );
+
+        // Switching off hides the strip on Home immediately.
+        await settings.setNetWorthHistoryEnabled(false);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('net-worth-trend-strip')),
+          findsNothing,
+        );
+
+        // Switching to Statistics hides NetWorthTrendCard while keeping donuts.
+        await tester.tap(find.text('Statistics'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('net-worth-trend-card')),
+          findsNothing,
+        );
+        expect(find.text('Overview'), findsOneWidget);
+
+        // Switching back on restores NetWorthTrendCard on Statistics and strip on Home.
+        await settings.setNetWorthHistoryEnabled(true);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('net-worth-trend-card')),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Home'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('net-worth-trend-strip')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'Settings Data shows Clear saved history when snapshots exist and clears them after confirmation',
+      (WidgetTester tester) async {
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'base_currency': 'USD',
+        });
+        final SettingsRepository settings = SettingsRepository(
+          await SharedPreferences.getInstance(),
+        );
+        addTearDown(settings.dispose);
+        final FakeSnapshotRepository snapshots = FakeSnapshotRepository(
+          <int, List<PortfolioSnapshotEntity>>{1: _sampleSnapshots()},
+        );
+        addTearDown(snapshots.dispose);
+        final _ShellContainer container = _ShellContainer(
+          settingsRepository: settings,
+          snapshotRepository: snapshots,
+        );
+
+        await tester.pumpWidget(
+          AppScope(
+            container: container,
+            child: MaterialApp(
+              theme: buildTheme(brightness: Brightness.light),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: SettingsScreen(onClose: () {}),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Data'));
+        await tester.pumpAndSettle();
+
+        // Visible when history is ON and snapshots exist.
+        expect(
+          find.byKey(const ValueKey<String>('settings-clear-history-row')),
+          findsOneWidget,
+        );
+
+        // Still visible after turning Net worth history OFF while snapshots remain.
+        await tester.tap(
+          find.byKey(
+            const ValueKey<String>('settings-net-worth-history-switch'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(settings.current.netWorthHistoryEnabled, isFalse);
+        expect(
+          find.byKey(const ValueKey<String>('settings-clear-history-row')),
+          findsOneWidget,
+        );
+
+        // Cancelling keeps existing snapshots intact.
+        await tester.tap(
+          find.byKey(const ValueKey<String>('settings-clear-history-row')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Clear saved history?'), findsOneWidget);
+        await tester.tap(find.text('Keep history'));
+        await tester.pumpAndSettle();
+        expect(snapshots.deleteAllCalls, 0);
+        expect(await snapshots.hasAny(), isTrue);
+
+        // Confirming clears all saved snapshots and hides the row.
+        await tester.tap(
+          find.byKey(const ValueKey<String>('settings-clear-history-row')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Clear history'));
+        await tester.pumpAndSettle();
+        expect(snapshots.deleteAllCalls, 1);
+        expect(await snapshots.hasAny(), isFalse);
+        expect(
+          find.byKey(const ValueKey<String>('settings-clear-history-row')),
+          findsNothing,
+        );
+        expect(find.text('Saved history cleared'), findsOneWidget);
+      },
+    );
+
+    test('SettingsRepository.setNetWorthHistoryEnabled seeds committed value before setBool and rolls back on failure', () async {
+      // Pre-read rollback safety: never read `current` before calling setNetWorthHistoryEnabled.
+      final Completer<void> writeGate = Completer<void>();
+      final _FailingHistoryPrefs prefs = _FailingHistoryPrefs(
+        persistedValue: true,
+        writeGate: writeGate,
+      );
+      final SettingsRepository settings = SettingsRepository(prefs);
+      addTearDown(settings.dispose);
+
+      final Future<void> pending = settings.setNetWorthHistoryEnabled(false);
+      // SharedPreferences mutated cachedValue synchronously, yet `current`
+      // must keep returning the previously committed `true` while suspended.
+      expect(prefs.cachedValue, isFalse);
+      expect(settings.current.netWorthHistoryEnabled, isTrue);
+
+      writeGate.complete();
+      await expectLater(pending, throwsA(isA<StateError>()));
+      expect(prefs.reloads, 1);
+      expect(settings.current.netWorthHistoryEnabled, isTrue);
+
+      // Throwing writes also trigger reload() and preserve the committed value.
+      prefs
+        ..writeGate = null
+        ..throwOnWrite = true;
+      await expectLater(
+        settings.setNetWorthHistoryEnabled(false),
+        throwsA(isA<StateError>()),
+      );
+      expect(prefs.reloads, 2);
+      expect(settings.current.netWorthHistoryEnabled, isTrue);
+    });
+
+    testWidgets(
+      'Settings Data retains Net worth history switch and shows error snackbar when preference write fails',
+      (WidgetTester tester) async {
+        for (final bool throwOnWrite in <bool>[false, true]) {
+          final _FailingHistoryPrefs prefs = _FailingHistoryPrefs(
+            persistedValue: true,
+            throwOnWrite: throwOnWrite,
+          );
+          final SettingsRepository settings = SettingsRepository(prefs);
+          addTearDown(settings.dispose);
+          final FakeSnapshotRepository snapshots = FakeSnapshotRepository(
+            <int, List<PortfolioSnapshotEntity>>{1: _sampleSnapshots()},
+          );
+          addTearDown(snapshots.dispose);
+          final _ShellContainer container = _ShellContainer(
+            settingsRepository: settings,
+            snapshotRepository: snapshots,
+          );
+
+          await tester.pumpWidget(
+            AppScope(
+              container: container,
+              child: MaterialApp(
+                locale: const Locale('de'),
+                theme: buildTheme(brightness: Brightness.light),
+                supportedLocales: AppLocalizations.supportedLocales,
+                localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                  AppLocalizations.delegate,
+                  GlobalMaterialLocalizations.delegate,
+                  GlobalWidgetsLocalizations.delegate,
+                  GlobalCupertinoLocalizations.delegate,
+                ],
+                home: SettingsScreen(
+                  key: ValueKey<bool>(throwOnWrite),
+                  onClose: () {},
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.text('Daten'));
+          await tester.pumpAndSettle();
+
+          final Finder switchRow = find.byKey(
+            const ValueKey<String>('settings-net-worth-history-switch'),
+          );
+          await tester.tap(switchRow);
+          await tester.pumpAndSettle();
+
+          expect(prefs.reloads, 1);
+          expect(settings.current.netWorthHistoryEnabled, isTrue);
+          expect(snapshots.recordAllPortfoliosCalls, 0);
+          final Switch toggle = tester.widget<Switch>(
+            find.descendant(of: switchRow, matching: find.byType(Switch)),
+          );
+          expect(toggle.value, isTrue);
+          expect(
+            find.textContaining(
+              'Nettovermögensverlauf konnte nicht gespeichert werden:',
+            ),
+            findsOneWidget,
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'Settings Data preserves Clear saved history row, resets busy flag, and shows error snackbar when deleteAll throws',
+      (WidgetTester tester) async {
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'base_currency': 'USD',
+        });
+        final SettingsRepository settings = SettingsRepository(
+          await SharedPreferences.getInstance(),
+        );
+        addTearDown(settings.dispose);
+        final _FailingDeleteSnapshotRepository snapshots =
+            _FailingDeleteSnapshotRepository(
+              <int, List<PortfolioSnapshotEntity>>{1: _sampleSnapshots()},
+              error: StateError('DB locked'),
+            );
+        addTearDown(snapshots.dispose);
+        final _ShellContainer container = _ShellContainer(
+          settingsRepository: settings,
+          snapshotRepository: snapshots,
+        );
+
+        await tester.pumpWidget(
+          AppScope(
+            container: container,
+            child: MaterialApp(
+              locale: const Locale('es'),
+              theme: buildTheme(brightness: Brightness.light),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: SettingsScreen(onClose: () {}),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Datos'));
+        await tester.pumpAndSettle();
+
+        final Finder clearRow = find.byKey(
+          const ValueKey<String>('settings-clear-history-row'),
+        );
+        await tester.tap(clearRow);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Borrar historial'));
+        await tester.pumpAndSettle();
+
+        expect(snapshots.deleteAllCalls, 1);
+        expect(clearRow, findsOneWidget);
+        expect(
+          find.textContaining(
+            'No se pudo borrar el historial guardado: Bad state: DB locked',
+          ),
+          findsOneWidget,
+        );
+
+        // Busy state must have reset so the row remains tappable.
+        await tester.tap(clearRow);
+        await tester.pumpAndSettle();
+        expect(find.text('¿Borrar el historial guardado?'), findsOneWidget);
+      },
+    );
+
+    test('PortfolioSnapshotRepository serializes deleteAll against concurrent writes and blocks mid-flight toggle-off upserts', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'base_currency': 'USD',
+      });
+      final SettingsRepository settings = SettingsRepository(
+        await SharedPreferences.getInstance(),
+      );
+      addTearDown(settings.dispose);
+
+      final _InMemoryPortfolioDao portfolioDao = _InMemoryPortfolioDao(
+        const <PortfolioEntity>[
+          PortfolioEntity(
+            id: 1,
+            name: 'Main',
+            isDefault: true,
+            createdAt: 1,
+            updatedAt: 1,
+          ),
+        ],
+      );
+      final _InMemoryAssetDao assetDao = _InMemoryAssetDao();
+      await assetDao.insert(
+        const AssetEntity(
+          portfolioId: 1,
+          name: 'Cash',
+          type: AssetType.cash,
+          manualValue: 1000,
+          currency: 'USD',
+          createdAt: 1,
+          updatedAt: 1,
+        ),
+      );
+      final _InMemoryLiabilityDao liabilityDao = _InMemoryLiabilityDao();
+      final _GatedSnapshotDao snapshotDao = _GatedSnapshotDao();
+      final FxRepository fx = fxRepositoryForTest(
+        rates: const <String, double>{'USD': 1.0},
+      );
+      DateTime now = DateTime(2026, 12, 8, 9, 0);
+      final PortfolioSnapshotRepository repo = PortfolioSnapshotRepository(
+        snapshotDao: snapshotDao,
+        portfolioDao: portfolioDao,
+        assetDao: assetDao,
+        liabilityDao: liabilityDao,
+        fxRepository: fx,
+        settingsRepository: settings,
+        clock: () => now,
+      );
+
+      // 1. Interleave deleteAll() between concurrent recordForPortfolio and
+      // recordAllPortfolios calls; _writeChain must preserve strict FIFO order.
+      snapshotDao
+        ..readStarted = Completer<void>()
+        ..readRelease = Completer<void>();
+
+      final Future<void> firstRecord = repo.recordForPortfolio(1);
+      await snapshotDao.readStarted!.future;
+      final Future<int> clearCall = repo.deleteAll();
+      final Future<void> secondRecord = repo.recordAllPortfolios();
+
+      // deleteAll must wait for firstRecord to finish before running.
+      await Future<void>.delayed(Duration.zero);
+      expect(snapshotDao.events, const <String>['read:1:2026-12-08']);
+
+      snapshotDao.readRelease!.complete();
+      final int deletedCount = await clearCall;
+      await Future.wait<void>(<Future<void>>[firstRecord, secondRecord]);
+
+      expect(deletedCount, 1);
+      expect(snapshotDao.events, const <String>[
+        'read:1:2026-12-08',
+        'upsert:1:2026-12-08',
+        'deleteAll',
+        'read:1:2026-12-08',
+        'upsert:1:2026-12-08',
+      ]);
+      expect(await snapshotDao.getForPortfolio(1), hasLength(1));
+
+      // 2. Mid-flight toggle-off race: disabling Net worth history while DB/FX
+      // reads are suspended must skip the upsert for both recordForPortfolio
+      // and recordAllPortfolios.
+      await repo.deleteAll();
+      snapshotDao
+        ..events.clear()
+        ..upsertCalls = 0
+        ..readStarted = Completer<void>()
+        ..readRelease = Completer<void>();
+      now = DateTime(2026, 12, 9, 9, 0);
+
+      final Future<void> inFlightSingle = repo.recordForPortfolio(1);
+      await snapshotDao.readStarted!.future;
+      await settings.setNetWorthHistoryEnabled(false);
+      snapshotDao.readRelease!.complete();
+      await inFlightSingle;
+
+      expect(snapshotDao.upsertCalls, 0);
+      expect(await snapshotDao.getForPortfolio(1), isEmpty);
+
+      // Repeat mid-flight toggle-off race for recordAllPortfolios().
+      await settings.setNetWorthHistoryEnabled(true);
+      snapshotDao
+        ..readStarted = Completer<void>()
+        ..readRelease = Completer<void>();
+      final Future<void> inFlightAll = repo.recordAllPortfolios();
+      await snapshotDao.readStarted!.future;
+      await settings.setNetWorthHistoryEnabled(false);
+      snapshotDao.readRelease!.complete();
+      await inFlightAll;
+
+      expect(snapshotDao.upsertCalls, 0);
+      expect(await snapshotDao.getForPortfolio(1), isEmpty);
+    });
+
+    testWidgets(
+      'TrendSparklineStrip prioritizes non-compact delta width and reflows cleanly at large text scales across locales',
+      (WidgetTester tester) async {
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+
+        final TrendSeries curveSeries = buildTrendSeries(
+          snapshots: const <PortfolioSnapshotEntity>[
+            PortfolioSnapshotEntity(
+              id: 1,
+              portfolioId: 1,
+              snapshotDate: '2026-10-01',
+              totalAssets: 880000,
+              totalLiabilities: 0,
+              netWorth: 880000,
+              baseCurrency: 'USD',
+              updatedAt: 1,
+            ),
+            PortfolioSnapshotEntity(
+              id: 2,
+              portfolioId: 1,
+              snapshotDate: '2026-12-09',
+              totalAssets: 1005000,
+              totalLiabilities: 0,
+              netWorth: 1005000,
+              baseCurrency: 'USD',
+              updatedAt: 2,
+            ),
+          ],
+          displayCurrency: 'USD',
+          converter: const CurrencyConverter.empty(),
+          range: TrendRange.threeMonths,
+        );
+        final TrendSeries dayOneSeries = buildTrendSeries(
+          snapshots: const <PortfolioSnapshotEntity>[
+            PortfolioSnapshotEntity(
+              id: 2,
+              portfolioId: 1,
+              snapshotDate: '2026-12-09',
+              totalAssets: 1005000,
+              totalLiabilities: 0,
+              netWorth: 1005000,
+              baseCurrency: 'USD',
+              updatedAt: 2,
+            ),
+          ],
+          displayCurrency: 'USD',
+          converter: const CurrencyConverter.empty(),
+          range: TrendRange.threeMonths,
+        );
+
+        Future<void> pumpStrip({
+          required double width,
+          required TrendSeries series,
+          Locale locale = const Locale('en'),
+          double textScale = 1.0,
+        }) async {
+          tester.view.physicalSize = Size(width, 800);
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: locale,
+              theme: buildTheme(brightness: Brightness.light),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              builder: (BuildContext context, Widget? child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(textScale)),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: ListView(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  children: <Widget>[
+                    Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: TrendSparklineStrip(
+                        series: series,
+                        hideBalances: false,
+                        simpleNetWorth: false,
+                        onTap: () {},
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+
+        // Narrow 360dp phone: delta gets priority over unused gap space while
+        // keeping the label readable (> 40dp), exceeding the old 108dp text cap.
+        await pumpStrip(width: 360, series: curveSeries);
+        final RenderParagraph delta360 = tester.renderObject(
+          find.byKey(const ValueKey<String>('net-worth-trend-strip-delta')),
+        );
+        final RenderBox label360 = tester.renderObject(find.text('3M history'));
+        expect(delta360.constraints.maxWidth, greaterThan(118));
+        expect(label360.size.width, greaterThanOrEqualTo(43));
+
+        // 412dp phone: delta gets full room beyond the old 165dp cap.
+        await pumpStrip(width: 412, series: curveSeries);
+        final RenderParagraph delta412 = tester.renderObject(
+          find.byKey(const ValueKey<String>('net-worth-trend-strip-delta')),
+        );
+        expect(delta412.constraints.maxWidth, greaterThan(165));
+
+        // Large text scale (> 1.3x) reflows curve strip to two clean lines.
+        await pumpStrip(width: 360, series: curveSeries, textScale: 1.8);
+        final Rect curveLabelRect = tester.getRect(find.text('3M history'));
+        final Rect curveDeltaRect = tester.getRect(
+          find.byKey(const ValueKey<String>('net-worth-trend-strip-delta')),
+        );
+        expect(curveDeltaRect.top, greaterThanOrEqualTo(curveLabelRect.bottom));
+        expect(curveLabelRect.width, greaterThan(100));
+
+        // Day-1 strip with longer localized "View" translations at 1.8x–2.0x on
+        // 320dp–360dp screens must reflow without overflow or label squishing.
+        for (final (Locale locale, String viewWord, double width, double scale)
+            in const <(Locale, String, double, double)>[
+              (Locale('nl'), 'Bekijken', 320, 2.0),
+              (Locale('tr'), 'Görüntüle', 320, 1.8),
+              (Locale('ru'), 'Открыть', 360, 2.0),
+              (Locale('de'), 'Ansehen', 320, 2.0),
+            ]) {
+          await pumpStrip(
+            width: width,
+            series: dayOneSeries,
+            locale: locale,
+            textScale: scale,
+          );
+          final String localizedDay1 = AppLocalizations(locale)
+              .text('History saved on device');
+          final Rect labelRect = tester.getRect(find.text(localizedDay1));
+          final Rect viewRect = tester.getRect(find.text(viewWord));
+          expect(viewRect.top, greaterThanOrEqualTo(labelRect.bottom));
+          expect(labelRect.width, greaterThan(100));
+        }
+      },
+    );
+
+    testWidgets(
+      'NetWorthTrendCard shows holding-aware empty copy after clearing history on populated portfolios',
+      (WidgetTester tester) async {
+        final TrendSeries emptySeries = TrendSeries.empty(
+          displayCurrency: 'USD',
+        );
+
+        Future<void> pumpCard({required bool hasHoldings}) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: buildTheme(brightness: Brightness.light),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: NetWorthTrendCard(
+                    series: emptySeries,
+                    hideBalances: false,
+                    simpleNetWorth: false,
+                    showBreakdownSeries: false,
+                    hasHoldings: hasHoldings,
+                    onRangeChanged: (_) {},
+                    onToggleBreakdownSeries: () {},
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await pumpCard(hasHoldings: false);
+        expect(find.text('No history yet'), findsOneWidget);
+        expect(
+          find.text('Add a holding to save your first balance on this device.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'Your next balance will be saved automatically on this device.',
+          ),
+          findsNothing,
+        );
+
+        await pumpCard(hasHoldings: true);
+        expect(find.text('No history yet'), findsOneWidget);
+        expect(
+          find.text(
+            'Your next balance will be saved automatically on this device.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Add a holding to save your first balance on this device.'),
+          findsNothing,
+        );
+
+        // End-to-end Statistics screen check: after clearing saved history while
+        // Net worth history stays ON, populated portfolios show the holding-aware
+        // message above the Overview donut rather than "Add a holding...".
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'base_currency': 'INR',
+          'last_seen_version': AppReleaseNotes.currentVersion,
+        });
+        final SettingsRepository settings = SettingsRepository(
+          await SharedPreferences.getInstance(),
+        );
+        addTearDown(settings.dispose);
+        final FakeSnapshotRepository snapshots = FakeSnapshotRepository(
+          <int, List<PortfolioSnapshotEntity>>{1: _sampleSnapshots()},
+        );
+        addTearDown(snapshots.dispose);
+        final _ShellContainer container = _ShellContainer(
+          settingsRepository: settings,
+          snapshotRepository: snapshots,
+        );
+
+        await tester.pumpWidget(
+          AppScope(
+            container: container,
+            child: MaterialApp(
+              theme: buildTheme(brightness: Brightness.light),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: const AppShell(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await snapshots.deleteAll();
+        await tester.tap(find.text('Statistics'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Overview'), findsOneWidget);
+        expect(find.text('No history yet'), findsOneWidget);
+        expect(
+          find.text(
+            'Your next balance will be saved automatically on this device.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Add a holding to save your first balance on this device.'),
+          findsNothing,
+        );
       },
     );
   });

@@ -820,7 +820,6 @@ class _HomeContent extends StatelessWidget {
                             showingUsd: state.displayInUsd,
                             onToggleCurrency: viewModel.toggleDisplayCurrency,
                             trendSeries: state.trendSeries,
-                            snapshotCadence: state.snapshotCadence,
                             onOpenTrend: onOpenStatistics,
                           ),
                     )
@@ -833,7 +832,6 @@ class _HomeContent extends StatelessWidget {
                       showingUsd: state.displayInUsd,
                       onToggleCurrency: viewModel.toggleDisplayCurrency,
                       trendSeries: state.trendSeries,
-                      snapshotCadence: state.snapshotCadence,
                       onOpenTrend: onOpenStatistics,
                     ),
             ),

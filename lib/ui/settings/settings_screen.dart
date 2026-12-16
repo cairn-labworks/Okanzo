@@ -184,14 +184,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           _SettingsSection(
             title: 'Data'.tr(context),
-            description: 'Snapshots, rates, export & import'.tr(context),
+            description: 'History, rates, export & import'.tr(context),
             icon: Icons.cloud_upload_outlined,
-            summary: settings.snapshotCadence.displayName.tr(context),
+            summary: settings.netWorthHistoryEnabled
+                ? settings.snapshotCadence.displayName.tr(context)
+                : 'Off'.tr(context),
             children: <Widget>[
-              _SnapshotCadenceSegmentedRow(
-                selected: settings.snapshotCadence,
-                onSave: viewModel.setSnapshotCadence,
+              _SwitchRow(
+                key: const ValueKey<String>(
+                  'settings-net-worth-history-switch',
+                ),
+                title: 'Net worth history'.tr(context),
+                subtitle: 'Save periodic balances privately on this device'.tr(
+                  context,
+                ),
+                value: settings.netWorthHistoryEnabled,
+                onChanged: viewModel.isSavingNetWorthHistory
+                    ? null
+                    : viewModel.setNetWorthHistoryEnabled,
               ),
+              if (settings.netWorthHistoryEnabled)
+                _SnapshotCadenceSegmentedRow(
+                  selected: settings.snapshotCadence,
+                  onSave: viewModel.setSnapshotCadence,
+                ),
+              if (viewModel.hasSavedHistory)
+                _SettingRow(
+                  key: const ValueKey<String>('settings-clear-history-row'),
+                  title: 'Clear saved history'.tr(context),
+                  subtitle: 'Delete saved net worth history from this device'
+                      .tr(context),
+                  destructive: true,
+                  onTap: viewModel.isClearingHistory || _authenticating
+                      ? null
+                      : _confirmClearSavedHistory,
+                ),
               _SettingRow(
                 title: 'Exchange rates'.tr(context),
                 subtitle: fxUpdatedAt == null
@@ -616,6 +643,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (code != null) _viewModel?.setBaseCurrency(code);
   }
 
+  Future<void> _confirmClearSavedHistory() async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      barrierColor: appDialogBarrierColor(context),
+      builder: (BuildContext dialogContext) {
+        final ColorScheme colors = Theme.of(dialogContext).colorScheme;
+        return BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
+          child: AlertDialog(
+            backgroundColor: appDialogBackgroundColor(dialogContext),
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+              side: BorderSide(color: canvasBoxBorderColor(colors)),
+            ),
+            title: Text('Clear saved history?'.tr(dialogContext)),
+            content: Text(
+              'This permanently deletes all saved net worth history on this '
+                      'device. Your portfolios and holdings won’t be affected.'
+                  .tr(dialogContext),
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: Text('Keep history'.tr(dialogContext)),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                style: TextButton.styleFrom(foregroundColor: colors.error),
+                child: Text('Clear history'.tr(dialogContext)),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (confirmed == true && mounted) {
+      await _viewModel?.clearSavedHistory();
+    }
+  }
+
   Future<void> _showExportDialog(List<PortfolioEntity> portfolios) async {
     final _ExportRequest? request = await showDialog<_ExportRequest>(
       context: context,
@@ -992,12 +1061,12 @@ class _SnapshotCadenceSegmentedRowState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            'Snapshot frequency'.tr(context),
+            'History frequency'.tr(context),
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: 2),
           Text(
-            'How often local net worth snapshots are saved'.tr(context),
+            'How often net worth is saved on this device'.tr(context),
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
             ),
@@ -1104,7 +1173,7 @@ class _SnapshotCadenceSegmentedRowState
           if (_error != null) ...<Widget>[
             const SizedBox(height: 8),
             Text(
-              "Couldn't save snapshot frequency: {error}"
+              "Couldn't save history frequency: {error}"
                   .tr(context)
                   .replaceAll('{error}', _error!),
               style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
@@ -1582,6 +1651,8 @@ class _SettingRow extends StatelessWidget {
     this.valueIcon,
     this.onTap,
     this.trailing,
+    this.destructive = false,
+    super.key,
   });
 
   final String title;
@@ -1590,6 +1661,7 @@ class _SettingRow extends StatelessWidget {
   final IconData? valueIcon;
   final VoidCallback? onTap;
   final Widget? trailing;
+  final bool destructive;
 
   @override
   Widget build(BuildContext context) {
@@ -1601,7 +1673,9 @@ class _SettingRow extends StatelessWidget {
     return ListTile(
       title: Text(title),
       subtitle: subtitle == null ? null : Text(subtitle!),
-      titleTextStyle: theme.textTheme.bodyMedium,
+      titleTextStyle: destructive
+          ? theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error)
+          : theme.textTheme.bodyMedium,
       subtitleTextStyle: theme.textTheme.bodySmall?.copyWith(
         color: theme.colorScheme.onSurfaceVariant,
       ),
@@ -1639,6 +1713,7 @@ class _SwitchRow extends StatelessWidget {
     required this.subtitle,
     required this.value,
     required this.onChanged,
+    super.key,
   });
 
   final String title;

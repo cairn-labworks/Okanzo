@@ -47,6 +47,7 @@ class StatisticsState {
     this.liabilitiesByType = const <TypeAmount>[],
     TrendSeries? trendSeries,
     this.showTrendBreakdown = false,
+    this.netWorthHistoryEnabled = true,
     this.snapshotCadence = SnapshotCadence.daily,
   }) : _trendSeries = trendSeries;
 
@@ -62,6 +63,7 @@ class StatisticsState {
   final List<TypeAmount> liabilitiesByType;
   final TrendSeries? _trendSeries;
   final bool showTrendBreakdown;
+  final bool netWorthHistoryEnabled;
   final SnapshotCadence snapshotCadence;
 
   TrendSeries get trendSeries =>
@@ -75,7 +77,8 @@ class StatisticsState {
 
   bool get hasHoldings => hasAssets || hasLiabilities;
 
-  bool get hasAnything => hasHoldings || !trendSeries.isEmpty;
+  bool get hasAnything =>
+      hasHoldings || (netWorthHistoryEnabled && !trendSeries.isEmpty);
 }
 
 class StatisticsViewModel extends ChangeNotifier {
@@ -163,6 +166,7 @@ class StatisticsViewModel extends ChangeNotifier {
           previous.baseCurrency == settings.baseCurrency &&
           previous.hideBalances == settings.hideBalances &&
           previous.simpleNetWorth == settings.simpleNetWorth &&
+          previous.netWorthHistoryEnabled == settings.netWorthHistoryEnabled &&
           previous.snapshotCadence == settings.snapshotCadence) {
         return;
       }
@@ -230,13 +234,16 @@ class StatisticsViewModel extends ChangeNotifier {
         hideBalances: settings.hideBalances,
         simpleNetWorth: settings.simpleNetWorth,
         showTrendBreakdown: _showTrendBreakdown,
+        netWorthHistoryEnabled: settings.netWorthHistoryEnabled,
         snapshotCadence: settings.snapshotCadence,
       );
       notifyListeners();
       return;
     }
 
-    if (_snapshotRepository != null && _recordedPortfolioIds.add(active.id)) {
+    if (settings.netWorthHistoryEnabled &&
+        _snapshotRepository != null &&
+        _recordedPortfolioIds.add(active.id)) {
       unawaited(
         _snapshotRepository
             .recordForPortfolio(active.id)
@@ -277,29 +284,33 @@ class StatisticsViewModel extends ChangeNotifier {
       _memoTotalLiabilities = _sum(_memoLiabilitiesByType);
     }
 
-    final bool snapshotsChanged =
-        _memoSnapshotVersion != _snapshotVersion ||
-        _memoTrendConverterVersion != _converterVersion ||
-        _memoTrendCurrency != base;
-    if (snapshotsChanged) {
-      _memoSnapshotVersion = _snapshotVersion;
-      _memoTrendConverterVersion = _converterVersion;
-      _memoTrendCurrency = base;
-      _memoConvertedPoints = convertTrendPoints(
-        snapshots: _snapshots,
-        displayCurrency: base,
-        converter: _converter,
-      );
-    }
-    if (snapshotsChanged ||
-        _memoTrendRange != _trendRange ||
-        _memoTrendSeries == null) {
-      _memoTrendRange = _trendRange;
-      _memoTrendSeries = sliceTrendSeries(
-        sortedPoints: _memoConvertedPoints,
-        displayCurrency: base,
-        range: _trendRange,
-      );
+    TrendSeries? trendSeries;
+    if (settings.netWorthHistoryEnabled) {
+      final bool snapshotsChanged =
+          _memoSnapshotVersion != _snapshotVersion ||
+          _memoTrendConverterVersion != _converterVersion ||
+          _memoTrendCurrency != base;
+      if (snapshotsChanged) {
+        _memoSnapshotVersion = _snapshotVersion;
+        _memoTrendConverterVersion = _converterVersion;
+        _memoTrendCurrency = base;
+        _memoConvertedPoints = convertTrendPoints(
+          snapshots: _snapshots,
+          displayCurrency: base,
+          converter: _converter,
+        );
+      }
+      if (snapshotsChanged ||
+          _memoTrendRange != _trendRange ||
+          _memoTrendSeries == null) {
+        _memoTrendRange = _trendRange;
+        _memoTrendSeries = sliceTrendSeries(
+          sortedPoints: _memoConvertedPoints,
+          displayCurrency: base,
+          range: _trendRange,
+        );
+      }
+      trendSeries = _memoTrendSeries;
     }
 
     _state = StatisticsState(
@@ -313,8 +324,9 @@ class StatisticsViewModel extends ChangeNotifier {
       totalLiabilities: _memoTotalLiabilities,
       assetsByType: _memoAssetsByType,
       liabilitiesByType: _memoLiabilitiesByType,
-      trendSeries: _memoTrendSeries,
+      trendSeries: trendSeries,
       showTrendBreakdown: _showTrendBreakdown,
+      netWorthHistoryEnabled: settings.netWorthHistoryEnabled,
       snapshotCadence: settings.snapshotCadence,
     );
     notifyListeners();
