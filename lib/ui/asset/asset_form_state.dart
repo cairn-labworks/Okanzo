@@ -1,5 +1,6 @@
 import '../../data/local/entity/asset_entity.dart';
 import '../../domain/model/asset_type.dart';
+import '../../domain/model/holding_schedule.dart';
 import '../../domain/model/precious_metal.dart';
 import '../../domain/model/stock_exchange.dart';
 import '../../util/decimal_format.dart';
@@ -26,6 +27,7 @@ class AssetFormState {
     this.manualValue = '',
     this.lastPrice,
     this.lastPriceTimestamp,
+    this.schedule,
     this.notes = '',
     this.loading = true,
     this.isFetchingPrice = false,
@@ -50,6 +52,7 @@ class AssetFormState {
   final String manualValue;
   final double? lastPrice;
   final int? lastPriceTimestamp;
+  final HoldingSchedule? schedule;
   final String notes;
   final bool loading;
   final bool isFetchingPrice;
@@ -62,12 +65,23 @@ class AssetFormState {
   bool get usesStockExchange =>
       type == AssetType.stock || type == AssetType.mutualFund;
 
+  bool get supportsSchedule => HoldingSchedule.supportsAssetType(type);
+
+  bool get hasActiveSip =>
+      (type == AssetType.stock || type == AssetType.mutualFund) &&
+      schedule?.type == ScheduleType.sip;
+
   double? get metalRate =>
       customPrice ? double.tryParse(pricePerUnit) : lastPrice;
 
   String get quoteSymbol => usesStockExchange
       ? exchange.qualify(symbol)
       : symbol.trim().toUpperCase();
+
+  HoldingSchedule? _clearedSipLotsIfNeeded() =>
+      schedule?.type == ScheduleType.sip && schedule!.sipLots.isNotEmpty
+      ? schedule!.copyWith(sipLots: const <SipLot>[])
+      : schedule;
 
   AssetFormState withSymbol(String value) {
     final StockExchange next = usesStockExchange && value.contains('.')
@@ -81,6 +95,7 @@ class AssetFormState {
       exchange: next,
       name: type.isMarketLinked && nextQuote != quoteSymbol ? '' : null,
       currency: next != exchange ? next.currency : null,
+      schedule: nextQuote != quoteSymbol ? _clearedSipLotsIfNeeded() : schedule,
       clearLastPrice: true,
     );
   }
@@ -100,12 +115,47 @@ class AssetFormState {
       symbol: nextSymbol,
       name: type.isMarketLinked && nextQuote != ticker ? '' : null,
       currency: value.currency,
+      schedule: nextQuote != ticker ? _clearedSipLotsIfNeeded() : schedule,
       clearLastPrice: true,
     );
   }
 
+  ScheduleValuation? evaluateSchedule({DateTime? asOf}) {
+    final HoldingSchedule? active = schedule;
+    if (active == null || !supportsSchedule) return null;
+    if (type == AssetType.bankDeposit &&
+        active.type == ScheduleType.fixedDeposit) {
+      return ScheduleCalculator.evaluateFixedDeposit(
+        principal: double.tryParse(manualValue) ?? 0.0,
+        schedule: active,
+        asOf: asOf,
+      );
+    }
+    if (type == AssetType.bankDeposit &&
+        active.type == ScheduleType.recurringDeposit) {
+      return ScheduleCalculator.evaluateRecurringDeposit(
+        installmentAmount: double.tryParse(manualValue) ?? 0.0,
+        schedule: active,
+        asOf: asOf,
+      );
+    }
+    if (hasActiveSip) {
+      return ScheduleCalculator.evaluateSip(
+        baseUnits: double.tryParse(quantity) ?? 0.0,
+        currentPrice: lastPrice,
+        schedule: active,
+        asOf: asOf,
+      );
+    }
+    return null;
+  }
+
   /// Live estimate of the asset's value in its own currency.
   double get estimatedValue {
+    final ScheduleValuation? evaluated = evaluateSchedule();
+    if (evaluated != null && !evaluated.hasError) {
+      return evaluated.currentValue;
+    }
     switch (type.valuationMode) {
       case ValuationMode.market:
         return (double.tryParse(quantity) ?? 0.0) * (lastPrice ?? 0.0);
@@ -149,6 +199,20 @@ class AssetFormState {
         )) {
           return 'Enter a valid ticker symbol';
         }
+        if (hasActiveSip) {
+          final String trimmedQty = quantity.trim();
+          if (trimmedQty.isNotEmpty) {
+            final double? parsed = double.tryParse(trimmedQty);
+            if (parsed == null || !parsed.isFinite || parsed < 0) {
+              return 'Enter zero or a positive quantity';
+            }
+          }
+          final ScheduleValuation? evaluated = evaluateSchedule();
+          if (evaluated != null && evaluated.hasError) {
+            return evaluated.errorMessage;
+          }
+          return null;
+        }
         if (!_isPositiveNumber(quantity)) {
           return 'Enter a quantity';
         }
@@ -182,7 +246,17 @@ class AssetFormState {
         return null;
       case ValuationMode.flat:
         final double? parsed = double.tryParse(manualValue);
-        return parsed == null || !parsed.isFinite ? 'Enter a value' : null;
+        if (parsed == null || !parsed.isFinite) return 'Enter a value';
+        if (type == AssetType.bankDeposit && schedule != null) {
+          if (parsed <= 0) {
+            return 'Enter a positive amount for this schedule';
+          }
+          final ScheduleValuation? evaluated = evaluateSchedule();
+          if (evaluated != null && evaluated.hasError) {
+            return evaluated.errorMessage;
+          }
+        }
+        return null;
     }
   }
 
@@ -196,6 +270,7 @@ class AssetFormState {
     final String persistedName = type.isMarketLinked
         ? (trimmedName.isNotEmpty ? trimmedName : ticker)
         : trimmedName;
+    final double? parsedQty = _finiteInput(quantity);
     return AssetEntity(
       id: id,
       position: position,
@@ -206,7 +281,7 @@ class AssetFormState {
           ? trimmedCustom
           : null,
       currency: currency.trim().toUpperCase(),
-      quantity: _finiteInput(quantity),
+      quantity: parsedQty ?? (hasActiveSip ? 0.0 : null),
       pricePerUnit:
           valuationMode == ValuationMode.quantity ||
               valuationMode == ValuationMode.metal
@@ -220,6 +295,7 @@ class AssetFormState {
       lastPrice: lastPrice,
       lastPriceTimestamp: lastPriceTimestamp,
       manualValue: _finiteInput(manualValue),
+      schedule: supportsSchedule ? schedule : null,
       notes: notes.trim().isEmpty ? null : notes.trim(),
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -253,6 +329,7 @@ class AssetFormState {
         : formatInput(asset.manualValue!),
     lastPrice: asset.lastPrice,
     lastPriceTimestamp: asset.lastPriceTimestamp,
+    schedule: asset.schedule,
     notes: asset.notes ?? '',
     loading: false,
   );
@@ -278,6 +355,8 @@ class AssetFormState {
     double? lastPrice,
     int? lastPriceTimestamp,
     bool clearLastPrice = false,
+    HoldingSchedule? schedule,
+    bool clearSchedule = false,
     String? notes,
     bool? loading,
     bool? isFetchingPrice,
@@ -304,6 +383,7 @@ class AssetFormState {
       lastPriceTimestamp: clearLastPrice
           ? null
           : (lastPriceTimestamp ?? this.lastPriceTimestamp),
+      schedule: clearSchedule ? null : (schedule ?? this.schedule),
       notes: notes ?? this.notes,
       loading: loading ?? this.loading,
       isFetchingPrice: isFetchingPrice ?? this.isFetchingPrice,

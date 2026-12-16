@@ -389,27 +389,30 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Schema v7 migration & PortfolioRepository lock rules', () {
-    test('in-place migration from v6 to v7 adds isLocked column', () async {
-      final _InMemoryDb db = _InMemoryDb(userVersion: 6);
-      await AppDatabase.prepareOpen(db);
+    test(
+      'in-place migration from v6 to current adds isLocked column',
+      () async {
+        final _InMemoryDb db = _InMemoryDb(userVersion: 6);
+        await AppDatabase.prepareOpen(db);
 
-      expect(AppDatabase.schemaVersion, 7);
-      expect(db.userVersion, 7);
-      expect(
-        db.executed.any(
-          (String sql) => sql.contains(
-            'ALTER TABLE portfolios ADD COLUMN isLocked INTEGER NOT NULL DEFAULT 0',
+        expect(AppDatabase.schemaVersion, greaterThanOrEqualTo(7));
+        expect(db.userVersion, AppDatabase.schemaVersion);
+        expect(
+          db.executed.any(
+            (String sql) => sql.contains(
+              'ALTER TABLE portfolios ADD COLUMN isLocked INTEGER NOT NULL DEFAULT 0',
+            ),
           ),
-        ),
-        isTrue,
-      );
-    });
+          isTrue,
+        );
+      },
+    );
 
-    test('fresh v7 schema includes isLocked on portfolios table', () async {
+    test('fresh schema includes isLocked on portfolios table', () async {
       final _InMemoryDb db = _InMemoryDb(userVersion: 0);
       await AppDatabase.prepareOpen(db);
 
-      expect(db.userVersion, 7);
+      expect(db.userVersion, AppDatabase.schemaVersion);
       expect(
         db.executed.any(
           (String sql) =>

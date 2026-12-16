@@ -2,7 +2,10 @@ import '../../data/local/entity/asset_entity.dart';
 import '../../data/local/entity/liability_entity.dart';
 import '../../data/repository/currency_converter.dart';
 import '../../domain/model/asset_type.dart';
+import '../../domain/model/holding_schedule.dart';
 import '../../domain/model/liability_type.dart';
+import '../../util/currency_util.dart';
+import '../asset/asset_form_state.dart' show formatInput;
 
 /// A single asset within a category, paired with its value already converted to
 /// the portfolio's base currency so the expanded row can show the same currency
@@ -142,7 +145,50 @@ String assetSubtitle(
   String unitsLabel = 'units',
   bool hideBalances = false,
   String Function(String) localize = _identityLabel,
+  DateTime? asOf,
 }) {
+  final HoldingSchedule? schedule = asset.schedule;
+  final ScheduleValuation? evaluated = asset.evaluateSchedule(asOf: asOf);
+  if (schedule != null && evaluated != null && !evaluated.hasError) {
+    final String suffix = currencyNote(asset.currency, baseCurrency);
+    switch (schedule.type) {
+      case ScheduleType.fixedDeposit:
+        final String rate =
+            'FD · ${formatInput(evaluated.annualRatePercent ?? 0)}% p.a.';
+        final String extra = evaluated.isCompleted
+            ? ' · ${localize('Matured')}'
+            : (!hideBalances && evaluated.interestOrGain >= 0.5)
+            ? ' · +${CurrencyUtil.format(evaluated.interestOrGain, asset.currency)}'
+            : '';
+        return '$rate$extra$suffix'.trim();
+      case ScheduleType.recurringDeposit:
+        final String count = evaluated.totalCount != null
+            ? '${evaluated.completedCount}/${evaluated.totalCount}'
+            : '${evaluated.completedCount}';
+        final String core = evaluated.isCompleted
+            ? 'RD · ${localize('Matured')}'
+            : hideBalances
+            ? 'RD · $count'
+            : 'RD · ${CurrencyUtil.format(asset.manualValue ?? 0, asset.currency)}${schedule.frequency.shortSuffix} · $count';
+        return '$core$suffix'.trim();
+      case ScheduleType.sip:
+        final String symbol = asset.symbol?.toUpperCase() ?? '';
+        if (hideBalances) {
+          final String core = symbol.isNotEmpty ? '$symbol · SIP' : 'SIP';
+          return '$core$suffix'.trim();
+        }
+        final String baseQty = formatQuantity(evaluated.baseUnits);
+        final String sipPart = evaluated.sipUnits >= 0.01
+            ? ' + ${evaluated.sipUnits >= 10 ? evaluated.sipUnits.toStringAsFixed(1) : evaluated.sipUnits.toStringAsFixed(2)} SIP'
+            : ' · SIP ${CurrencyUtil.format(schedule.contributionAmount ?? 0, asset.currency)}${schedule.frequency.shortSuffix}';
+        final String core = symbol.isNotEmpty
+            ? '$baseQty$sipPart × $symbol'
+            : '$baseQty$sipPart $unitsLabel';
+        return '$core$suffix'.trim();
+      case ScheduleType.loanEmi:
+        break;
+    }
+  }
   String core;
   switch (asset.type.valuationMode) {
     case ValuationMode.market:
@@ -173,6 +219,28 @@ String assetSubtitle(
       core = '';
   }
   return (core + currencyNote(asset.currency, baseCurrency)).trim();
+}
+
+/// The secondary line under a liability row: EMI schedule status and/or
+/// non-base currency note.
+String liabilitySubtitle(
+  LiabilityEntity liability,
+  String baseCurrency, {
+  bool hideBalances = false,
+  String Function(String) localize = _identityLabel,
+  DateTime? asOf,
+}) {
+  final String suffix = currencyNote(liability.currency, baseCurrency);
+  final ScheduleValuation? evaluated = liability.evaluateSchedule(asOf: asOf);
+  if (evaluated != null && !evaluated.hasError) {
+    final String core = evaluated.isCompleted
+        ? 'EMI · ${localize('Paid off')}'
+        : hideBalances
+        ? 'EMI · ${evaluated.remainingCount ?? 0} ${localize('mo left')}'
+        : 'EMI ${CurrencyUtil.format(evaluated.monthlyEmi ?? 0, liability.currency)}/mo · ${evaluated.remainingCount ?? 0} ${localize('mo left')}';
+    return '$core$suffix'.trim();
+  }
+  return suffix.trim();
 }
 
 String _identityLabel(String label) => label;

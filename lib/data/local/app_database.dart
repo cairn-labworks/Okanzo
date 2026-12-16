@@ -27,7 +27,7 @@ class AppDatabase {
   /// The pre-rebrand database filename. Kept only so upgrading users' data can
   /// be migrated to [databaseName] (see AppContainer); it is not a brand name.
   static const String legacyDatabaseName = 'mywealth.db';
-  static const int schemaVersion = 7;
+  static const int schemaVersion = 8;
 
   final Database db;
 
@@ -132,6 +132,15 @@ class AppDatabase {
         await txn.execute('PRAGMA user_version = 7');
       });
     }
+    if (currentVersion < 8) {
+      await db.transaction((Transaction txn) async {
+        await txn.execute('ALTER TABLE assets ADD COLUMN scheduleJson TEXT');
+        await txn.execute(
+          'ALTER TABLE liabilities ADD COLUMN scheduleJson TEXT',
+        );
+        await txn.execute('PRAGMA user_version = 8');
+      });
+    }
   }
 
   /// Emits the set of tables touched by the most recent write.
@@ -182,6 +191,7 @@ class AppDatabase {
         'lastPrice REAL, '
         'lastPriceTimestamp INTEGER, '
         'manualValue REAL, '
+        'scheduleJson TEXT, '
         'notes TEXT, '
         'position INTEGER NOT NULL DEFAULT 0, '
         'createdAt INTEGER NOT NULL, '
@@ -199,6 +209,7 @@ class AppDatabase {
         'name TEXT NOT NULL, '
         'currency TEXT NOT NULL, '
         'amount REAL NOT NULL, '
+        'scheduleJson TEXT, '
         'notes TEXT, '
         'position INTEGER NOT NULL DEFAULT 0, '
         'createdAt INTEGER NOT NULL, '

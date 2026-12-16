@@ -1,4 +1,5 @@
 import '../../../domain/model/asset_type.dart';
+import '../../../domain/model/holding_schedule.dart';
 import '../../../domain/model/precious_metal.dart';
 
 /// A single holding inside a portfolio.
@@ -20,6 +21,7 @@ class AssetEntity {
     this.lastPrice,
     this.lastPriceTimestamp,
     this.manualValue,
+    this.schedule,
     this.notes,
     this.position = 0,
     required this.createdAt,
@@ -43,6 +45,7 @@ class AssetEntity {
     lastPrice: (map['lastPrice'] as num?)?.toDouble(),
     lastPriceTimestamp: map['lastPriceTimestamp'] as int?,
     manualValue: (map['manualValue'] as num?)?.toDouble(),
+    schedule: HoldingSchedule.tryFromJsonString(map['scheduleJson']),
     notes: map['notes'] as String?,
     position: map['position'] as int? ?? 0,
     createdAt: map['createdAt'] as int,
@@ -77,8 +80,11 @@ class AssetEntity {
   /// Epoch millis when [lastPrice] was fetched.
   final int? lastPriceTimestamp;
 
-  /// Flat total value (e.g. cash, property). Used by flat valuation.
+  /// Flat total value (e.g. cash, property), FD principal, or RD installment.
   final double? manualValue;
+
+  /// Optional time-based schedule (Fixed Deposit, Recurring Deposit, or SIP).
+  final HoldingSchedule? schedule;
   final String? notes;
 
   /// User-defined sort order within this asset's type. Lower shows first.
@@ -125,8 +131,45 @@ class AssetEntity {
     return symbol?.trim().toUpperCase() ?? '';
   }
 
-  /// The asset's total value expressed in its own [currency].
-  double get value {
+  /// Evaluates the attached [schedule] as of [asOf], or returns null when this
+  /// asset uses simple manual/market valuation without a schedule.
+  ScheduleValuation? evaluateSchedule({DateTime? asOf}) {
+    final HoldingSchedule? active = schedule;
+    if (active == null) return null;
+    if (type == AssetType.bankDeposit &&
+        active.type == ScheduleType.fixedDeposit) {
+      return ScheduleCalculator.evaluateFixedDeposit(
+        principal: manualValue ?? 0.0,
+        schedule: active,
+        asOf: asOf,
+      );
+    }
+    if (type == AssetType.bankDeposit &&
+        active.type == ScheduleType.recurringDeposit) {
+      return ScheduleCalculator.evaluateRecurringDeposit(
+        installmentAmount: manualValue ?? 0.0,
+        schedule: active,
+        asOf: asOf,
+      );
+    }
+    if ((type == AssetType.stock || type == AssetType.mutualFund) &&
+        active.type == ScheduleType.sip) {
+      return ScheduleCalculator.evaluateSip(
+        baseUnits: quantity ?? 0.0,
+        currentPrice: lastPrice,
+        schedule: active,
+        asOf: asOf,
+      );
+    }
+    return null;
+  }
+
+  /// The asset's total value as of [asOf], expressed in its own [currency].
+  double valueAt(DateTime asOf) {
+    final ScheduleValuation? evaluated = evaluateSchedule(asOf: asOf);
+    if (evaluated != null && !evaluated.hasError) {
+      return evaluated.currentValue;
+    }
     switch (type.valuationMode) {
       case ValuationMode.market:
         return (quantity ?? 0.0) * (lastPrice ?? 0.0);
@@ -142,6 +185,9 @@ class AssetEntity {
         return manualValue ?? 0.0;
     }
   }
+
+  /// The asset's total value expressed in its own [currency].
+  double get value => valueAt(DateTime.now());
 
   Map<String, Object?> toMap({bool includeId = true}) => <String, Object?>{
     if (includeId && id != 0) 'id': id,
@@ -160,6 +206,7 @@ class AssetEntity {
     'lastPrice': lastPrice,
     'lastPriceTimestamp': lastPriceTimestamp,
     'manualValue': manualValue,
+    'scheduleJson': schedule?.toJsonString(),
     'notes': notes,
     'position': position,
     'createdAt': createdAt,
@@ -182,6 +229,8 @@ class AssetEntity {
     double? lastPrice,
     int? lastPriceTimestamp,
     double? manualValue,
+    HoldingSchedule? schedule,
+    bool clearSchedule = false,
     String? notes,
     int? position,
     int? createdAt,
@@ -203,6 +252,7 @@ class AssetEntity {
     lastPrice: lastPrice ?? this.lastPrice,
     lastPriceTimestamp: lastPriceTimestamp ?? this.lastPriceTimestamp,
     manualValue: manualValue ?? this.manualValue,
+    schedule: clearSchedule ? null : (schedule ?? this.schedule),
     notes: notes ?? this.notes,
     position: position ?? this.position,
     createdAt: createdAt ?? this.createdAt,

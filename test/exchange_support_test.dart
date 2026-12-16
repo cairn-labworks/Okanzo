@@ -83,6 +83,8 @@ class _AssetDao extends Fake implements AssetDao {
     int timestamp, {
     String? currency,
     String? name,
+    String? scheduleJson,
+    String? expectedScheduleJson,
   }) async {
     final int index = assets.indexWhere((AssetEntity row) => row.id == id);
     assets[index] = assets[index].copyWith(
@@ -97,10 +99,18 @@ class _AssetDao extends Fake implements AssetDao {
   @override
   Future<int> updatePrices(
     List<
-      ({int id, double price, int timestamp, String? currency, String? name})
+      ({
+        int id,
+        double price,
+        int timestamp,
+        String? currency,
+        String? name,
+        String? scheduleJson,
+      })
     >
     updates, {
     Map<int, AssetEntity> expectedMetals = const {},
+    Map<int, String?> expectedSchedules = const {},
   }) async {
     for (final ({
           int id,
@@ -108,6 +118,7 @@ class _AssetDao extends Fake implements AssetDao {
           int timestamp,
           String? currency,
           String? name,
+          String? scheduleJson,
         })
         update
         in updates) {
@@ -117,6 +128,7 @@ class _AssetDao extends Fake implements AssetDao {
         update.timestamp,
         currency: update.currency,
         name: update.name,
+        scheduleJson: update.scheduleJson,
       );
     }
     return updates.length;
