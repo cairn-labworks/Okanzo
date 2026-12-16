@@ -569,6 +569,7 @@ class ScheduleValuation {
 class ScheduleCalculator {
   const ScheduleCalculator._();
 
+  static const int maxDurationMonths = 1200;
   static const int _maxGeneratedCycles = 1200;
 
   /// Evaluates a Fixed Deposit as of [asOf].
@@ -591,6 +592,14 @@ class ScheduleCalculator {
       100.0,
     );
     final int? months = schedule.durationMonths;
+    if (months != null && months > maxDurationMonths) {
+      return ScheduleValuation(
+        type: ScheduleType.fixedDeposit,
+        currentValue: principal,
+        principalOrInvested: principal,
+        errorMessage: 'Duration cannot exceed 100 years (1,200 months).',
+      );
+    }
     final DateTime? maturity = months != null
         ? addCalendarMonths(start, months)
         : null;
@@ -667,10 +676,21 @@ class ScheduleCalculator {
       0.0,
       100.0,
     );
-    final int? totalCount = plannedInstallmentCount(
+    if (schedule.durationMonths != null &&
+        schedule.durationMonths! > maxDurationMonths) {
+      return const ScheduleValuation(
+        type: ScheduleType.recurringDeposit,
+        currentValue: 0.0,
+        errorMessage: 'Duration cannot exceed 100 years (1,200 months).',
+      );
+    }
+    final int? rawTotalCount = plannedInstallmentCount(
       schedule.durationMonths,
       schedule.frequency,
     );
+    final int? totalCount = rawTotalCount != null
+        ? math.min(rawTotalCount, _maxGeneratedCycles)
+        : null;
     final DateTime? maturity = totalCount != null
         ? stepScheduleDate(start, schedule.frequency, totalCount)
         : null;
@@ -807,7 +827,9 @@ class ScheduleCalculator {
       schedule.durationMonths,
       schedule.frequency,
     );
-    final int cap = totalCount ?? _maxGeneratedCycles;
+    final int cap = totalCount != null
+        ? math.min(totalCount, _maxGeneratedCycles)
+        : _maxGeneratedCycles;
     final List<String> dates = <String>[];
     for (int i = 0; i < cap; i++) {
       final DateTime cycleDate = stepScheduleDate(start, schedule.frequency, i);
@@ -850,12 +872,24 @@ class ScheduleCalculator {
         errorMessage: 'Enter a valid SIP start date and contribution amount.',
       );
     }
+    if (schedule.durationMonths != null &&
+        schedule.durationMonths! > maxDurationMonths) {
+      return ScheduleValuation(
+        type: ScheduleType.sip,
+        currentValue: hasPrice ? safeBaseUnits * currentPrice : 0.0,
+        baseUnits: safeBaseUnits,
+        errorMessage: 'Duration cannot exceed 100 years (1,200 months).',
+      );
+    }
 
     final DateTime? reconciled = parseIsoDate(schedule.reconciledDate);
-    final int? totalCount = plannedInstallmentCount(
+    final int? rawTotalCount = plannedInstallmentCount(
       schedule.durationMonths,
       schedule.frequency,
     );
+    final int? totalCount = rawTotalCount != null
+        ? math.min(rawTotalCount, _maxGeneratedCycles)
+        : null;
     final bool upcoming = today.isBefore(start);
     final int cap = totalCount ?? _maxGeneratedCycles;
 
@@ -1017,6 +1051,12 @@ class ScheduleCalculator {
         errorMessage: 'Enter principal, monthly EMI, and remaining tenure.',
       );
     }
+    if (tenureMonths > maxDurationMonths) {
+      return const LoanRateSolution(
+        errorCode: 'tenure',
+        errorMessage: 'Tenure cannot exceed 100 years (1,200 months).',
+      );
+    }
     final double totalPaid = monthlyEmi * tenureMonths;
     if (totalPaid < principal - 0.01) {
       return const LoanRateSolution(
@@ -1030,10 +1070,10 @@ class ScheduleCalculator {
 
     double emiAt(double monthlyRate) {
       if (monthlyRate == 0) return principal / tenureMonths;
-      final double factor = math
-          .pow(1.0 + monthlyRate, tenureMonths)
-          .toDouble();
-      return principal * monthlyRate * factor / (factor - 1.0);
+      final double denom =
+          1.0 - math.pow(1.0 + monthlyRate, -tenureMonths).toDouble();
+      if (denom <= 0 || !denom.isFinite) return double.infinity;
+      return principal * monthlyRate / denom;
     }
 
     double lo = 0.0;
@@ -1069,13 +1109,15 @@ class ScheduleCalculator {
         principal <= 0 ||
         !annualRatePercent.isFinite ||
         annualRatePercent < 0 ||
-        tenureMonths <= 0) {
+        tenureMonths <= 0 ||
+        tenureMonths > maxDurationMonths) {
       return null;
     }
     if (annualRatePercent == 0.0) return principal / tenureMonths;
     final double r = (annualRatePercent / 100.0) / 12.0;
-    final double factor = math.pow(1.0 + r, tenureMonths).toDouble();
-    return principal * r * factor / (factor - 1.0);
+    final double denom = 1.0 - math.pow(1.0 + r, -tenureMonths).toDouble();
+    if (denom <= 0 || !denom.isFinite) return null;
+    return principal * r / denom;
   }
 
   /// Evaluates a Loan or Mortgage reducing-balance EMI schedule as of [asOf].
@@ -1099,6 +1141,14 @@ class ScheduleCalculator {
             ? math.max(0.0, principal)
             : 0.0,
         errorMessage: 'Enter outstanding principal, start date, and tenure.',
+      );
+    }
+    if (tenureMonths > maxDurationMonths) {
+      return ScheduleValuation(
+        type: ScheduleType.loanEmi,
+        currentValue: principal,
+        principalOrInvested: principal,
+        errorMessage: 'Tenure cannot exceed 100 years (1,200 months).',
       );
     }
 
@@ -1202,11 +1252,12 @@ class ScheduleCalculator {
     }
     curve.add(const CurvePoint(fraction: 1.0, value: 0.0));
 
-    if (balance < 0.5) {
+    final double zeroTolerance = math.max(1e-4, principal * 1e-11);
+    if (elapsedMonths >= tenureMonths || balance < zeroTolerance) {
       balance = 0.0;
       principalPaid = principal;
     }
-    final bool paidOff = balance == 0.0 || elapsedMonths >= tenureMonths;
+    final bool paidOff = balance == 0.0;
     final int remainingMonths = paidOff
         ? 0
         : math.max(0, tenureMonths - elapsedMonths);
@@ -1244,12 +1295,34 @@ class ScheduleCalculator {
     );
   }
 
+  /// Returns true when [lot] represents a finalized historical trading-day
+  /// close for [cycleIso] (a trading day on or after [cycleIso] and strictly
+  /// before [todayIso]), so it should not be re-fetched on subsequent refreshes.
+  static bool isFinalizedHistoricalLot(
+    SipLot? lot, {
+    required String cycleIso,
+    required double sipAmount,
+    required String todayIso,
+  }) =>
+      lot != null &&
+      lot.isHistorical &&
+      (lot.investedAmount - sipAmount).abs() < 0.01 &&
+      lot.executionPrice > 0 &&
+      lot.priceDate != null &&
+      lot.priceDate!.compareTo(cycleIso) >= 0 &&
+      lot.priceDate!.compareTo(todayIso) < 0;
+
   /// Resolves historical daily closing prices onto each due SIP cycle date.
   ///
   /// For each cycle date `d`, selects the first trading day on or after `d`
-  /// within a 7-day forward window (matching real-world execution when a cycle
+  /// within a 10-day forward window (matching real-world execution when a cycle
   /// lands on a weekend/holiday), falling back to the nearest trading day on or
-  /// before `d` within 7 days (or [fallbackCurrentPrice] when `d` is today).
+  /// before `d` within 10 days (or [fallbackCurrentPrice] when `d` is today).
+  ///
+  /// Only lots matched to a finalized trading day (`priceDate >= cycleDate` and
+  /// `priceDate < today`) are marked `isHistorical: true` so weekend fallbacks
+  /// and intraday same-day quotes automatically upgrade once the next trading
+  /// day closes.
   static List<SipLot> resolveSipLotsFromCloses({
     required HoldingSchedule schedule,
     required Map<String, double> dailyClosesByIsoDate,
@@ -1260,7 +1333,9 @@ class ScheduleCalculator {
     if (schedule.type != ScheduleType.sip || sipAmount <= 0) {
       return const <SipLot>[];
     }
-    final List<String> cycleDates = dueSipCycleDates(schedule, asOf: asOf);
+    final DateTime today = _dateOnly(asOf ?? DateTime.now());
+    final String todayIso = formatIsoDate(today);
+    final List<String> cycleDates = dueSipCycleDates(schedule, asOf: today);
     if (cycleDates.isEmpty) return const <SipLot>[];
 
     final List<String> sortedTradingDays = dailyClosesByIsoDate.keys.toList()
@@ -1272,11 +1347,13 @@ class ScheduleCalculator {
     final List<SipLot> resolved = <SipLot>[];
     for (final String cycleIso in cycleDates) {
       final SipLot? existing = existingByDate[cycleIso];
-      if (existing != null &&
-          existing.isHistorical &&
-          (existing.investedAmount - sipAmount).abs() < 0.01 &&
-          existing.executionPrice > 0) {
-        resolved.add(existing);
+      if (isFinalizedHistoricalLot(
+        existing,
+        cycleIso: cycleIso,
+        sipAmount: sipAmount,
+        todayIso: todayIso,
+      )) {
+        resolved.add(existing!);
         continue;
       }
       final ({String date, double price})? matched = _matchTradingClose(
@@ -1285,6 +1362,9 @@ class ScheduleCalculator {
         dailyClosesByIsoDate,
       );
       if (matched != null && matched.price > 0) {
+        final bool isFinalized =
+            matched.date.compareTo(cycleIso) >= 0 &&
+            matched.date.compareTo(todayIso) < 0;
         resolved.add(
           SipLot(
             date: cycleIso,
@@ -1292,7 +1372,7 @@ class ScheduleCalculator {
             executionPrice: matched.price,
             units: sipAmount / matched.price,
             priceDate: matched.date,
-            isHistorical: true,
+            isHistorical: isFinalized,
           ),
         );
       } else if (fallbackCurrentPrice != null &&

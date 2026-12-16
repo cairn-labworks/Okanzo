@@ -92,6 +92,7 @@ class ChartMeta {
     this.regularMarketPrice,
     this.previousClose,
     this.chartPreviousClose,
+    this.gmtOffset,
   });
 
   factory ChartMeta.fromJson(Map<String, Object?> json) => ChartMeta(
@@ -102,6 +103,7 @@ class ChartMeta {
     regularMarketPrice: (json['regularMarketPrice'] as num?)?.toDouble(),
     previousClose: (json['previousClose'] as num?)?.toDouble(),
     chartPreviousClose: (json['chartPreviousClose'] as num?)?.toDouble(),
+    gmtOffset: (json['gmtoffset'] as num?)?.toInt(),
   );
 
   final String? currency;
@@ -111,6 +113,7 @@ class ChartMeta {
   final double? regularMarketPrice;
   final double? previousClose;
   final double? chartPreviousClose;
+  final int? gmtOffset;
 
   String? get displayName => longName ?? shortName;
 

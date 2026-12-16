@@ -79,20 +79,40 @@ class AssetDao {
     String? currency,
     String? name,
     String? scheduleJson,
+    String? expectedScheduleJson,
   }) async {
-    await _db.update(
-      Tables.assets,
-      <String, Object?>{
-        'lastPrice': price,
-        'lastPriceTimestamp': timestamp,
-        'updatedAt': timestamp,
-        if (currency != null && currency.isNotEmpty) 'currency': currency,
-        if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
-        'scheduleJson': ?scheduleJson,
-      },
-      where: 'id = ?',
-      whereArgs: <Object?>[id],
-    );
+    final Map<String, Object?> values = <String, Object?>{
+      'lastPrice': price,
+      'lastPriceTimestamp': timestamp,
+      'updatedAt': timestamp,
+      if (currency != null && currency.isNotEmpty) 'currency': currency,
+      if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+      if (scheduleJson != null && expectedScheduleJson == null)
+        'scheduleJson': scheduleJson,
+    };
+    if (scheduleJson != null && expectedScheduleJson != null) {
+      await _db.transaction((Transaction txn) async {
+        await txn.update(
+          Tables.assets,
+          values,
+          where: 'id = ?',
+          whereArgs: <Object?>[id],
+        );
+        await txn.update(
+          Tables.assets,
+          <String, Object?>{'scheduleJson': scheduleJson},
+          where: 'id = ? AND scheduleJson = ?',
+          whereArgs: <Object?>[id, expectedScheduleJson],
+        );
+      });
+    } else {
+      await _db.update(
+        Tables.assets,
+        values,
+        where: 'id = ?',
+        whereArgs: <Object?>[id],
+      );
+    }
     _notify();
   }
 
@@ -110,10 +130,12 @@ class AssetDao {
     >
     updates, {
     Map<int, AssetEntity> expectedMetals = const {},
+    Map<int, String?> expectedSchedules = const {},
   }) async {
     if (updates.isEmpty) return 0;
     final int changed = await _db.transaction((Transaction txn) async {
       final Batch batch = txn.batch();
+      final List<bool> isPrimaryOp = <bool>[];
       for (final ({
             int id,
             double price,
@@ -125,6 +147,9 @@ class AssetDao {
           update
           in updates) {
         final AssetEntity? expected = expectedMetals[update.id];
+        final bool guardSchedule =
+            update.scheduleJson != null &&
+            expectedSchedules.containsKey(update.id);
         batch.update(
           Tables.assets,
           <String, Object?>{
@@ -135,7 +160,8 @@ class AssetDao {
               'currency': update.currency,
             if (update.name != null && update.name!.trim().isNotEmpty)
               'name': update.name!.trim(),
-            'scheduleJson': ?update.scheduleJson,
+            if (update.scheduleJson != null && !guardSchedule)
+              'scheduleJson': update.scheduleJson,
           },
           where: expected == null ? 'id = ?' : 'id = ? AND type = ? AND metal = ? AND purity = ? AND currency = ? AND customPrice = ? AND useTotalValue = ?',
           whereArgs: <Object?>[
@@ -150,11 +176,24 @@ class AssetDao {
             ],
           ],
         );
+        isPrimaryOp.add(true);
+        if (guardSchedule) {
+          final String? expectedSchedule = expectedSchedules[update.id];
+          batch.update(
+            Tables.assets,
+            <String, Object?>{'scheduleJson': update.scheduleJson},
+            where: expectedSchedule == null
+                ? 'id = ? AND scheduleJson IS NULL'
+                : 'id = ? AND scheduleJson = ?',
+            whereArgs: <Object?>[update.id, ?expectedSchedule],
+          );
+          isPrimaryOp.add(false);
+        }
       }
       final List<Object?> results = await batch.commit();
       int rows = 0;
-      for (final Object? count in results) {
-        if (count is int) rows += count;
+      for (int i = 0; i < results.length; i++) {
+        if (isPrimaryOp[i] && results[i] is int) rows += results[i]! as int;
       }
       return rows;
     });

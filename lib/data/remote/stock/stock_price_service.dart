@@ -31,7 +31,7 @@ class HistoricalPriceSeries {
 
   final String symbol;
 
-  /// Trading-day closing prices keyed by `YYYY-MM-DD` (UTC date of the bar).
+  /// Trading-day closing prices keyed by `YYYY-MM-DD` (exchange-local trading date).
   final Map<String, double> closesByIsoDate;
   final String? currency;
   final double? latestPrice;
@@ -156,13 +156,14 @@ class StockPriceService {
       final int count = timestamps.length < closes.length
           ? timestamps.length
           : closes.length;
+      final Duration exchangeOffset = Duration(seconds: meta?.gmtOffset ?? 0);
       for (int i = 0; i < count; i++) {
         final double? rawClose = closes[i];
         if (rawClose == null || !rawClose.isFinite || rawClose <= 0) continue;
         final DateTime barDate = DateTime.fromMillisecondsSinceEpoch(
           timestamps[i] * 1000,
           isUtc: true,
-        );
+        ).add(exchangeOffset);
         closesByDate[formatIsoDate(barDate)] = rawClose / divisor;
       }
       final double? rawLatest =

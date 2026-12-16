@@ -424,7 +424,17 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
                               context,
                             ),
                             ScheduleType.recurringDeposit =>
-                              '${form.schedule!.frequency.label.tr(context)} ${'deposit'.tr(context)}',
+                              switch (form.schedule!.frequency) {
+                                ScheduleFrequency.monthly =>
+                                  'Monthly deposit'.tr(context),
+                                ScheduleFrequency.quarterly =>
+                                  'Quarterly deposit'.tr(context),
+                                ScheduleFrequency.weekly => 'Weekly deposit'.tr(
+                                  context,
+                                ),
+                                ScheduleFrequency.biweekly =>
+                                  'Biweekly deposit'.tr(context),
+                              },
                             _ => 'Value'.tr(context),
                           },
                           placeholder: '0.00',

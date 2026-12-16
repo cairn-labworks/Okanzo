@@ -313,6 +313,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final double? actualUnits = await showReconcileSipUnitsDialog(
         context,
         asset: asset,
+        hideBalances: state.hideBalances,
       );
       if (!mounted || actualUnits == null) return;
       try {
@@ -324,10 +325,14 @@ class _HomeScreenState extends State<HomeScreen> {
             ..showSnackBar(
               SnackBar(
                 content: Text(
-                  'Reconciled {name} to {units} units.'
-                      .tr(context)
-                      .replaceAll('{name}', asset.displayName)
-                      .replaceAll('{units}', formatQuantity(actualUnits)),
+                  state.hideBalances
+                      ? 'Reconciled {name}.'
+                            .tr(context)
+                            .replaceAll('{name}', asset.displayName)
+                      : 'Reconciled {name} to {units} units.'
+                            .tr(context)
+                            .replaceAll('{name}', asset.displayName)
+                            .replaceAll('{units}', formatQuantity(actualUnits)),
                 ),
               ),
             );

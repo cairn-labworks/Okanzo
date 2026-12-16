@@ -188,9 +188,15 @@ class AssetEditViewModel extends ChangeNotifier {
     final double? price = _form.lastPrice;
     if (!_form.type.isMarketLinked || price == null) {
       _convertingCurrency = false;
+      final HoldingSchedule? nextSchedule =
+          _form.schedule?.type == ScheduleType.sip &&
+              _form.schedule!.sipLots.isNotEmpty
+          ? _form.schedule!.copyWith(sipLots: const <SipLot>[])
+          : _form.schedule;
       _update(
         _form.copyWith(
           currency: value,
+          schedule: nextSchedule,
           isFetchingPrice: false,
           isSaving: false,
         ),
@@ -327,13 +333,24 @@ class AssetEditViewModel extends ChangeNotifier {
   }
 
   void onStockSelected(StockSearchResult result) {
+    final StockExchange nextExchange = _form.usesStockExchange
+        ? StockExchange.fromSymbol(result.symbol)
+        : _form.exchange;
+    final String nextQuoteSymbol = _form.usesStockExchange
+        ? nextExchange.qualify(result.symbol)
+        : result.symbol.trim().toUpperCase();
+    final HoldingSchedule? nextSchedule =
+        nextQuoteSymbol != _form.quoteSymbol &&
+            _form.schedule?.type == ScheduleType.sip &&
+            _form.schedule!.sipLots.isNotEmpty
+        ? _form.schedule!.copyWith(sipLots: const <SipLot>[])
+        : _form.schedule;
     _updateQuoteInput(
       _form.copyWith(
         symbol: result.symbol,
-        exchange: _form.usesStockExchange
-            ? StockExchange.fromSymbol(result.symbol)
-            : _form.exchange,
+        exchange: nextExchange,
         name: result.name,
+        schedule: nextSchedule,
         clearLastPrice: true,
       ),
     );

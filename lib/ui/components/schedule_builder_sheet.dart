@@ -15,7 +15,8 @@ import '../../domain/model/liability_type.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/currency_util.dart';
 import '../../util/result.dart';
-import '../asset/asset_form_state.dart' show filterDecimal, formatInput;
+import '../asset/asset_form_state.dart'
+    show filterDecimal, formatInput, losesInputPrecision, numberPrecisionError;
 import '../home/category_groups.dart' show formatQuantity;
 import '../theme/app_material.dart';
 import '../theme/theme.dart';
@@ -387,7 +388,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
           tenureMonths: 120,
         );
         if (est != null && est.isFinite) {
-          _emiCtrl.text = est.round().toString();
+          _emiCtrl.text = _formatSuggestedEmi(est, widget.currency);
         }
       }
     }
@@ -468,29 +469,37 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
     if (parseIsoDate(schedule.startDate) == null) {
       return 'Choose a valid date';
     }
+    if (schedule.durationMonths != null &&
+        schedule.durationMonths! > ScheduleCalculator.maxDurationMonths) {
+      return _isLoan
+          ? 'Tenure cannot exceed 100 years (1,200 months).'
+          : 'Duration cannot exceed 100 years (1,200 months).';
+    }
     switch (schedule.type) {
       case ScheduleType.fixedDeposit:
         final double principal = double.tryParse(_amountCtrl.text.trim()) ?? -1;
         if (principal <= 0) return 'Enter a deposit principal greater than 0';
         final double? rate = schedule.annualRatePercent;
         if (rate == null || !rate.isFinite || rate < 0 || rate > 100) {
-          return 'Enter an interest rate between 0 and 100% p.a.';
+          return 'Enter an interest rate between 0% and 100% p.a.';
         }
         if (_durationCtrl.text.trim().isNotEmpty &&
             (schedule.durationValue == null || schedule.durationValue! <= 0)) {
           return 'Enter a valid duration or leave blank';
         }
+        if (valuation.hasError) return valuation.errorMessage;
         return null;
       case ScheduleType.recurringDeposit:
         final double inst = double.tryParse(_amountCtrl.text.trim()) ?? -1;
         if (inst <= 0) return 'Enter an installment amount greater than 0';
         final double? rate = schedule.annualRatePercent;
         if (rate == null || !rate.isFinite || rate < 0 || rate > 100) {
-          return 'Enter an interest rate between 0 and 100% p.a.';
+          return 'Enter an interest rate between 0% and 100% p.a.';
         }
         if (schedule.durationValue == null || schedule.durationValue! <= 0) {
           return 'Enter a duration for this recurring deposit';
         }
+        if (valuation.hasError) return valuation.errorMessage;
         return null;
       case ScheduleType.sip:
         final double? sipAmt = schedule.contributionAmount;
@@ -501,6 +510,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
             (schedule.durationValue == null || schedule.durationValue! <= 0)) {
           return 'Enter a valid duration or leave blank';
         }
+        if (valuation.hasError) return valuation.errorMessage;
         return null;
       case ScheduleType.loanEmi:
         final double principal = double.tryParse(_amountCtrl.text.trim()) ?? -1;
@@ -511,6 +521,14 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
         if (valuation.hasError) return valuation.errorMessage;
         return null;
     }
+  }
+
+  String _formatSuggestedEmi(double emi, String currency) {
+    if (!emi.isFinite || emi <= 0) return '0';
+    final int digits = CurrencyUtil.fractionDigits(currency);
+    final double factor = math.pow(10, digits).toDouble();
+    final double ceiled = (emi * factor - 1e-9).ceilToDouble() / factor;
+    return formatInput(ceiled);
   }
 
   Future<void> _syncHistoricalSipPrices({bool silent = false}) async {
@@ -542,15 +560,21 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
           _resolvedAssetName = result.value.name;
         }
         _sipSyncNotice = _sipLots.isEmpty
-            ? 'No past SIP cycles due yet.'
-            : 'Synced historical close prices for ${_sipLots.where((SipLot l) => l.isHistorical).length} of ${_sipLots.length} cycle(s).';
+            ? 'No past SIP cycles due yet.'.tr(context)
+            : 'Synced historical close prices for {resolved} of {total} cycle(s).'
+                  .tr(context)
+                  .replaceAll(
+                    '{resolved}',
+                    '${_sipLots.where((SipLot l) => l.isHistorical).length}',
+                  )
+                  .replaceAll('{total}', '${_sipLots.length}');
       });
     } else {
       setState(() {
         _syncingSip = false;
         if (!silent) {
           _sipSyncNotice = result.isOffline
-              ? 'Offline — using latest price until online refresh.'
+              ? 'Offline — using latest price until online refresh.'.tr(context)
               : result.errorMessage;
         }
       });
@@ -567,9 +591,14 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
       lastDate: DateTime(now.year + 30, 12, 31),
     );
     if (picked == null || !mounted) return;
+    final String nextIso = formatIsoDate(picked);
+    if (nextIso == _startDate) return;
     setState(() {
-      _startDate = formatIsoDate(picked);
-      if (_isSip) _sipLots = const <SipLot>[];
+      _startDate = nextIso;
+      if (_isSip) {
+        _sipLots = const <SipLot>[];
+        _reconciledDate = null;
+      }
     });
     if (_isSip) unawaited(_syncHistoricalSipPrices(silent: true));
   }
@@ -585,7 +614,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
         _loanInputMode = LoanInputMode.rate;
       } else {
         if (!ev.hasError && ev.monthlyEmi != null) {
-          _emiCtrl.text = ev.monthlyEmi!.round().toString();
+          _emiCtrl.text = _formatSuggestedEmi(ev.monthlyEmi!, widget.currency);
         }
         _loanInputMode = LoanInputMode.emi;
       }
@@ -773,8 +802,14 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
               supportingText: switch (_type) {
                 ScheduleType.fixedDeposit =>
                   'Initial one-time deposit amount'.tr(context),
-                ScheduleType.recurringDeposit =>
-                  'Paid ${_frequency.label.toLowerCase()}'.tr(context),
+                ScheduleType.recurringDeposit => switch (_frequency) {
+                  ScheduleFrequency.monthly => 'Paid monthly'.tr(context),
+                  ScheduleFrequency.quarterly => 'Paid quarterly'.tr(context),
+                  ScheduleFrequency.weekly => 'Paid weekly'.tr(context),
+                  ScheduleFrequency.biweekly => 'Paid every 2 weeks'.tr(
+                    context,
+                  ),
+                },
                 _ => 'Balance as of the start date below'.tr(context),
               },
               onChanged: (_) => setState(() {}),
@@ -825,11 +860,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
               ? _DropdownChipField<ScheduleFrequency>(
                   label: 'Frequency'.tr(context),
                   selected: _frequency,
-                  options: const <ScheduleFrequency>[
-                    ScheduleFrequency.monthly,
-                    ScheduleFrequency.quarterly,
-                    ScheduleFrequency.weekly,
-                  ],
+                  options: ScheduleFrequency.values,
                   labelOf: (ScheduleFrequency f) => f.label.tr(context),
                   onSelected: (ScheduleFrequency f) =>
                       setState(() => _frequency = f),
@@ -884,9 +915,11 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
           options: ScheduleFrequency.values,
           labelOf: (ScheduleFrequency f) => f.label.tr(context),
           onSelected: (ScheduleFrequency f) {
+            if (f == _frequency) return;
             setState(() {
               _frequency = f;
               _sipLots = const <SipLot>[];
+              _reconciledDate = null;
             });
             unawaited(_syncHistoricalSipPrices(silent: true));
           },
@@ -909,6 +942,53 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
           onChanged: () => setState(() {}),
         ),
       ),
+      if (_reconciledDate != null) ...<Widget>[
+        const SizedBox(height: 10),
+        DecoratedBox(
+          key: const ValueKey<String>('sip-reconciled-banner'),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    'Reconciled on {date} — earlier cycles are included in your base units.'
+                        .tr(context)
+                        .replaceAll('{date}', () {
+                          final DateTime? d = parseIsoDate(_reconciledDate);
+                          if (d == null) return _reconciledDate!;
+                          final String locale = Localizations.localeOf(context)
+                              .toLanguageTag();
+                          return DateFormat.yMMMd(locale)
+                              .format(DateTime(d.year, d.month, d.day));
+                        }()),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  key: const ValueKey<String>('clear-sip-reconciled-button'),
+                  onPressed: () {
+                    setState(() {
+                      _reconciledDate = null;
+                      _sipLots = const <SipLot>[];
+                    });
+                    unawaited(_syncHistoricalSipPrices(silent: true));
+                  },
+                  child: Text('Reset'.tr(context)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
       const SizedBox(height: 12),
       if (hasSymbol && widget.assetRepository != null) ...<Widget>[
         Align(
@@ -1389,7 +1469,16 @@ class _ScheduleHeroCard extends StatelessWidget {
                               context,
                             )
                           : valuation.historicalCycleCount > 0
-                          ? '${valuation.historicalCycleCount} historical · ${valuation.estimatedCycleCount} estimated'
+                          ? '{historical} historical · {estimated} estimated'
+                                .tr(context)
+                                .replaceAll(
+                                  '{historical}',
+                                  '${valuation.historicalCycleCount}',
+                                )
+                                .replaceAll(
+                                  '{estimated}',
+                                  '${valuation.estimatedCycleCount}',
+                                )
                           : 'Using latest price until historical closes sync'
                                 .tr(context),
                       style: theme.textTheme.labelSmall?.copyWith(
@@ -1676,9 +1765,25 @@ class ScheduleGlanceCard extends StatelessWidget {
         endLabel = ev.totalCount != null
             ? '${ev.totalCount} ${'cycles'.tr(context)}'
             : 'Ongoing'.tr(context);
-        footNote = ev.usesHistoricalSipPricing
-            ? 'Valued using historical cycle-date close prices · Next SIP: ${fmtDate(ev.nextEventDate)}'
-            : 'Refresh prices online to update historical cycle-date closes.';
+        if (ev.isCompleted) {
+          footNote = 'SIP schedule completed.'.tr(context);
+        } else if (ev.isUpcoming || ev.completedCount == 0) {
+          footNote = ev.nextEventDate != null
+              ? 'First SIP scheduled for {date}.'
+                    .tr(context)
+                    .replaceAll('{date}', fmtDate(ev.nextEventDate))
+              : null;
+        } else if (ev.usesHistoricalSipPricing) {
+          footNote = ev.nextEventDate != null
+              ? 'Valued using historical cycle-date close prices · Next SIP: {date}'
+                    .tr(context)
+                    .replaceAll('{date}', fmtDate(ev.nextEventDate))
+              : 'Valued using historical cycle-date close prices.'.tr(context);
+        } else {
+          footNote =
+              'Refresh prices online to update historical cycle-date closes.'
+                  .tr(context);
+        }
       case ScheduleType.loanEmi:
         title = 'EMI repayment schedule'.tr(context);
         statusChip = ev.isCompleted
@@ -1852,7 +1957,8 @@ class ScheduleGlanceCard extends StatelessWidget {
                 ),
               ],
               if (schedule.type == ScheduleType.sip &&
-                  onReconcileSip != null) ...<Widget>[
+                  onReconcileSip != null &&
+                  !hideBalances) ...<Widget>[
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
                   key: const ValueKey<String>('reconcile-sip-units-button'),
@@ -1880,11 +1986,14 @@ class ScheduleGlanceCard extends StatelessWidget {
 Future<double?> showReconcileSipUnitsDialog(
   BuildContext context, {
   required AssetEntity asset,
+  bool hideBalances = false,
 }) async {
   final ScheduleValuation? ev = asset.evaluateSchedule();
   final double suggested = ev?.totalUnits ?? (asset.quantity ?? 0.0);
   final TextEditingController ctrl = TextEditingController(
-    text: formatInput((suggested * 10000).round() / 10000.0),
+    text: hideBalances
+        ? ''
+        : formatInput((suggested * 10000).round() / 10000.0),
   );
   String? errorText;
 
@@ -1967,7 +2076,9 @@ Future<double?> showReconcileSipUnitsDialog(
                                   ),
                                 ),
                                 Text(
-                                  formatQuantity(ev.baseUnits),
+                                  hideBalances
+                                      ? CurrencyUtil.maskShort
+                                      : formatQuantity(ev.baseUnits),
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -1990,7 +2101,9 @@ Future<double?> showReconcileSipUnitsDialog(
                                   ),
                                 ),
                                 Text(
-                                  '+${ev.sipUnits.toStringAsFixed(4)}',
+                                  hideBalances
+                                      ? CurrencyUtil.maskShort
+                                      : '+${ev.sipUnits.toStringAsFixed(4)}',
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -2035,7 +2148,14 @@ Future<double?> showReconcileSipUnitsDialog(
                 FilledButton(
                   key: const ValueKey<String>('confirm-reconcile-sip-units'),
                   onPressed: () {
-                    final double? parsed = double.tryParse(ctrl.text.trim());
+                    final String trimmed = ctrl.text.trim();
+                    if (losesInputPrecision(trimmed)) {
+                      setState(
+                        () => errorText = numberPrecisionError.tr(context),
+                      );
+                      return;
+                    }
+                    final double? parsed = double.tryParse(trimmed);
                     if (parsed == null || !parsed.isFinite || parsed < 0) {
                       setState(
                         () => errorText =
@@ -2247,6 +2367,7 @@ class _DurationInputField extends StatelessWidget {
                 keyboardType: TextInputType.number,
                 inputFormatters: <TextInputFormatter>[
                   FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(4),
                 ],
                 onChanged: (_) => onChanged(),
                 decoration: InputDecoration(

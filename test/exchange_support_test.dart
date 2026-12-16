@@ -84,6 +84,7 @@ class _AssetDao extends Fake implements AssetDao {
     String? currency,
     String? name,
     String? scheduleJson,
+    String? expectedScheduleJson,
   }) async {
     final int index = assets.indexWhere((AssetEntity row) => row.id == id);
     assets[index] = assets[index].copyWith(
@@ -109,6 +110,7 @@ class _AssetDao extends Fake implements AssetDao {
     >
     updates, {
     Map<int, AssetEntity> expectedMetals = const {},
+    Map<int, String?> expectedSchedules = const {},
   }) async {
     for (final ({
           int id,

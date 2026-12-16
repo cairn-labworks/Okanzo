@@ -67,6 +67,7 @@ class _AssetDao implements AssetDao {
     String? currency,
     String? name,
     String? scheduleJson,
+    String? expectedScheduleJson,
   }) async {
     updatedPrices[id] = price;
     updatedCurrencies[id] = currency;
@@ -100,6 +101,7 @@ class _AssetDao implements AssetDao {
     >
     updates, {
     Map<int, AssetEntity> expectedMetals = const {},
+    Map<int, String?> expectedSchedules = const {},
   }) async {
     batchUpdateCalls++;
     for (final ({

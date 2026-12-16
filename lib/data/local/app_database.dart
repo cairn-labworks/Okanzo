@@ -129,7 +129,7 @@ class AppDatabase {
         await txn.execute(
           'ALTER TABLE liabilities ADD COLUMN scheduleJson TEXT',
         );
-        await txn.execute('PRAGMA user_version = $schemaVersion');
+        await txn.execute('PRAGMA user_version = 7');
       });
     }
   }

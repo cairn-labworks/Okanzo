@@ -117,9 +117,18 @@ void main() {
         fixtureId = portfolioId;
         await container.settingsRepository.setSelectedPortfolioId(portfolioId);
 
-        // Seed a SIP holding with historical cycle-date lots (Apr @ 200, May @ 250, Jun @ 260)
-        // at current price 280 so market value clearly differs from total invested.
-        final int now = DateTime.now().millisecondsSinceEpoch;
+        // Seed a SIP holding with historical cycle-date lots anchored relative
+        // to today so the fixture stays deterministic as time advances.
+        final DateTime nowDt = DateTime.now();
+        final DateTime todayUtc = DateTime.utc(
+          nowDt.year,
+          nowDt.month,
+          nowDt.day,
+        );
+        final String sipCycle1 = formatIsoDate(addCalendarMonths(todayUtc, -3));
+        final String sipCycle2 = formatIsoDate(addCalendarMonths(todayUtc, -2));
+        final String sipCycle3 = formatIsoDate(addCalendarMonths(todayUtc, -1));
+        final int now = nowDt.millisecondsSinceEpoch;
         await container.assetRepository.save(
           AssetEntity(
             portfolioId: portfolioId,
@@ -130,32 +139,32 @@ void main() {
             quantity: 100,
             lastPrice: 280.0,
             lastPriceTimestamp: now,
-            schedule: const HoldingSchedule(
+            schedule: HoldingSchedule(
               type: ScheduleType.sip,
-              startDate: '2026-04-05',
+              startDate: sipCycle1,
               frequency: ScheduleFrequency.monthly,
               contributionAmount: 10000,
               sipLots: <SipLot>[
                 SipLot(
-                  date: '2026-04-05',
+                  date: sipCycle1,
                   investedAmount: 10000,
                   executionPrice: 200,
                   units: 50,
-                  priceDate: '2026-04-06',
+                  priceDate: sipCycle1,
                 ),
                 SipLot(
-                  date: '2026-05-05',
+                  date: sipCycle2,
                   investedAmount: 10000,
                   executionPrice: 250,
                   units: 40,
-                  priceDate: '2026-05-05',
+                  priceDate: sipCycle2,
                 ),
                 SipLot(
-                  date: '2026-06-05',
+                  date: sipCycle3,
                   investedAmount: 10000,
                   executionPrice: 260,
                   units: 10000 / 260,
-                  priceDate: '2026-06-05',
+                  priceDate: sipCycle3,
                 ),
               ],
             ),
