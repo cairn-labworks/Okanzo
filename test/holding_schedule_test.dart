@@ -559,17 +559,40 @@ void main() {
 
   group('Persistence, NetWorthCalculator, & Backup serialization', () {
     test(
-      'AppDatabase migrates schema v6 to v7 adding scheduleJson columns',
+      'AppDatabase migrates schema v7 to v8 adding scheduleJson columns',
       () async {
-        final _MigrationFakeDb db = _MigrationFakeDb(version: 6);
-        await AppDatabase.prepareOpen(db);
-        expect(db.version, AppDatabase.schemaVersion);
+        final _MigrationFakeDb dbFromV7 = _MigrationFakeDb(version: 7);
+        await AppDatabase.prepareOpen(dbFromV7);
+        expect(AppDatabase.schemaVersion, 8);
+        expect(dbFromV7.version, AppDatabase.schemaVersion);
         expect(
-          db.executed,
+          dbFromV7.executed,
           contains('ALTER TABLE assets ADD COLUMN scheduleJson TEXT'),
         );
         expect(
-          db.executed,
+          dbFromV7.executed,
+          contains('ALTER TABLE liabilities ADD COLUMN scheduleJson TEXT'),
+        );
+        expect(
+          dbFromV7.executed.any((String sql) => sql.contains('isLocked')),
+          isFalse,
+        );
+
+        final _MigrationFakeDb dbFromV6 = _MigrationFakeDb(version: 6);
+        await AppDatabase.prepareOpen(dbFromV6);
+        expect(dbFromV6.version, AppDatabase.schemaVersion);
+        expect(
+          dbFromV6.executed,
+          contains(
+            'ALTER TABLE portfolios ADD COLUMN isLocked INTEGER NOT NULL DEFAULT 0',
+          ),
+        );
+        expect(
+          dbFromV6.executed,
+          contains('ALTER TABLE assets ADD COLUMN scheduleJson TEXT'),
+        );
+        expect(
+          dbFromV6.executed,
           contains('ALTER TABLE liabilities ADD COLUMN scheduleJson TEXT'),
         );
       },

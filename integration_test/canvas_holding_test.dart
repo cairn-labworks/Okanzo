@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:okanzo/data/local/entity/asset_entity.dart';
 import 'package:okanzo/data/local/entity/liability_entity.dart';
+import 'package:okanzo/data/repository/portfolio_repository.dart';
 import 'package:okanzo/di/app_container.dart';
 import 'package:okanzo/domain/model/app_theme.dart';
 import 'package:okanzo/domain/model/asset_type.dart';
@@ -128,7 +129,7 @@ void main() {
                 if (await container.portfolioRepository.getById(id) != null) {
                   expect(
                     await container.portfolioRepository.delete(id),
-                    isTrue,
+                    PortfolioDeleteResult.deleted,
                   );
                 }
               },

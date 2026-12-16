@@ -61,6 +61,7 @@ class BackupRepository {
         BackupPortfolio(
           name: portfolio.name,
           isDefault: portfolio.isDefault,
+          isLocked: portfolio.isLocked,
           assets: assets.map(assetToBackup).toList(growable: false),
           liabilities: liabilities
               .map(liabilityToBackup)
@@ -138,6 +139,7 @@ class BackupRepository {
           PortfolioEntity(
             name: name,
             isDefault: makeDefault,
+            isLocked: portfolio.isLocked,
             createdAt: now,
             updatedAt: now,
           ).toMap(),

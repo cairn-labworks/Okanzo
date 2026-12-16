@@ -27,7 +27,7 @@ class AppDatabase {
   /// The pre-rebrand database filename. Kept only so upgrading users' data can
   /// be migrated to [databaseName] (see AppContainer); it is not a brand name.
   static const String legacyDatabaseName = 'mywealth.db';
-  static const int schemaVersion = 7;
+  static const int schemaVersion = 8;
 
   final Database db;
 
@@ -125,11 +125,20 @@ class AppDatabase {
     }
     if (currentVersion < 7) {
       await db.transaction((Transaction txn) async {
+        await txn.execute(
+          'ALTER TABLE portfolios '
+          'ADD COLUMN isLocked INTEGER NOT NULL DEFAULT 0',
+        );
+        await txn.execute('PRAGMA user_version = 7');
+      });
+    }
+    if (currentVersion < 8) {
+      await db.transaction((Transaction txn) async {
         await txn.execute('ALTER TABLE assets ADD COLUMN scheduleJson TEXT');
         await txn.execute(
           'ALTER TABLE liabilities ADD COLUMN scheduleJson TEXT',
         );
-        await txn.execute('PRAGMA user_version = 7');
+        await txn.execute('PRAGMA user_version = 8');
       });
     }
   }
@@ -162,6 +171,7 @@ class AppDatabase {
         'id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, '
         'name TEXT NOT NULL, '
         'isDefault INTEGER NOT NULL, '
+        'isLocked INTEGER NOT NULL DEFAULT 0, '
         'createdAt INTEGER NOT NULL, '
         'updatedAt INTEGER NOT NULL)',
     'CREATE TABLE IF NOT EXISTS assets ('

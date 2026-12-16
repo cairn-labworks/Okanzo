@@ -42,6 +42,7 @@ class BackupPortfolio {
   const BackupPortfolio({
     required this.name,
     required this.isDefault,
+    this.isLocked = false,
     required this.assets,
     required this.liabilities,
     this.snapshots,
@@ -51,6 +52,7 @@ class BackupPortfolio {
       BackupPortfolio(
         name: json['name'] as String? ?? '',
         isDefault: json['isDefault'] as bool? ?? false,
+        isLocked: json['isLocked'] as bool? ?? false,
         assets: (json['assets'] as List<Object?>?)
             ?.whereType<Map<String, Object?>>()
             .map(BackupAsset.fromJson)
@@ -67,6 +69,7 @@ class BackupPortfolio {
 
   final String name;
   final bool isDefault;
+  final bool isLocked;
   final List<BackupAsset>? assets;
   final List<BackupLiability>? liabilities;
   final List<BackupSnapshot>? snapshots;
@@ -74,6 +77,7 @@ class BackupPortfolio {
   Map<String, Object?> toJson() => <String, Object?>{
     'name': name,
     'isDefault': isDefault,
+    if (isLocked) 'isLocked': true,
     if (assets != null)
       'assets': <Object?>[
         for (final BackupAsset asset in assets!) asset.toJson(),
