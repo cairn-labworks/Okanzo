@@ -1700,7 +1700,7 @@ void main() {
         expect(find.text('Valuables'), findsOneWidget);
         expect(find.text('Apple Inc.'), findsOneWidget);
 
-        // Step 6: Net worth over time shows the sample portfolio growth trend
+        // Step 6: Net worth history shows the sample portfolio growth trend
         // curve and demonstrates pinning a historical snapshot on the curve.
         await tester.tap(find.text('Next'));
         await tester.pump();
@@ -1708,10 +1708,10 @@ void main() {
         expect(find.text('6 of 8'), findsOneWidget);
         expect(find.byType(StatisticsScreen), findsOneWidget);
         expect(find.byType(NetWorthTrendCard), findsOneWidget);
-        expect(_tourText('Net worth over time'), findsOneWidget);
-        expect(find.text('Past 3M · 10 snapshots'), findsOneWidget);
+        expect(_tourText('Net worth history'), findsOneWidget);
+        expect(find.text('Past 3M · 10 saved'), findsOneWidget);
         expect(find.text('\$148,400'), findsOneWidget);
-        expect(find.text('No trend history yet'), findsNothing);
+        expect(find.text('No history yet'), findsNothing);
         final Rect trendCanvas = tester.getRect(
           find.byKey(const ValueKey<String>('trend-chart-canvas')),
         );

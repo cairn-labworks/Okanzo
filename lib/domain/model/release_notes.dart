@@ -50,8 +50,8 @@ class AppReleaseNotes {
       highlights: <ReleaseHighlight>[
         ReleaseHighlight(
           icon: ReleaseHighlightIcon.statistics,
-          title: 'Net worth over time',
-          description: 'Track portfolio growth with local daily, weekly or monthly snapshots, a Home sparkline and a scrubbable trend chart.',
+          title: 'Net worth history',
+          description: 'See how your portfolio changes over time with private on-device daily, weekly or monthly records and an interactive chart.',
         ),
         ReleaseHighlight(
           icon: ReleaseHighlightIcon.theme,

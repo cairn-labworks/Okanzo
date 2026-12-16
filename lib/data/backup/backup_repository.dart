@@ -19,6 +19,11 @@ import 'backup_models.dart';
 /// Exports and imports portfolios as password-encrypted files. Export gathers the
 /// selected portfolios with all holdings and daily snapshot history; import
 /// re-creates them as new portfolios so existing data is never overwritten.
+///
+/// Both export and import preserve snapshot history regardless of the
+/// `net_worth_history_enabled` preference, matching its non-destructive toggle
+/// design (imported history remains hidden while disabled and can be cleared
+/// explicitly from Settings -> Data).
 class BackupRepository {
   const BackupRepository(
     this._portfolioDao,

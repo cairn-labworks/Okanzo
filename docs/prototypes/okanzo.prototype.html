@@ -1,14 +1,14 @@
 <!doctype html>
 <!--
   Okanzo — Canonical Living UX Prototype (docs/prototypes/okanzo.prototype.html)
-  Kept in sync with cairn-labworks/Okanzo main (v1.7.1) + active UX work:
-  - Issue #68 (active prototype): Periodic local net worth / assets / liabilities snapshots,
-    scrubbable sage area/line trend chart (#3D6249 Light / #C1E1BD Midnight), range selectors (1M/3M/6M/1Y/All),
-    placement study (Hybrid Home sparkline + Statistics, Home Hero integrated scrub, Home collapsible card),
+  Kept in sync with cairn-labworks/Okanzo main (v1.8.0):
+  - Net Worth History: Periodic on-device daily/weekly/monthly balances (can be toggled off in Settings → Data,
+    on by default), airy 1-line sparkline row on Home (Option B), and full scrubbable sage area/line history
+    chart (#3D6249 Light / #C1E1BD Midnight) at the top of Statistics with 1M/3M/6M/1Y/All ranges, A & L overlay,
     Hide balances & Simple net worth support, Day-1/Empty/Negative/Mixed-FX edge states, and .okanzo backup history
   - Theme styles: Sage Polish (classic), Sculpted, and Liquid Glass across Light, Dark, OLED Dark, and System
   - Standardized Okanzo branding: Phone Home mark, Wide NavigationRail mark, clean 56dp/24dp AppBars,
-    Settings colophon, OkanzoAboutDialog, WhatsNewDialog (1.7.1), and LockScreen OkanzoVaultMark
+    Settings colophon, OkanzoAboutDialog, WhatsNewDialog (1.8.0), and LockScreen OkanzoVaultMark
   - Quiet Overview Home (currency pill toggle, Simple net worth, coverage bar, Quick-Find, Expand/Collapse all,
     per-group Sort & Arrange manually), Interactive Donut Statistics, Multi-Portfolios, full 5-section Settings,
     quiet multi-portfolio Encrypted Backup Export/Import, Arabic RTL support
@@ -21,8 +21,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Canonical interactive UX prototype for Okanzo: net worth trend chart (#68), themes, standardized branding, Quiet Overview Home, Canvas & Guide holding flows, Statistics, Portfolios, Settings, and App Lock.">
-<title>Okanzo — Living UX Prototype (v1.8.0 · Purposeful Motion)</title>
+<meta name="description" content="Canonical interactive UX prototype for Okanzo: purposeful motion, net worth history (airy Home sparkline row, Statistics chart, Settings on/off & frequency), themes, standardized branding, Quiet Overview Home, Canvas & Guide holding flows, Portfolios, Settings, and App Lock.">
+<title>Okanzo — Living UX Prototype (v1.8.0 · Purposeful Motion & Net Worth History)</title>
 <style>
 :root {
   color-scheme: light;
@@ -645,7 +645,35 @@ body[data-resolved-theme="dark"] .tone-tile.is-neg { background: color-mix(in sr
 .cov-neg-note { display: block; margin-top: 4px; font-size: 0.7em; font-weight: 600; color: var(--neg); }
 .cov-neg-note[hidden] { display: none; }
 
-/* Issue #68: Periodic Snapshots & Scrubbable Net Worth Trend Chart */
+/* Home Net Worth History: Airy 1-Line Spark Row */
+.nw-quiet-strip {
+  margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line);
+}
+.nw-quiet-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 38px; padding: 4px 6px; margin: -4px -6px; width: calc(100% + 12px);
+  border-radius: 11px; text-align: left; transition: background var(--quick) ease;
+}
+.nw-quiet-btn:hover { background: color-mix(in srgb, var(--panel) 60%, transparent); }
+.nw-quiet-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.nw-spark-mini { width: 40px; height: 15px; flex-shrink: 0; overflow: visible; }
+.nw-quiet-label {
+  font-size: 0.73em; font-weight: 550; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.nw-quiet-right { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.nw-quiet-delta { font-size: 0.73em; font-weight: 600; white-space: nowrap; }
+.nw-quiet-delta.is-pos { color: var(--pos); }
+.nw-quiet-delta.is-neg { color: var(--neg); }
+.nw-quiet-delta.is-flat { color: var(--muted); }
+.nw-quiet-link { font-size: 0.71em; font-weight: 600; color: var(--accent); }
+.nw-quiet-right > svg { width: 14px; height: 14px; color: var(--muted); flex-shrink: 0; }
+.nw-quiet-dot {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--trend-line);
+  flex-shrink: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--trend-line) 20%, transparent);
+}
+
+/* Statistics Scrubbable Net Worth History Chart */
 .nw-trend-strip {
   margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line);
 }
@@ -1427,7 +1455,7 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
   <div class="brand-cluster">
     <span class="okanzo-mark" style="width:30px;height:30px"><svg aria-hidden="true"><use href="#okanzo-emblem"/></svg></span>
     <span class="brand-name">Okanzo</span>
-    <span class="brand-sub">Living UX Prototype · v1.8.0 · Purposeful Motion Across All Windows</span>
+    <span class="brand-sub">Living UX Prototype · v1.8.0 · Purposeful Motion & Net Worth History</span>
   </div>
   <div class="header-pills">
     <button class="q-pill" id="pill-orient" data-action="toggle-orient" aria-pressed="false">Phone (&lt;600dp)</button>
@@ -1461,24 +1489,12 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
 
     <div class="panel-card">
       <details class="design-notes">
-        <summary>Net Worth Trend &amp; Snapshot Lab (#68)</summary>
-        <span class="screen-map-lbl">1. Placement Option</span>
-        <div class="concepts" aria-label="Choose trend chart placement">
-          <button class="concept" data-action="trend-placement" data-value="hybrid" aria-pressed="true">
-            <span class="concept-key">1</span>
-            <span><strong>Hybrid (recommended)</strong><small>Quiet sparkline strip on Home + full scrubbable Trend Card at top of Statistics</small></span>
-          </button>
-          <button class="concept" data-action="trend-placement" data-value="home-hero" aria-pressed="false">
-            <span class="concept-key">2</span>
-            <span><strong>Home Hero live-scrub</strong><small>Curve inside NetWorthCard; scrubbing updates headline, tiles &amp; coverage bar live</small></span>
-          </button>
-          <button class="concept" data-action="trend-placement" data-value="home-card" aria-pressed="false">
-            <span class="concept-key">3</span>
-            <span><strong>Home collapsible card</strong><small>Dedicated expandable Trend Card beneath NetWorthCard + full view on Statistics</small></span>
-          </button>
-        </div>
+        <summary>Net Worth History Lab (#68)</summary>
+        <p class="eyebrow" style="color:var(--lab-pine)">Net Worth History · Synced with App</p>
+        <h2>Private On-Device History</h2>
+        <p>Airy 1-line sparkline row on Home, full scrubbable history chart at the top of Statistics, and an optional on/off switch with Daily/Weekly/Monthly frequency in Settings → Data.</p>
 
-        <span class="screen-map-lbl">2. History State / Edge Cases</span>
+        <span class="screen-map-lbl">1. History State / Edge Cases</span>
         <div class="lab-pill-row" id="history-presets">
           <button class="lab-mini-btn" data-action="history-preset" data-value="rich" aria-pressed="true">18M Rich</button>
           <button class="lab-mini-btn" data-action="history-preset" data-value="short" aria-pressed="false">3 Weeks</button>
@@ -1488,20 +1504,22 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
           <button class="lab-mini-btn" data-action="history-preset" data-value="mixed-fx" aria-pressed="false">FX Change (USD→INR)</button>
         </div>
 
-        <span class="screen-map-lbl">3. Quick Checks &amp; Live Upsert</span>
+        <span class="screen-map-lbl">2. Quick Checks &amp; Live Upsert</span>
         <div class="lab-pill-row">
+          <button class="lab-mini-btn" id="lab-toggle-history" data-action="toggle-net-worth-history" aria-pressed="true">History: On</button>
           <button class="lab-mini-btn" id="lab-toggle-series" data-action="toggle-trend-series" aria-pressed="false">Overlay Assets &amp; Liab</button>
           <button class="lab-mini-btn" id="lab-toggle-hide" data-action="hide" aria-pressed="false">Hide balances</button>
           <button class="lab-mini-btn" id="lab-toggle-simple" data-action="toggle-simple-nw" aria-pressed="true">Simple net worth</button>
-          <button class="lab-mini-btn" data-action="simulate-next-day">+1 Day Snapshot</button>
+          <button class="lab-mini-btn" data-action="simulate-next-day">+1 Day Balance</button>
         </div>
+        <p style="margin:4px 0 0;font-size:11px">Tip: Turn <strong>History</strong> off here or in <strong>Settings → Data</strong> to see Home &amp; Statistics hide history cleanly while preserving saved records.</p>
       </details>
     </div>
 
     <div class="panel-card">
       <p class="eyebrow">Canonical Living Prototype</p>
       <h1>Quiet overview.<br>Standardized craft.</h1>
-      <p>Synced with <code>main</code> (<code>v1.7.1</code>) plus Issue #68 prototyping. Explore every screen, theme style, threshold gate, and holding-entry flow.</p>
+      <p>Synced with <code>v1.8.0</code>. Explore Home, Statistics, Portfolios, Settings, Guided Tour, and holding-entry flows.</p>
 
       <span class="screen-map-lbl">Shell &amp; Core Screens</span>
       <div class="chip-grid" id="screen-jumps">
@@ -1522,7 +1540,7 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
         <button class="jump-chip" data-action="jump-settings" data-value="data">Data &amp; Backup</button>
         <button class="jump-chip" data-action="jump-settings" data-value="about">About</button>
         <button class="jump-chip" data-action="open-about">About Dialog</button>
-        <button class="jump-chip" data-action="open-whats-new">What's New 1.7.1</button>
+        <button class="jump-chip" data-action="open-whats-new">What's New 1.8.0</button>
         <button class="jump-chip" data-action="open-export">Export Backup</button>
       </div>
     </div>
@@ -1567,7 +1585,7 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
     <p class="subtle" id="device-caption" style="margin-top:10px;text-align:center">Phone (&lt;600dp) · 26dp OkanzoMark on Home · Unified 56dp/24dp AppBars · Fictional in-memory state</p>
     <nav class="prototype-switcher" id="prototype-switcher" aria-label="Holding editor variant switcher" hidden>
       <button data-action="previous-variant" aria-label="Previous holding design"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
-      <div class="switcher-label"><span id="variant-label">A / The canvas</span><small>Editor variant &middot; &larr; / &rarr;</small></div>
+      <div class="switcher-label"><span id="variant-label">A / The canvas</span><small id="switcher-sub">Editor variant &middot; &larr; / &rarr;</small></div>
       <button data-action="next-variant" aria-label="Next holding design"><svg aria-hidden="true"><use href="#i-next"/></svg></button>
     </nav>
   </section>
@@ -1626,12 +1644,10 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
 
     <div class="panel-card">
       <details class="design-notes" open>
-        <summary>Issue #68 Trend Design &amp; v1.7.1 Notes</summary>
-        <p style="margin-top:8px"><strong>Issue #68 · Trend Chart &amp; Local Snapshots:</strong> Calm sage curve (<code>#3D6249</code> Light / <code>#C1E1BD</code> Midnight) with monotone cubic smoothing, time-proportional X-axis, <code>1M / 3M / 6M / 1Y / All</code> ranges, drag/tap + keyboard (<code>&larr;/&rarr;/Home/End/Esc</code>) scrubbing, and live inspection of date, net worth, assets, and liabilities.</p>
-        <p><strong>Privacy &amp; Edge States:</strong> <em>Hide balances</em> masks every monetary value &amp; axis label while keeping the relative curve &amp; % change legible. <em>Simple net worth</em> formats headline, scrubbed totals, and deltas in compact currency units. Day-1 (1 snapshot), empty, negative/zero-crossing, and mixed base-currency (FX-converted) histories each degrade calmly.</p>
-        <p><strong>Storage &amp; Backups:</strong> Same-day opens, holding edits, or quote refreshes upsert today's local day bucket in-place (zero duplicates); portfolio deletion cascades; <code>.okanzo</code> export includes snapshot history and import remains backward-compatible with legacy archives.</p>
-        <p><strong>Standardized Branding &amp; v1.7.1:</strong> Phone (&lt;600dp) anchors 26dp <code>OkanzoMark</code> on Home; wide (&ge;600dp) lifts 32dp mark into <code>NavigationRail.leading</code>; Sage Polish / Sculpted / Liquid Glass × Light / Dark / OLED Dark / System.</p>
-        <p><strong>OLED Dark preview (#79):</strong> A true black background with near-black cards and the selected style's existing dark accents. Switch between Dark and OLED Dark in the Appearance menu to compare them. System default still follows your device's light or regular dark appearance.</p>
+        <summary>Net Worth History &amp; v1.8.0 Notes</summary>
+        <p style="margin-top:8px"><strong>Home (Airy 1-Line Spark Row):</strong> A quiet single-row footer inside <code>NetWorthCard</code> shows a minimal stroke-only sage sparkline, <code>3M history</code>, and plain tabular delta. On Day 1 it shows <code>History saved on device · View ›</code>; when empty or switched off in Settings, it disappears completely.</p>
+        <p><strong>Privacy-First Wording &amp; Control:</strong> Removes "tracking" phrasing across Home, Statistics, Settings, Guided Tour, and What's New in favor of calm on-device <em>History</em> language. <strong>Settings → Data</strong> includes a <strong>Net worth history</strong> switch (on by default) that lets users turn the feature off anytime without deleting existing records, alongside <strong>History frequency</strong> (<code>Daily / Weekly / Monthly</code>).</p>
+        <p><strong>Statistics Chart &amp; Backups:</strong> Full scrubbable sage curve (<code>#3D6249</code> Light / <code>#C1E1BD</code> Midnight), <code>1M / 3M / 6M / 1Y / All</code> ranges, A &amp; L overlay, Hide balances, Simple net worth, and encrypted <code>.okanzo</code> backup/restore.</p>
       </details>
     </div>
 
@@ -1725,24 +1741,64 @@ const QUOTES = [
   {symbol:'ETH-USD',name:'Ethereum / US dollar',type:'crypto',currency:'USD',price:3500},
   {symbol:'BTC-EUR',name:'Bitcoin / Euro',type:'crypto',currency:'EUR',price:62500}
 ];
-const RELEASE_NOTES = [
-  {
-    version:'1.7.1',
-    highlights:[
-      ['palette','Theme style','Choose Sage Polish, Sculpted or Liquid Glass in Light, Dark or System appearance.'],
-      ['cloud','Export portfolios','Choose portfolios and confirm your password in a clearer export dialog.']
-    ]
-  },
-  {
-    version:'1.7.0',
-    highlights:[
-      ['palette','Mineral Ledger and Midnight','Enjoy warm Light colors, deep-green Midnight and motion that respects reduced-animation settings.'],
-      ['trend','Find and arrange holdings','Search holdings, collapse categories and inspect value details without losing your saved manual order.'],
-      ['wallet','Clear portfolios and precise amounts','Use unique portfolio names, clearer default badges and safeguards against losing amount precision.'],
-      ['candle','NSE market support','Select NSE for Indian stocks and funds, with clearer currency conversion and percentage shares.']
-    ]
-  }
-];
+const HISTORY_COPY = {
+  homeRangeLabel:r=>`${r} history`,
+  homeDay1Row:'History saved on device',
+  homeDay1Action:'View',
+  homeAria:'Open net worth history in Statistics',
+  statsTitle:'Net worth history',
+  statsSubtitle:(r,n)=>r==='All'?`All history · ${n} saved`:`Past ${r} · ${n} saved`,
+  statsSingleSub:'First balance saved on this device',
+  statsEmptySub:'Saved privately on this device',
+  statsDay1Pill:d=>`Saved on device · ${d}`,
+  statsDay1Heading:'Your history starts today',
+  statsDay1Body:c=>c==='weekly'
+    ?'Okanzo saves one weekly balance privately on this device. Your chart appears once a second week is saved.'
+    :c==='monthly'
+    ?'Okanzo saves one monthly balance privately on this device. Your chart appears once a second month is saved.'
+    :'Okanzo saves one daily balance privately on this device. Your chart appears once a second day is saved.',
+  statsEmptyHeading:'No history yet',
+  statsEmptyBody:'Add a holding to save your first balance on this device.',
+  statsEmptyBodyWithHoldings:'Your next balance will be saved automatically on this device.',
+  settingsHubData:'History, rates, export & import',
+  settingsToggleTitle:'Net worth history',
+  settingsToggleDesc:'Save periodic balances privately on this device',
+  settingsDataTitle:'History frequency',
+  settingsDataDesc:'How often net worth is saved on this device',
+  tourTitle:'Net worth history',
+  tourMessage:'See how your portfolio changes over time, stored privately on this device. Drag or tap the curve to inspect past dates.'
+};
+const activeWording = () => HISTORY_COPY;
+
+function getReleaseNotes() {
+  return [
+    {
+      version:'1.8.0',
+      highlights:[
+        ['trend','Net worth history','See how your portfolio changes over time with private on-device daily, weekly or monthly records and an interactive chart.'],
+        ['oled-dark','OLED Dark appearance','Choose pure black OLED Dark alongside Light, Dark and System appearance across all theme styles.'],
+        ['info','Contextual Guided Tour','Explore Home, holdings, growth trends and privacy controls with interactive read-only demos anytime from Settings.'],
+        ['cloud','Faster app and snapshot backups','Experience snappier refreshes and scrolling, plus encrypted backup and restore of your snapshot history.']
+      ]
+    },
+    {
+      version:'1.7.1',
+      highlights:[
+        ['palette','Theme style','Choose Sage Polish, Sculpted or Liquid Glass in Light, Dark or System appearance.'],
+        ['cloud','Export portfolios','Choose portfolios and confirm your password in a clearer export dialog.']
+      ]
+    },
+    {
+      version:'1.7.0',
+      highlights:[
+        ['palette','Mineral Ledger and Midnight','Enjoy warm Light colors, deep-green Midnight and motion that respects reduced-animation settings.'],
+        ['trend','Find and arrange holdings','Search holdings, collapse categories and inspect value details without losing your saved manual order.'],
+        ['wallet','Clear portfolios and precise amounts','Use unique portfolio names, clearer default badges and safeguards against losing amount precision.'],
+        ['candle','NSE market support','Select NSE for Indian stocks and funds, with clearer currency conversion and percentage shares.']
+      ]
+    }
+  ];
+}
 const CONCEPTS = {
   A:{name:'The canvas',question:'Can a familiar form feel effortless, without hiding anything?',tradeoff:'Amount-led, one screen, immediate save. Fast for repeat use; more decisions visible at once.'},
   B:{name:'The guide',question:'Would a little guidance make the first holding feel easier?',tradeoff:'Choose a type, enter details, review. Lower initial density; extra transitions for experienced users.'}
@@ -1903,7 +1959,7 @@ const state = {
   exportExpanded:false,
   importKind:'v2',
   todayDate:'2026-12-09',
-  trendPlacement:['hybrid','home-hero','home-card'].includes(params.get('trend'))?params.get('trend'):'hybrid',
+  netWorthHistoryEnabled:params.get('historyEnabled')!=='false',
   trendRange:['1M','3M','6M','1Y','All'].includes(params.get('range'))?params.get('range'):'3M',
   trendHistoryPreset:['rich','short','day1','empty','negative','mixed-fx'].includes(params.get('history'))?params.get('history'):'rich',
   trendShowSeries:params.get('series')==='all',
@@ -1915,16 +1971,19 @@ const state = {
   quoteFetches:0
 };
 
-const GUIDED_TOUR_STEPS = [
-  {target:'netWorth',screen:'home',icon:'coin',title:'Net worth',message:'What you own, minus what you owe, in one currency. Your data stays on this device.',selector:'.networth-card'},
-  {target:'addHolding',screen:'home',icon:'plus',title:'Add holding',message:'Tap +, then choose an asset you own or a liability you owe.',selector:'.add-launcher',tapSelector:'#add-trigger'},
-  {target:'assetEditor',screen:'editor',kind:'asset',icon:'trend',title:'Add asset',message:'Choose a type and add a value or quantity. Live quotes are optional.',selector:'#holding-start-fields',tapSelector:'#holding-type'},
-  {target:'liabilityEditor',screen:'editor',kind:'liability',icon:'down',title:'Add liability',message:'Enter what you still owe, not the original loan amount. Save to update your net worth.',selector:'#holding-start-fields',tapSelector:'#holding-type'},
-  {target:'categories',screen:'home',icon:'wallet',title:'What you own',message:'Tap a category to see its holdings. Switch to Liabilities to see what you owe.',selector:'.holding-group:has(.group-toggle[data-value="stock"])',tapSelector:'.group-toggle[data-value="stock"]'},
-  {target:'statistics',screen:'statistics',icon:'trend',title:'Net worth over time',message:'Track portfolio growth on this device. Drag or tap the curve to inspect past dates.',selector:'.trend-card',tapSelector:'.trend-canvas-wrap'},
-  {target:'portfolios',screen:'portfolios',icon:'folder',title:'Your portfolios',message:'Keep goals separate with portfolios. Pick a default, or switch from the top bar.',selector:'.portfolio-card'},
-  {target:'privacy',screen:'home',icon:'eye',title:'Hide balances',message:'Tap the eye to hide balances. Settings has app lock, encrypted backups, and this tour.',selector:'.networth-card',tapSelector:'[data-action="hide"]'}
-];
+function getGuidedTourSteps() {
+  const w = activeWording();
+  return [
+    {target:'netWorth',screen:'home',icon:'coin',title:'Net worth',message:'What you own, minus what you owe, in one currency. Your data stays on this device.',selector:'.networth-card'},
+    {target:'addHolding',screen:'home',icon:'plus',title:'Add holding',message:'Tap +, then choose an asset you own or a liability you owe.',selector:'.add-launcher',tapSelector:'#add-trigger'},
+    {target:'assetEditor',screen:'editor',kind:'asset',icon:'trend',title:'Add asset',message:'Choose a type and add a value or quantity. Live quotes are optional.',selector:'#holding-start-fields',tapSelector:'#holding-type'},
+    {target:'liabilityEditor',screen:'editor',kind:'liability',icon:'down',title:'Add liability',message:'Enter what you still owe, not the original loan amount. Save to update your net worth.',selector:'#holding-start-fields',tapSelector:'#holding-type'},
+    {target:'categories',screen:'home',icon:'wallet',title:'What you own',message:'Tap a category to see its holdings. Switch to Liabilities to see what you owe.',selector:'.holding-group:has(.group-toggle[data-value="stock"])',tapSelector:'.group-toggle[data-value="stock"]'},
+    {target:'statistics',screen:'statistics',icon:'trend',title:w.tourTitle,message:w.tourMessage,selector:'.trend-card',tapSelector:'.trend-canvas-wrap'},
+    {target:'portfolios',screen:'portfolios',icon:'folder',title:'Your portfolios',message:'Keep goals separate with portfolios. Pick a default, or switch from the top bar.',selector:'.portfolio-card'},
+    {target:'privacy',screen:'home',icon:'eye',title:'Hide balances',message:'Tap the eye to hide balances. Settings has app lock, encrypted backups, and this tour.',selector:'.networth-card',tapSelector:'[data-action="hide"]'}
+  ];
+}
 const guidedTour = {active:false,index:0,acted:false,snapshot:null,focus:null,focusId:'',selection:null,scrollTop:0,timer:null,frame:null,observer:null};
 const motion = {navDir:0,balanceKind:'',homeTabDir:0,drawTrend:true,bloomDonut:true,donutCenterChart:'',eyePop:false,fxSpin:false,lockError:'',lockEnter:false};
 const TAB_ORDER = {home:0,statistics:1,portfolios:2};
@@ -1960,8 +2019,9 @@ function syncThemeAttributes() {
   document.getElementById('device-caption').textContent=state.orient==='landscape'
     ?'Wide window (≥600dp) · 32dp OkanzoMark in NavigationRail.leading · Duplicate Home mark suppressed'
     :'Phone (<600dp) · 26dp OkanzoMark on Home · Unified 56dp/24dp AppBars · Fictional in-memory state';
-  document.querySelectorAll('[data-action="trend-placement"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===state.trendPlacement)));
   document.querySelectorAll('[data-action="history-preset"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===state.trendHistoryPreset)));
+  const histBtn=document.getElementById('lab-toggle-history');
+  if(histBtn){histBtn.setAttribute('aria-pressed',String(state.netWorthHistoryEnabled));histBtn.textContent=state.netWorthHistoryEnabled?'History: On':'History: Off';}
   document.getElementById('lab-toggle-series')?.setAttribute('aria-pressed',String(state.trendShowSeries));
   document.getElementById('lab-toggle-hide')?.setAttribute('aria-pressed',String(state.hidden));
   document.getElementById('lab-toggle-simple')?.setAttribute('aria-pressed',String(state.simpleNetWorth));
@@ -2020,7 +2080,8 @@ function exposeState() {
     variant:state.variant,screen:state.screen,settingsSection:state.settingsSection,
     portfolio:state.portfolio,defaultPortfolio:state.defaultPortfolio,baseCurrency:state.baseCurrency,
     showUsdOnHome:state.showUsdOnHome,simpleNetWorth:state.simpleNetWorth,hidden:state.hidden,
-    trendPlacement:state.trendPlacement,trendRange:state.trendRange,trendHistoryPreset:state.trendHistoryPreset,
+    netWorthHistoryEnabled:state.netWorthHistoryEnabled,snapshotCadence:state.snapshotCadence,
+    trendRange:state.trendRange,trendHistoryPreset:state.trendHistoryPreset,
     trendShowSeries:state.trendShowSeries,trendPinnedIndex:state.trendPinnedIndex,
     todayDate:state.todayDate,snapshotCount:snaps.length,latestSnapshot:snaps[snaps.length-1]||null,
     homeTab:state.homeTab,filterOpen:state.filterOpen,quickFind:state.quickFind,portfolioMenuOpen:state.portfolioMenuOpen,
@@ -2141,6 +2202,7 @@ function seedAllSnapshots(preset='rich') {
   return out;
 }
 function upsertTodaySnapshot(portfolio=state.portfolio) {
+  if(!state.netWorthHistoryEnabled)return;
   const list=state.snapshots[portfolio]?[...state.snapshots[portfolio]]:[];
   const pHoldings=state.holdings.filter(h=>h.portfolio===portfolio&&h.priced);
   if(!pHoldings.length&&!list.length){state.snapshots[portfolio]=list;return;}
@@ -2285,6 +2347,30 @@ function monotonePath(pts) {
   }
   return path;
 }
+function renderStrokeSparklineSvg(points,cls='nw-spark-mini',w=42,h=15) {
+  if(points.length<2){
+    const y=(h*0.58).toFixed(1);
+    return `<svg class="${cls}" viewBox="0 0 ${w} ${h}" dir="ltr" aria-hidden="true">
+      <line x1="2" y1="${y}" x2="${w-8}" y2="${y}" stroke="var(--trend-grid)" stroke-width="1.2" stroke-dasharray="2 2.5"/>
+      <circle cx="${w-4}" cy="${y}" r="2.2" fill="var(--trend-line)"/>
+    </svg>`;
+  }
+  const t0=points[0].ts,tSpan=Math.max(1,points[points.length-1].ts-t0);
+  const vals=points.map(p=>p.netWorth);
+  let min=Math.min(...vals),max=Math.max(...vals);
+  if(Math.abs(max-min)<1){min-=100;max+=100;}
+  const padX=2,padY=2.2,innerW=w-padX*2-1.5,innerH=h-padY*2;
+  const coords=points.map(p=>({
+    x:padX+((p.ts-t0)/tSpan)*innerW,
+    y:h-padY-((p.netWorth-min)/(max-min))*innerH
+  }));
+  const line=monotonePath(coords);
+  const last=coords[coords.length-1];
+  return `<svg class="${cls}" viewBox="0 0 ${w} ${h}" dir="ltr" aria-hidden="true">
+    <path d="${line}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="2" fill="currentColor"/>
+  </svg>`;
+}
 function renderSparklineSvg(points,gradId) {
   if(points.length<2){
     return `<svg class="nw-spark-svg" viewBox="0 0 66 24" aria-hidden="true">
@@ -2405,30 +2491,33 @@ function renderTrendRanges(totalSpanDays) {
     }).join('')}
   </div>`;
 }
-function renderTrendEmpty(allPoints,dispCurr,{compact=false}={}) {
+function renderTrendEmpty(allPoints,dispCurr,{compact=false,hasHoldings=false}={}) {
+  const w=activeWording();
   if(!allPoints.length){
     return `<div class="trend-empty"${compact?' style="padding:14px 12px"':''}>
       <svg class="trend-empty-svg" viewBox="0 0 240 48" aria-hidden="true">
         <line x1="12" y1="30" x2="228" y2="30" stroke="var(--trend-grid)" stroke-width="1.5" stroke-dasharray="4 5"/>
         <circle cx="120" cy="30" r="4" fill="var(--line)"/>
       </svg>
-      <strong>No trend history yet</strong>
-      <p>Add a holding to capture your first local snapshot on this device.</p>
+      <strong>${escapeHTML(w.statsEmptyHeading)}</strong>
+      <p>${escapeHTML(hasHoldings?w.statsEmptyBodyWithHoldings:w.statsEmptyBody)}</p>
     </div>`;
   }
   const only=allPoints[0];
+  const dateLbl=formatShortDate(only.date,{withYear:true});
   return `<div class="trend-empty"${compact?' style="padding:14px 12px"':''}>
-    <span class="trend-empty-pill">${icon('check').replace('<svg','<svg style="width:12px;height:12px"')}Snapshot saved &middot; ${escapeHTML(formatShortDate(only.date,{withYear:true}))}</span>
+    <span class="trend-empty-pill">${icon('check').replace('<svg','<svg style="width:12px;height:12px"')}${escapeHTML(w.statsDay1Pill(dateLbl))}</span>
     <svg class="trend-empty-svg" viewBox="0 0 240 48" aria-hidden="true">
       <line x1="16" y1="26" x2="206" y2="26" stroke="var(--trend-grid)" stroke-width="1.5" stroke-dasharray="4 5"/>
       <circle cx="212" cy="26" r="10" fill="var(--trend-line)" opacity="0.20"/>
       <circle cx="212" cy="26" r="4.5" fill="var(--trend-line)" stroke="var(--surface)" stroke-width="2"/>
     </svg>
-    <strong>Tracking started today</strong>
-    <p>Okanzo saves one daily snapshot privately on this device. Your trend curve appears after a second day is recorded.</p>
+    <strong>${escapeHTML(w.statsDay1Heading)}</strong>
+    <p>${escapeHTML(w.statsDay1Body(state.snapshotCadence))}</p>
   </div>`;
 }
 function renderTrendCard(chartId,dispCurr,{collapsible=false,extraClass=''}={}) {
+  const w=activeWording();
   const allPoints=resolveSnapshots(state.portfolio,dispCurr);
   const {points,totalSpanDays,shorterThanRange}=filterSnapshotsByRange(allPoints,state.trendRange);
   const hasCurve=points.length>=2;
@@ -2440,12 +2529,12 @@ function renderTrendCard(chartId,dispCurr,{collapsible=false,extraClass=''}={}) 
   const hasConverted=points.some(p=>p.converted);
 
   if(collapsible&&!state.trendHomeCardOpen){
-    const summaryText=hasCurve?`${delta.html} <span class="muted">· ${state.trendRange}</span>`:allPoints.length===1?'<span class="muted">Day 1 saved</span>':'<span class="muted">No history yet</span>';
-    return `<section class="app-card trend-card ${extraClass}" style="padding:14px 18px" aria-label="Net worth trend">
+    const summaryText=hasCurve?`${delta.html} <span class="muted">· ${state.trendRange}</span>`:allPoints.length===1?`<span class="muted">${escapeHTML(w.homeDay1Row)}</span>`:`<span class="muted">${escapeHTML(w.statsEmptyHeading)}</span>`;
+    return `<section class="app-card trend-card ${extraClass}" style="padding:14px 18px" aria-label="${escapeHTML(w.statsTitle)}">
       <button class="trend-collapse-head" type="button" data-action="toggle-home-trend-card" aria-expanded="false">
         <span class="nw-trend-left">
           ${renderSparklineSvg(points,'spark-card')}
-          <span class="nw-trend-copy"><strong>Net worth trend</strong><small>${summaryText}</small></span>
+          <span class="nw-trend-copy"><strong>${escapeHTML(w.statsTitle)}</strong><small>${summaryText}</small></span>
         </span>
         ${icon('down-chev')}
       </button>
@@ -2456,13 +2545,13 @@ function renderTrendCard(chartId,dispCurr,{collapsible=false,extraClass=''}={}) 
     ?`<span class="trend-inspect-pill">${escapeHTML(formatShortDate(activePt.date,{withYear:true}))}${activePt.converted?` · from ${activePt.sourceCurrency}`:''}</span>
       <button class="trend-reset-btn" type="button" data-action="trend-reset-inspect">Latest</button>`
     :hasCurve
-    ?`<span>${escapeHTML(state.trendRange==='All'?'All recorded history':`Past ${state.trendRange}`)} · ${points.length} snapshots</span>`
-    :allPoints.length===1?'<span>1 snapshot saved on device</span>':'<span>Local snapshot history</span>';
+    ?`<span>${escapeHTML(w.statsSubtitle(state.trendRange,points.length))}</span>`
+    :allPoints.length===1?`<span>${escapeHTML(w.statsSingleSub)}</span>`:`<span>${escapeHTML(w.statsEmptySub)}</span>`;
 
-  return `<section class="app-card trend-card ${extraClass}" aria-label="Net worth over time">
+  return `<section class="app-card trend-card ${extraClass}" aria-label="${escapeHTML(w.statsTitle)}">
     <div class="trend-head">
       <div class="trend-title-wrap">
-        <h2>Net worth over time</h2>
+        <h2>${escapeHTML(w.statsTitle)}</h2>
         <div class="trend-sub" id="trend-sub-${chartId}">${subHtml}</div>
       </div>
       <div class="row" style="gap:6px">
@@ -2493,7 +2582,7 @@ function renderTrendCard(chartId,dispCurr,{collapsible=false,extraClass=''}={}) 
           <span>${shorterThanRange?`Showing all ${totalSpanDays} days recorded so far`:`<span class="trend-kbd-hint">Drag or tap curve to inspect · &larr;/&rarr; keys</span>`}</span>
           ${hasConverted?`<span class="trend-fx-badge">${icon('info')}Converted via cached FX</span>`:''}
         </div>`
-      :renderTrendEmpty(allPoints,dispCurr)}
+      :renderTrendEmpty(allPoints,dispCurr,{hasHoldings:state.holdings.some(h=>h.portfolio===state.portfolio)})}
   </section>`;
 }
 function applyTrendInspection(chartId,idx,{pinned=false,announcePoint=false}={}) {
@@ -2570,7 +2659,7 @@ function applyTrendInspection(chartId,idx,{pinned=false,announcePoint=false}={})
   const lEl=document.getElementById(`trend-l-${chartId}`);
   if(sub)sub.innerHTML=inspecting
     ?`<span class="trend-inspect-pill">${escapeHTML(formatShortDate(pt.date,{withYear:true}))}${pt.converted?` · from ${pt.sourceCurrency}`:''}</span>${pinned?`<button class="trend-reset-btn" type="button" data-action="trend-reset-inspect">Latest</button>`:''}`
-    :`<span>${escapeHTML(state.trendRange==='All'?'All recorded history':`Past ${state.trendRange}`)} · ${points.length} snapshots</span>`;
+    :`<span>${escapeHTML(activeWording().statsSubtitle(state.trendRange,points.length))}</span>`;
   if(val){val.innerHTML=formatTrendAmount(pt.netWorth,dispCurr,{maskedAsHeadline:true});val.classList.toggle('is-negative',isNeg);}
   if(dEl){dEl.className=`trend-delta ${delta.tone}`;dEl.innerHTML=delta.html;}
   if(dNote)dNote.textContent=delta.subNote||'';
@@ -2767,18 +2856,15 @@ function addHoldingControl() {
 }
 
 function homeView() {
+  const w=activeWording();
   const dispCurr=state.baseCurrency!=='USD'&&state.showUsdOnHome?'USD':state.baseCurrency;
   const t=totals(state.portfolio,dispCurr);
-  const allSnaps=resolveSnapshots(state.portfolio,dispCurr);
-  const {points:rangePts,totalSpanDays,shorterThanRange}=filterSnapshotsByRange(allSnaps,state.trendRange);
+  const allSnaps=state.netWorthHistoryEnabled?resolveSnapshots(state.portfolio,dispCurr):[];
+  const {points:rangePts}=filterSnapshotsByRange(allSnaps,state.trendRange);
   const hasCurve=rangePts.length>=2;
-  const isHeroTrend=state.trendPlacement==='home-hero';
-  const pinnedIdx=isHeroTrend&&hasCurve&&state.trendPinnedIndex!==null&&state.trendPinnedIndex>=0&&state.trendPinnedIndex<rangePts.length?state.trendPinnedIndex:null;
-  const shown=pinnedIdx!==null
-    ?{net:rangePts[pinnedIdx].netWorth,assets:rangePts[pinnedIdx].totalAssets,liabilities:rangePts[pinnedIdx].totalLiabilities,pt:rangePts[pinnedIdx]}
-    :{net:t.net,assets:t.assets,liabilities:t.liabilities,pt:hasCurve?rangePts[rangePts.length-1]:null};
+  const isDay1=allSnaps.length===1;
+  const shown={net:t.net,assets:t.assets,liabilities:t.liabilities,pt:hasCurve?rangePts[rangePts.length-1]:null};
   const heroDelta=hasCurve?formatTrendDelta(shown.net,rangePts[0].netWorth,dispCurr):null;
-  const hasConverted=rangePts.some(p=>p.converted);
 
   const isNeg=!state.hidden&&shown.net<-0.005;
   const showHeadline=()=>state.hidden?maskedHeadline(dispCurr):state.simpleNetWorth?simpleMoney(shown.net,dispCurr):money(shown.net,dispCurr);
@@ -2798,34 +2884,23 @@ function homeView() {
   const sectionTotal=isAssets?t.assets:t.liabilities;
   const groupsHtml=homeGroups(dispCurr,sectionTotal);
 
-  const hybridStripHtml=state.trendPlacement==='hybrid'
-    ?`<div class="nw-trend-strip">
-      <button class="nw-trend-btn" type="button" data-action="open-stats-trend" aria-label="Open full net worth trend in Statistics">
-        <span class="nw-trend-left">
-          ${renderSparklineSvg(rangePts,'spark-home')}
-          <span class="nw-trend-copy">
-            <strong>${hasCurve?`${state.trendRange} trend`:allSnaps.length===1?'Tracking started':'Net worth trend'}</strong>
-            <small>${hasCurve?`${allSnaps.length} local snapshots${hasConverted?' · FX':''}`:allSnaps.length===1?'Day 1 snapshot saved':'Starts after your first holding'}</small>
-          </span>
+  const historyRowHtml=state.netWorthHistoryEnabled&&(hasCurve||isDay1)
+    ?`<div class="nw-quiet-strip">
+      <button class="nw-quiet-btn" type="button" data-action="open-stats-trend" aria-label="${escapeHTML(w.homeAria)}">
+        <span class="nw-quiet-left">
+          ${hasCurve
+            ?`<span style="color:var(--trend-line);display:inline-flex">${renderStrokeSparklineSvg(rangePts,'nw-spark-mini',40,15)}</span>
+              <span class="nw-quiet-label">${escapeHTML(w.homeRangeLabel(state.trendRange))}</span>`
+            :`<span class="nw-quiet-dot" aria-hidden="true"></span>
+              <span class="nw-quiet-label">${escapeHTML(w.homeDay1Row)}</span>`}
         </span>
-        <span class="nw-trend-right">
-          ${hasCurve?`<span class="trend-delta ${heroDelta.tone}">${heroDelta.html}</span>`:`<span class="badge-pill subtle-pill">${allSnaps.length===1?'1 pt':'New'}</span>`}
+        <span class="nw-quiet-right">
+          ${hasCurve
+            ?`<span class="nw-quiet-delta ${heroDelta.tone}">${heroDelta.html}</span>`
+            :`<span class="nw-quiet-link">${escapeHTML(w.homeDay1Action)}</span>`}
           ${icon('next','dir-flip')}
         </span>
       </button>
-    </div>`:'';
-
-  const heroTrendHtml=isHeroTrend
-    ?`<div class="nw-hero-trend-block">
-      ${hasCurve
-        ?`${renderTrendPlotHtml('home-hero-trend',rangePts,dispCurr,{compact:true,isHero:true})}
-          ${renderTrendRanges(totalSpanDays)}
-          <div class="nw-hero-inspect-bar" id="nw-hero-inspect">
-            ${pinnedIdx!==null
-              ?`<span>Inspecting historical snapshot</span><button class="trend-reset-btn" type="button" data-action="trend-reset-inspect">Back to live</button>`
-              :`<span>${shorterThanRange?`Showing all ${totalSpanDays} days recorded so far`:`${state.trendRange==='All'?'All history':`Past ${state.trendRange}`} · drag or tap curve`}</span>${hasConverted?`<span class="trend-fx-badge">${icon('info')}FX</span>`:''}`}
-          </div>`
-        :renderTrendEmpty(allSnaps,dispCurr,{compact:true})}
     </div>`:'';
 
   return `${homeAppBar()}
@@ -2835,7 +2910,7 @@ function homeView() {
   <div class="app-scroll home-scroll"><div class="page">
     <section class="app-card networth-card" aria-label="Net worth overview">
       <div class="nw-top">
-        <span class="nw-label" id="nw-hero-label">${pinnedIdx!==null?`<span class="trend-inspect-pill">${escapeHTML(formatShortDate(shown.pt.date,{withYear:true}))}${shown.pt.converted?` · ${shown.pt.sourceCurrency}`:''}</span>`:'Net worth'}</span>
+        <span class="nw-label" id="nw-hero-label">Net worth</span>
         ${state.baseCurrency==='USD'
           ?`<span class="curr-pill-static">USD</span>`
           :`<button class="curr-pill-toggle" type="button" data-action="toggle-home-curr" data-usd="${state.showUsdOnHome}" aria-label="${state.baseCurrency} / USD" aria-pressed="${state.showUsdOnHome}">
@@ -2846,9 +2921,7 @@ function homeView() {
       </div>
       <div class="${motion.balanceKind&&!state.hidden?motion.balanceKind:''}">
       <div class="networth-val${isNeg?' is-negative':''}" id="nw-hero-val">${showHeadline()}</div>
-      ${isHeroTrend&&hasCurve?`<div class="nw-hero-delta-row"><span class="trend-delta ${heroDelta.tone}" id="nw-hero-delta">${heroDelta.html}</span><span class="subtle" id="nw-hero-delta-ctx" style="margin:0">${escapeHTML(heroDelta.subNote||(pinnedIdx!==null?`Since ${formatShortDate(rangePts[0].date,{allowToday:false})}`:state.trendRange==='All'?'All time':`Past ${state.trendRange}`))}</span></div>`:''}
       ${t.unpriced?`<p class="subtle">Excludes ${t.unpriced} unpriced holding${t.unpriced===1?'':'s'}</p>`:''}
-      ${heroTrendHtml}
       <div class="totals-grid">
         <div class="tone-tile is-pos">
           <div class="tone-tile-head"><span class="tone-badge">${icon('trend')}</span><span>Assets</span></div>
@@ -2871,10 +2944,8 @@ function homeView() {
         </div>
         <span class="cov-neg-note" id="nw-hero-cov-neg-note"${isNeg?'':' hidden'}>Liabilities exceed assets</span>
       </div>`:''}
-      ${hybridStripHtml}
+      ${historyRowHtml}
     </section>
-
-    ${state.trendPlacement==='home-card'?renderTrendCard('home-card-trend',dispCurr,{collapsible:true,extraClass:'trend-home-card'}):''}
 
     ${state.message?`<div class="banner" role="status">${icon('info')}<span>${escapeHTML(state.message)}</span></div>`:''}
 
@@ -2974,12 +3045,13 @@ function statisticsView() {
     id:tp.id,label:groupLabels[tp.id]||tp.label,color:LIAB_PALETTE[i%LIAB_PALETTE.length],
     value:state.holdings.filter(h=>h.portfolio===state.portfolio&&h.kind==='liability'&&h.priced&&h.type===tp.id).reduce((s,h)=>s+convertTo(h.amount,h.currency),0)
   })).filter(s=>s.value>0);
-  const hasAnything=overviewSlices.length>0||snaps.length>0;
+  const showHistory=state.netWorthHistoryEnabled||guidedTour.active;
+  const hasAnything=overviewSlices.length>0||(showHistory&&snaps.length>0);
 
   return `${statisticsAppBar()}<div class="app-scroll"><div class="page">
     ${!hasAnything
-      ?`<div class="empty-state" style="padding-top:72px"><div class="empty-state-icon">${icon('chart')}</div><strong>Nothing to chart yet</strong><p>Add assets or liabilities to this portfolio to see its breakdown and trend over time.</p></div>`
-      :`${renderTrendCard('stats-trend',state.baseCurrency)}
+      ?`<div class="empty-state" style="padding-top:72px"><div class="empty-state-icon">${icon('chart')}</div><strong>Nothing to chart yet</strong><p>Add assets or liabilities to this portfolio to see its breakdown.</p></div>`
+      :`${showHistory?renderTrendCard('stats-trend',state.baseCurrency):''}
         ${donutCard('overview','Overview','Assets vs. liabilities',overviewSlices,t.assets+t.liabilities,{defaultCenterLabel:'Net worth',defaultCenterVal:t.net})}
         ${donutCard('assets','Assets','By type',assetSlices,t.assets,{defaultCenterLabel:'Assets',defaultCenterVal:t.assets})}
         ${donutCard('liabilities','Liabilities','By type',liabSlices,t.liabilities,{defaultCenterLabel:'Liabilities',defaultCenterVal:t.liabilities,isLiab:true})}
@@ -3028,13 +3100,13 @@ function portfoliosView() {
 }
 
 function settingsView() {
-  const sec=state.settingsSection;
+  const sec=state.settingsSection,w=activeWording();
   if(!sec){
     const rows=[
       ['appearance','Appearance','Language, theme & colour','palette',MODE_LABELS[state.mode]],
       ['currency','Currency','Base currency & number display','coin',state.baseCurrency],
       ['security','Security','App lock & screenshot protection','lock',''],
-      ['data','Data','Snapshots, rates, export & import','cloud',({daily:'Daily',weekly:'Weekly',monthly:'Monthly'})[state.snapshotCadence]||'Daily'],
+      ['data','Data',w.settingsHubData,'cloud',state.netWorthHistoryEnabled?(({daily:'Daily',weekly:'Weekly',monthly:'Monthly'})[state.snapshotCadence]||'Daily'):'Off'],
       ['about','About','Guided tour, release notes & privacy','info','v'+APP_VERSION]
     ];
     return `${settingsAppBar()}<div class="app-scroll"><div class="page">
@@ -3104,15 +3176,24 @@ function settingsView() {
     <button class="secondary" style="margin-top:14px" data-action="jump" data-value="lock">${icon('lock')}Preview App Lock Gate</button>`;
   }else if(sec==='data'){
     title='Data';
+    const hasSavedHistory=Object.values(state.snapshots).some(arr=>arr&&arr.length>0);
     body=`<div class="app-card settings-list">
-      <div style="padding:16px;border-bottom:1px solid var(--line)">
-        <strong style="display:block;font-size:0.84em;margin-bottom:2px">Snapshot frequency</strong>
-        <small style="display:block;color:var(--muted);font-size:0.74em;margin-bottom:10px">How often local net worth snapshots are saved</small>
-        <div class="cadence-seg" role="group" aria-label="Snapshot frequency">
+      <button class="settings-row" data-action="toggle-net-worth-history" role="switch" aria-checked="${state.netWorthHistoryEnabled}">
+        <span class="grow"><strong>${escapeHTML(w.settingsToggleTitle)}</strong><small>${escapeHTML(w.settingsToggleDesc)}</small></span>
+        <span class="switch-pill" aria-checked="${state.netWorthHistoryEnabled}"></span>
+      </button>
+      ${state.netWorthHistoryEnabled?`<div style="padding:16px;border-bottom:1px solid var(--line)">
+        <strong style="display:block;font-size:0.84em;margin-bottom:2px">${escapeHTML(w.settingsDataTitle)}</strong>
+        <small style="display:block;color:var(--muted);font-size:0.74em;margin-bottom:10px">${escapeHTML(w.settingsDataDesc)}</small>
+        <div class="cadence-seg" role="group" aria-label="${escapeHTML(w.settingsDataTitle)}">
           <span class="cadence-thumb" aria-hidden="true" style="transform:translateX(${Math.max(0,['daily','weekly','monthly'].indexOf(state.snapshotCadence))*100*(state.language==='ar'?-1:1)}%)"></span>
           ${[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']].map(([c,lbl])=>`<button data-action="set-snapshot-cadence" data-value="${c}" aria-pressed="${state.snapshotCadence===c}"><span>${lbl}</span></button>`).join('')}
         </div>
-      </div>
+      </div>`:''}
+      ${hasSavedHistory?`<button class="settings-row" data-action="request-clear-history">
+        <span class="grow"><strong style="color:var(--danger)">Clear saved history</strong><small>Delete saved net worth history from this device</small></span>
+        ${icon('next','dir-flip')}
+      </button>`:''}
       <div class="settings-row">
         <span class="grow"><strong>Exchange rates</strong><small>${escapeHTML(state.fxUpdatedLabel)}</small></span>
         <button class="icon-button${motion.fxSpin?' fx-spin':''}" data-action="refresh-fx" aria-label="Refresh rates">${icon('refresh')}</button>
@@ -3444,7 +3525,7 @@ function showOkanzoAboutDialog() {
 function showWhatsNewDialog() {
   showDialog(`<div class="row" style="gap:9px;margin-bottom:6px">${okanzoMark(24)}<span class="app-eyebrow" style="margin:0">Okanzo &middot; v${APP_VERSION}</span></div>
     <h2 id="dialog-title">What's new in ${APP_VERSION}</h2>
-    ${RELEASE_NOTES.map((rel,idx)=>`<div style="margin:${idx?'16px':'10px'} 0 0;${idx?'padding-top:14px;border-top:1px solid var(--line)':''}">
+    ${getReleaseNotes().map((rel,idx)=>`<div style="margin:${idx?'16px':'10px'} 0 0;${idx?'padding-top:14px;border-top:1px solid var(--line)':''}">
       ${idx?`<p class="app-eyebrow" style="margin-bottom:8px">Earlier in ${rel.version}</p>`:''}
       <div>
         ${rel.highlights.map(([ic,t,d])=>`<div style="display:flex;gap:12px;padding:8px 0">
@@ -3564,7 +3645,7 @@ function startGuidedTour() {
     homeTab:'asset',filterOpen:false,quickFind:'',filterCollapsed:{},portfolioMenuOpen:false,portfolioCardMenu:null,
     hidden:false,errors:{},message:'',addLayout:'expand',addOpen:false,busy:false,phase:'details',
     portfolios:['Personal','Family','Business'],expanded:{},sorts:{},statSelections:{overview:null,assets:null,liabilities:null},
-    trendPlacement:'hybrid',trendRange:'3M',trendShowSeries:false,trendPinnedIndex:null,
+    trendRange:'3M',trendShowSeries:false,trendPinnedIndex:null,
     snapshots:{Personal:tourTrendSnapshots,Family:[],Business:[]},
     holdings:[
       {id:-101,portfolio:'Personal',kind:'asset',type:'stock',name:'Apple Inc.',quoteName:'Apple Inc.',symbol:'AAPL',exchange:'us',quantity:'240',price:225.83,amount:54200,currency,priced:true,order:0},
@@ -3619,10 +3700,11 @@ function applyGuidedTourDemo() {
 }
 
 function selectGuidedTourStep(index) {
-  if(!Number.isInteger(index)||index<0||index>=GUIDED_TOUR_STEPS.length)throw new RangeError('Invalid guided tour step');
+  const steps=getGuidedTourSteps();
+  if(!Number.isInteger(index)||index<0||index>=steps.length)throw new RangeError('Invalid guided tour step');
   if(!guidedTour.active)return;
   clearTimeout(guidedTour.timer);guidedTour.timer=null;
-  const step=GUIDED_TOUR_STEPS[index];
+  const step=steps[index];
   guidedTour.index=index;guidedTour.acted=false;
   Object.assign(state,{screen:step.screen,kind:step.kind||'asset',phase:'details',settingsSection:null,addOpen:false,hidden:false,expanded:{},statSelections:{overview:null,assets:null,liabilities:null},trendRange:'3M',trendShowSeries:false,trendPinnedIndex:null});
   render();
@@ -3648,7 +3730,7 @@ function selectGuidedTourStep(index) {
 
 function showGuidedTourSteps() {
   showDialog(`<h2 id="dialog-title">Guided tour</h2><div class="settings-list" role="menu">
-    ${GUIDED_TOUR_STEPS.map((step,index)=>`<button class="settings-row" role="menuitem" data-action="tour-go" data-value="${index}"><span class="grow">${index+1}. ${escapeHTML(step.title)}</span>${index===guidedTour.index?icon('check'):''}</button>`).join('')}
+    ${getGuidedTourSteps().map((step,index)=>`<button class="settings-row" role="menuitem" data-action="tour-go" data-value="${index}"><span class="grow">${index+1}. ${escapeHTML(step.title)}</span>${index===guidedTour.index?icon('check'):''}</button>`).join('')}
     </div><button class="tour-back" data-action="tour-close-menu">Close</button>`, '#tour-step-picker');
 }
 
@@ -3659,7 +3741,8 @@ function guidedTourTargetSelector(step,layer) {
 }
 
 function renderGuidedTour() {
-  const layer=document.getElementById('tour-layer'),step=GUIDED_TOUR_STEPS[guidedTour.index],last=guidedTour.index===GUIDED_TOUR_STEPS.length-1;
+  const steps=getGuidedTourSteps();
+  const layer=document.getElementById('tour-layer'),step=steps[guidedTour.index],last=guidedTour.index===steps.length-1;
   layer.hidden=false;
   if(layer.dataset.step!==String(guidedTour.index)){
     layer.dataset.step=String(guidedTour.index);
@@ -3694,7 +3777,7 @@ function requestGuidedTourLayout() {
 }
 
 function positionGuidedTour() {
-  const layer=document.getElementById('tour-layer'),step=GUIDED_TOUR_STEPS[guidedTour.index];
+  const layer=document.getElementById('tour-layer'),step=getGuidedTourSteps()[guidedTour.index];
   const target=document.querySelector('#app '+guidedTourTargetSelector(step,layer));
   if(!target){stopGuidedTour();state.message='The tour target is unavailable. Please try again.';render();announce(state.message);return;}
   const scroll=target.closest('.app-scroll');
@@ -4004,7 +4087,10 @@ function syncUrl() {
   url.searchParams.set('orient',state.orient);
   url.searchParams.set('add',state.addLayout);
   url.searchParams.set('valuation',state.valuationControl);
-  url.searchParams.set('trend',state.trendPlacement);
+  url.searchParams.delete('homeUx');
+  url.searchParams.delete('wording');
+  url.searchParams.delete('trend');
+  if(!state.netWorthHistoryEnabled)url.searchParams.set('historyEnabled','false');else url.searchParams.delete('historyEnabled');
   url.searchParams.set('range',state.trendRange);
   url.searchParams.set('history',state.trendHistoryPreset);
   if(state.trendShowSeries)url.searchParams.set('series','all');else url.searchParams.delete('series');
@@ -4256,16 +4342,29 @@ document.addEventListener('click',event=>{
   const action=btn.dataset.action,value=btn.dataset.value;
 
   if(action==='variant')switchVariant(value);
-  else if(action==='trend-placement'){
-    state.trendPlacement=value;state.trendPinnedIndex=null;
-    if(value==='home-hero'||value==='home-card')state.screen='home';
-    syncUrl();render();
+  else if(action==='toggle-net-worth-history'){
+    state.netWorthHistoryEnabled=!state.netWorthHistoryEnabled;
+    state.trendPinnedIndex=null;
+    if(state.netWorthHistoryEnabled){for(const p of state.portfolios)upsertTodaySnapshot(p);}
+    syncUrl();render(true);
+    announce(state.netWorthHistoryEnabled?'Net worth history enabled.':'Net worth history disabled.');
+  }
+  else if(action==='request-clear-history'){
+    showDialog(`<p class="app-eyebrow">Data &middot; Net worth history</p><h2 id="dialog-title">Clear saved history?</h2>
+      <p class="app-copy">This permanently deletes all saved net worth history on this device. Your portfolios and holdings won’t be affected.</p>
+      <button class="primary" data-action="close-modal">Keep history</button>
+      <button class="secondary danger-button" data-action="confirm-clear-history">Clear history</button>`);
+  }
+  else if(action==='confirm-clear-history'){
+    for(const p of state.portfolios)state.snapshots[p]=[];
+    state.trendHistoryPreset='empty';state.trendPinnedIndex=null;
+    closeDialog();state.message='Saved history cleared.';syncUrl();render(true);announce('Saved history cleared.');
   }
   else if(action==='history-preset'){
     state.trendHistoryPreset=value;state.trendPinnedIndex=null;state.todayDate='2026-12-09';
     state.snapshots=seedAllSnapshots(value);
     syncUrl();render(true);
-    announce(`Loaded ${value} snapshot history preset.`);
+    announce(`Loaded ${value} history preset.`);
   }
   else if(action==='toggle-trend-series'){state.trendShowSeries=!state.trendShowSeries;syncUrl();render(true);}
   else if(action==='simulate-next-day')simulateNextDay();
@@ -4335,7 +4434,7 @@ document.addEventListener('click',event=>{
     }
   }
   else if(action==='refresh-fx'){state.fxUpdatedLabel='Updated just now';motion.fxSpin=true;render(true);announce('Exchange rates updated.');}
-  else if(action==='set-snapshot-cadence'){state.snapshotCadence=value;render(true);announce(`Snapshot frequency set to ${value}.`);}
+  else if(action==='set-snapshot-cadence'){state.snapshotCadence=value;render(true);announce(`History frequency set to ${value}.`);}
   else if(action==='open-about')showOkanzoAboutDialog();
   else if(action==='open-licenses'){showDialog(`<p class="app-eyebrow">Open source</p><h2 id="dialog-title">Software licenses</h2><p class="app-copy">Flutter, Drift / SQLCipher, Cryptography (Argon2id + AES-GCM), Intl, and Material Symbols — all permissive open-source licenses.</p><button class="primary" data-action="open-about">Back to About</button>`);}
   else if(action==='open-whats-new')showWhatsNewDialog();
@@ -4555,7 +4654,7 @@ document.addEventListener('click',event=>{
   else if(action==='reset'){
     state.request++;state.busy=false;state.refreshingBanner=false;state.portfolios=seedPortfolios();state.holdings=seedHoldings();
     state.drafts={asset:initialDraft('asset','INR'),liability:initialDraft('liability','INR')};
-    Object.assign(state,{screen:'home',settingsSection:null,portfolio:'Personal',defaultPortfolio:'Personal',lockedPortfolios:[],baseCurrency:'INR',showUsdOnHome:false,simpleNetWorth:true,kind:'asset',homeTab:'asset',filterOpen:false,quickFind:'',filterCollapsed:{},portfolioMenuOpen:false,portfolioCardMenu:null,phase:'type',errors:{},saved:null,message:'',addOpen:false,hidden:false,connection:'online',preferred:['nse','bse','us'],expanded:{'Personal:asset:stock':true,'Personal:asset:metals':true},sorts:{},undoOriginal:null,nextId:100,quoteFetches:0,todayDate:'2026-12-09',trendPlacement:'hybrid',trendRange:'3M',trendHistoryPreset:'rich',trendShowSeries:false,trendHomeCardOpen:true,trendPinnedIndex:null,importKind:'v2'});
+    Object.assign(state,{screen:'home',settingsSection:null,portfolio:'Personal',defaultPortfolio:'Personal',lockedPortfolios:[],baseCurrency:'INR',showUsdOnHome:false,simpleNetWorth:true,kind:'asset',homeTab:'asset',filterOpen:false,quickFind:'',filterCollapsed:{},portfolioMenuOpen:false,portfolioCardMenu:null,phase:'type',errors:{},saved:null,message:'',addOpen:false,hidden:false,connection:'online',preferred:['nse','bse','us'],expanded:{'Personal:asset:stock':true,'Personal:asset:metals':true},sorts:{},undoOriginal:null,nextId:100,quoteFetches:0,todayDate:'2026-12-09',netWorthHistoryEnabled:true,snapshotCadence:'daily',trendRange:'3M',trendHistoryPreset:'rich',trendShowSeries:false,trendHomeCardOpen:true,trendPinnedIndex:null,importKind:'v2'});
     state.snapshots=seedAllSnapshots('rich');
     closeDialog();syncUrl();render();announce('All fictional data reset.');
   }
