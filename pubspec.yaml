@@ -2,7 +2,7 @@ name: okanzo
 description: "Private, offline-first net worth tracker with on-device encryption."
 publish_to: 'none'
 
-version: 1.8.0+177
+version: 1.9.0+178
 
 environment:
   sdk: ^3.13.0

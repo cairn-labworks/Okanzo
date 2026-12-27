@@ -42,9 +42,34 @@ class ReleaseNotes {
 class AppReleaseNotes {
   const AppReleaseNotes._();
 
-  static const String currentVersion = '1.8.0';
+  static const String currentVersion = '1.9.0';
 
   static const List<ReleaseNotes> all = <ReleaseNotes>[
+    ReleaseNotes(
+      version: '1.9.0',
+      highlights: <ReleaseHighlight>[
+        ReleaseHighlight(
+          icon: ReleaseHighlightIcon.assets,
+          title: 'Deposit, SIP and loan schedules',
+          description: 'Add optional schedules for fixed and recurring deposits, SIPs and loan EMIs to keep their values up to date.',
+        ),
+        ReleaseHighlight(
+          icon: ReleaseHighlightIcon.portfolio,
+          title: 'Portfolio lock',
+          description: 'Lock a portfolio to prevent accidental deletion. You can still edit its holdings.',
+        ),
+        ReleaseHighlight(
+          icon: ReleaseHighlightIcon.statistics,
+          title: 'Net worth history',
+          description: 'Turn history off or clear saved records in Settings. Your holdings are not affected.',
+        ),
+        ReleaseHighlight(
+          icon: ReleaseHighlightIcon.theme,
+          title: 'Smoother animations',
+          description: 'See smoother screen changes, charts and dialogs that respect reduced-animation settings.',
+        ),
+      ],
+    ),
     ReleaseNotes(
       version: '1.8.0',
       highlights: <ReleaseHighlight>[
