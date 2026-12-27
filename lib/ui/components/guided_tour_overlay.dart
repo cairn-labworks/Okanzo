@@ -972,15 +972,19 @@ class _CoachCard extends StatelessWidget {
             const EdgeInsetsDirectional cardPadding =
                 EdgeInsetsDirectional.fromSTEB(16, 4, 16, 12);
             final double actionWidth = cardConstraints.maxWidth - 32;
+            final double padScale = MediaQuery.textScalerOf(context)
+                .scale(1)
+                .clamp(1.0, 2.0);
             Size buttonSize(String label, TextStyle? style, double extraWidth) {
+              final double scaledExtra = extraWidth * padScale;
               final TextPainter painter = TextPainter(
                 text: TextSpan(text: label, style: style),
                 textDirection: Directionality.of(context),
                 textScaler: MediaQuery.textScalerOf(context),
-              )..layout(maxWidth: math.max(0, actionWidth - extraWidth));
+              )..layout(maxWidth: math.max(0, actionWidth - scaledExtra));
               final Size size = Size(
-                math.max(48, painter.width + extraWidth),
-                math.max(48, painter.height),
+                math.max(48, painter.width + scaledExtra),
+                math.max(48, painter.height + 28),
               );
               painter.dispose();
               return size;
@@ -1013,7 +1017,7 @@ class _CoachCard extends StatelessWidget {
               runHeight = math.max(runHeight, size.height);
             }
             actionHeight += runHeight;
-            final double minPinnedChrome = 100 + actionHeight;
+            final double minPinnedChrome = 120 + actionHeight;
             if (cardConstraints.maxHeight < minPinnedChrome) {
               return SingleChildScrollView(
                 child: Column(

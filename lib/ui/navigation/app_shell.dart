@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../../data/repository/settings_repository.dart';
 import '../../di/app_container.dart';
 import '../../domain/model/guided_tour.dart';
+import '../../domain/model/holding_type.dart';
+import '../../domain/model/liability_type.dart';
 import '../../domain/model/release_notes.dart';
 import '../../l10n/app_localizations.dart';
 import '../asset/asset_edit_screen.dart';
@@ -13,7 +15,7 @@ import '../components/guided_tour_overlay.dart';
 import '../components/guided_tour_previews.dart';
 import '../components/guided_tour_welcome_dialog.dart';
 import '../components/whats_new_dialog.dart';
-import '../components/holding_create_screen.dart';
+import '../holding/holding_create_screen.dart';
 import '../home/home_screen.dart';
 import '../liability/liability_edit_screen.dart';
 import '../portfolio/portfolio_screen.dart';
@@ -117,8 +119,7 @@ class _AppShellState extends State<AppShell> {
       return;
     }
     final GuidedTourTarget target = _tourViewModel.currentStep.target;
-    if (target != GuidedTourTarget.addHolding &&
-        target != GuidedTourTarget.categories &&
+    if (target != GuidedTourTarget.categories &&
         target != GuidedTourTarget.statistics &&
         target != GuidedTourTarget.privacyAndSettings) {
       return;
@@ -253,11 +254,27 @@ class _AppShellState extends State<AppShell> {
     if (index != _index) setState(() => _index = index);
   }
 
+  Future<HoldingKind?> _openHoldingCreator(
+    int portfolioId, {
+    required HoldingType initialType,
+    ValueChanged<HoldingKind>? onHoldingSaved,
+  }) {
+    return Navigator.of(context).push<HoldingKind>(
+      MaterialPageRoute<HoldingKind>(
+        builder: (_) => HoldingCreateScreen(
+          portfolioId: portfolioId,
+          initialType: initialType,
+          onHoldingSaved: onHoldingSaved,
+        ),
+      ),
+    );
+  }
+
   void _openAssetEditor(int portfolioId, int assetId) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => assetId == 0
-            ? HoldingCreateScreen(portfolioId: portfolioId, asset: true)
+            ? HoldingCreateScreen(portfolioId: portfolioId)
             : AssetEditScreen(portfolioId: portfolioId, assetId: assetId),
       ),
     );
@@ -267,7 +284,10 @@ class _AppShellState extends State<AppShell> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => liabilityId == 0
-            ? HoldingCreateScreen(portfolioId: portfolioId, asset: false)
+            ? HoldingCreateScreen(
+                portfolioId: portfolioId,
+                initialType: const HoldingType.liability(LiabilityType.loan),
+              )
             : LiabilityEditScreen(
                 portfolioId: portfolioId,
                 liabilityId: liabilityId,
@@ -315,6 +335,7 @@ class _AppShellState extends State<AppShell> {
     final bool demonstrated = _demoActed || reducedMotion;
 
     Widget buildHome() => HomeScreen(
+      onCreateHolding: _openHoldingCreator,
       onOpenAssetEditor: _openAssetEditor,
       onOpenLiabilityEditor: _openLiabilityEditor,
       onManagePortfolios: () => _select(TopLevelDestination.portfolios.index),
@@ -333,8 +354,6 @@ class _AppShellState extends State<AppShell> {
               ),
               animatePreviewTotals: tourTarget == GuidedTourTarget.netWorth,
               showAddHoldingPreview: tourTarget == GuidedTourTarget.addHolding,
-              expandAddHoldingPreview:
-                  tourTarget == GuidedTourTarget.addHolding && demonstrated,
               expandSampleCategory:
                   tourTarget == GuidedTourTarget.categories && demonstrated,
             ),
@@ -496,9 +515,7 @@ class _AppShellState extends State<AppShell> {
                 _tourViewModel.currentStep.target,
               ),
               trackTargetGeometry:
-                  demonstrated &&
-                  (tourTarget == GuidedTourTarget.addHolding ||
-                      tourTarget == GuidedTourTarget.categories),
+                  demonstrated && tourTarget == GuidedTourTarget.categories,
               onReady: _startTourDemo,
               onNext: _tourViewModel.next,
               onPrevious: _tourViewModel.previous,

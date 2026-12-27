@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/model/asset_type.dart';
+import '../../domain/model/holding_type.dart';
 import '../../domain/model/liability_type.dart';
 import '../../domain/model/stock_exchange.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/currency_util.dart';
 import '../asset/stock_exchange_field.dart';
 import '../asset/stock_search_field.dart';
-import '../home/add_holding_button.dart';
+import '../holding/holding_create_screen.dart' show DetectedHoldingKindBanner;
 import '../home/home_view_model.dart';
 import '../theme/app_material.dart';
 import '../theme/theme.dart';
@@ -15,6 +16,7 @@ import 'form_components.dart';
 import 'guided_tour_overlay.dart' show HomeTourKeys;
 import 'holding_editor_chrome.dart';
 import 'type_icons.dart';
+import 'ui_components.dart';
 
 class HomeTourConfig {
   const HomeTourConfig({
@@ -22,7 +24,6 @@ class HomeTourConfig {
     this.previewState,
     this.animatePreviewTotals = false,
     this.showAddHoldingPreview = false,
-    this.expandAddHoldingPreview = false,
     this.expandSampleCategory = false,
   });
 
@@ -30,67 +31,26 @@ class HomeTourConfig {
   final HomeState? previewState;
   final bool animatePreviewTotals;
   final bool showAddHoldingPreview;
-  final bool expandAddHoldingPreview;
   final bool expandSampleCategory;
 }
 
 class GuidedTourAddHoldingPreview extends StatelessWidget {
-  const GuidedTourAddHoldingPreview({
-    required this.expanded,
-    this.toggleKey,
-    super.key,
-  });
+  const GuidedTourAddHoldingPreview({this.toggleKey, super.key});
 
-  final bool expanded;
   final Key? toggleKey;
 
   @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final double endWidth = (MediaQuery.sizeOf(context).width - 32).clamp(
-      0.0,
-      272.0,
-    );
-    final TextPainter label = TextPainter(
-      text: TextSpan(
-        text: 'Add holding'.tr(context),
-        style: theme.textTheme.labelLarge?.copyWith(
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    final double collapsedWidth = (label.width + 52).clamp(0.0, endWidth);
-    final double buttonHeight = (label.height + 24).clamp(
-      54.0,
-      double.infinity,
-    );
-    label.dispose();
-
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(end: expanded ? 1 : 0),
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 360),
-      builder: (BuildContext context, double value, _) {
-        final double progress = Curves.easeOutCubic.transform(value);
-        final double width =
-            collapsedWidth + (endWidth - collapsedWidth) * progress;
-        return SizedBox(
-          width: width,
-          child: AddHoldingSurface(
-            width: width,
-            buttonHeight: buttonHeight,
-            progress: progress,
-            choiceProgress: value,
-            toggleKey: toggleKey,
-            onClose: () {},
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => FilledButton.icon(
+    key: toggleKey,
+    onPressed: () {},
+    style: FilledButton.styleFrom(
+      minimumSize: const Size(0, 54),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+    icon: const Icon(Icons.add, size: 20),
+    label: Text('Add holding'.tr(context)),
+  );
 }
 
 /// Uses the real editor chrome and fields, without a repository or save action.
@@ -153,6 +113,7 @@ class _GuidedTourHoldingPreviewState extends State<GuidedTourHoldingPreview> {
               : null,
           ready: true,
           saving: false,
+          onCancel: () {},
           onSave: () {},
         ),
         body: ListView(
@@ -161,13 +122,24 @@ class _GuidedTourHoldingPreviewState extends State<GuidedTourHoldingPreview> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                HoldingEditorHeading(
-                  portfolioId: -1,
-                  portfolioName: 'Personal',
-                  title: (asset ? 'Add asset' : 'Add liability').tr(context),
-                  asset: asset,
-                  onKindSelected: (_) {},
+                Text(
+                  'To {portfolio}'
+                      .tr(context)
+                      .replaceAll('{portfolio}', 'Personal')
+                      .toUpperCase(),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 10,
+                    color: theme.colorScheme.onSurfaceVariant,
+                    letterSpacing: 1.35,
+                  ),
                 ),
+                const SizedBox(height: 9),
+                PageHeading('New entry'.tr(context)),
+                const SizedBox(height: 10),
+                DetectedHoldingKindBanner(
+                  kind: asset ? HoldingKind.asset : HoldingKind.liability,
+                ),
+                const SizedBox(height: 18),
                 if (!asset) ...<Widget>[
                   LabeledTextField(
                     canvas: true,

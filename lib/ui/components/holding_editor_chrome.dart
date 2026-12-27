@@ -8,6 +8,7 @@ import '../theme/theme.dart';
 import '../theme/app_material.dart';
 import '../theme/app_style.dart';
 import '../theme/motion.dart';
+import 'form_components.dart';
 import 'ui_components.dart';
 
 class HoldingEditorHeading extends StatelessWidget {
@@ -191,6 +192,8 @@ class HoldingEditorFooter extends StatelessWidget {
     required this.ready,
     required this.saving,
     required this.onSave,
+    this.onCancel,
+    this.cancelEnabled = true,
     this.priced = true,
     this.calculation,
     this.amountError,
@@ -203,6 +206,8 @@ class HoldingEditorFooter extends StatelessWidget {
   final String currency;
   final bool ready;
   final bool saving;
+  final VoidCallback? onCancel;
+  final bool cancelEnabled;
   final bool priced;
   final String? calculation;
   final String? amountError;
@@ -237,146 +242,218 @@ class HoldingEditorFooter extends StatelessWidget {
           child: SafeArea(
             top: false,
             minimum: const EdgeInsets.fromLTRB(24, 14, 24, 14),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Container(
-                  padding: const EdgeInsets.only(top: 2, bottom: 13),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(color: colors.outlineVariant),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Container(
+                    padding: const EdgeInsets.only(top: 2, bottom: 13),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(color: colors.outlineVariant),
+                      ),
                     ),
-                  ),
-                  child: LayoutBuilder(
-                    builder:
-                        (
-                          BuildContext context,
-                          BoxConstraints constraints,
-                        ) => Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: <Widget>[
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Text(
-                                    (asset
-                                            ? 'Estimated value'
-                                            : 'Outstanding amount')
-                                        .tr(context),
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: colors.onSurfaceVariant,
-                                      fontWeight: FontWeight.w500,
-                                      height: 1.25,
-                                    ),
-                                  ),
-                                  if (effectiveCalculation != null &&
-                                      effectiveCalculation
-                                          .isNotEmpty) ...<Widget>[
-                                    const SizedBox(height: 4),
+                    child: LayoutBuilder(
+                      builder:
+                          (
+                            BuildContext context,
+                            BoxConstraints constraints,
+                          ) => Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: <Widget>[
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
                                     Text(
-                                      effectiveCalculation,
-                                      key: ValueKey<String>(
-                                        priced
-                                            ? 'asset-valuation-caption'
-                                            : 'asset-valuation-pending-caption',
-                                      ),
-                                      style: theme.textTheme.labelSmall
+                                      (asset
+                                              ? 'Estimated value'
+                                              : 'Outstanding amount')
+                                          .tr(context),
+                                      style: theme.textTheme.bodySmall
                                           ?.copyWith(
-                                            fontSize: 11.5,
-                                            height: 1.35,
                                             color: colors.onSurfaceVariant,
+                                            fontWeight: FontWeight.w500,
+                                            height: 1.25,
                                           ),
                                     ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: constraints.maxWidth * 0.52,
-                              ),
-                              child: BalanceVeilSwitch(
-                                valueKey:
-                                    '$asset|$currency|${amountError != null}',
-                                masked: false,
-                                alignment: AlignmentDirectional.centerEnd,
-                                travel: 0,
-                                child: Text(
-                                  amountError == null
-                                      ? CurrencyUtil.format(amount, currency)
-                                      : '—',
-                                  key: ValueKey<String>(
-                                    asset
-                                        ? 'asset-estimated-value'
-                                        : 'liability-outstanding-amount',
-                                  ),
-                                  textAlign: TextAlign.end,
-                                  style: theme.textTheme.headlineSmall
-                                      ?.copyWith(
-                                        fontSize: 26,
-                                        height: 1.1,
-                                        letterSpacing: -0.65,
-                                        fontWeight: FontWeight.w600,
-                                        color: asset
-                                            ? colors.primary
-                                            : FinanceColors.of(context)
-                                                  .negative,
-                                        fontFeatures: const <FontFeature>[
-                                          FontFeature.tabularFigures(),
-                                        ],
+                                    if (effectiveCalculation != null &&
+                                        effectiveCalculation
+                                            .isNotEmpty) ...<Widget>[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        effectiveCalculation,
+                                        key: ValueKey<String>(
+                                          priced ? 'asset-valuation-caption' : 'asset-valuation-pending-caption',
+                                        ),
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              fontSize: 11.5,
+                                              height: 1.35,
+                                              color: colors.onSurfaceVariant,
+                                            ),
                                       ),
+                                    ],
+                                  ],
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: !ready || saving ? null : onSave,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(48, 50),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(13),
+                              const SizedBox(width: 14),
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: constraints.maxWidth * 0.52,
+                                ),
+                                child: BalanceVeilSwitch(
+                                  valueKey:
+                                      '$asset|$currency|${amountError != null}',
+                                  masked: false,
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  travel: 0,
+                                  child: Text(
+                                    amountError == null
+                                        ? CurrencyUtil.format(amount, currency)
+                                        : '—',
+                                    key: ValueKey<String>(
+                                      asset
+                                          ? 'asset-estimated-value'
+                                          : 'liability-outstanding-amount',
+                                    ),
+                                    textAlign: TextAlign.end,
+                                    style: theme.textTheme.headlineSmall
+                                        ?.copyWith(
+                                          fontSize: 26,
+                                          height: 1.1,
+                                          letterSpacing: -0.65,
+                                          fontWeight: FontWeight.w600,
+                                          color: asset
+                                              ? colors.primary
+                                              : FinanceColors.of(context)
+                                                    .negative,
+                                          fontFeatures: const <FontFeature>[
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                     ),
                   ),
-                  child: saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(
-                          (asset ? 'Save asset' : 'Save liability').tr(context),
-                        ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  (amountError ??
-                          (!ready
-                              ? 'Complete the required fields with valid values.'
-                              : !priced
-                              ? 'Ready to save without a price; refresh when available.'
-                              : 'All required details are ready.'))
-                      .tr(context),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 10,
-                    height: 1.5,
-                    color: amountError == null
-                        ? colors.onSurfaceVariant
-                        : colors.error,
+                  const SizedBox(height: 12),
+                  _FooterActions(
+                    asset: asset,
+                    ready: ready,
+                    saving: saving,
+                    onSave: onSave,
+                    onCancel: onCancel,
+                    cancelEnabled: cancelEnabled,
                   ),
-                ),
-              ],
+                  const SizedBox(height: 8),
+                  Text(
+                    (amountError ??
+                            (!ready
+                                ? 'Complete the required fields with valid values.'
+                                : !priced
+                                ? 'Ready to save without a price; refresh when available.'
+                                : 'All required details are ready.'))
+                        .tr(context),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 10,
+                      height: 1.5,
+                      color: amountError == null
+                          ? colors.onSurfaceVariant
+                          : colors.error,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _FooterActions extends StatelessWidget {
+  const _FooterActions({
+    required this.asset,
+    required this.ready,
+    required this.saving,
+    required this.onSave,
+    required this.onCancel,
+    required this.cancelEnabled,
+  });
+
+  final bool asset;
+  final bool ready;
+  final bool saving;
+  final VoidCallback onSave;
+  final VoidCallback? onCancel;
+  final bool cancelEnabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final Widget saveButton = FilledButton(
+      onPressed: !ready || saving ? null : onSave,
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(48, 50),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+      ),
+      child: saving
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Text(
+              (asset ? 'Save asset' : 'Save liability').tr(context),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+    );
+    if (onCancel == null) return saveButton;
+    final Widget cancelButton = OutlinedButton(
+      onPressed: cancelEnabled ? onCancel : null,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(48, 50),
+        side: BorderSide(
+          color: AppStyle.of(context).isEnhanced
+              ? colors.outline
+              : canvasBoxBorderColor(colors),
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+      ),
+      child: Text(
+        'Cancel'.tr(context),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        if (constraints.maxWidth >= 260 &&
+            MediaQuery.textScalerOf(context).scale(14) <= 20) {
+          return Row(
+            children: <Widget>[
+              Expanded(child: cancelButton),
+              const SizedBox(width: 12),
+              Expanded(child: saveButton),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            cancelButton,
+            const SizedBox(height: 10),
+            saveButton,
+          ],
+        );
+      },
     );
   }
 }
