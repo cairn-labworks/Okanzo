@@ -188,7 +188,7 @@ void main() {
       expect(after1Year.isCompleted, isFalse);
       expect(after1Year.currentValue, closeTo(537248.1, 1.0));
       expect(after1Year.interestOrGain, closeTo(37248.1, 1.0));
-      expect(after1Year.maturityOrPayoffDate, '2027-12-09');
+      expect(after1Year.endDate, '2027-12-09');
       expect(after1Year.progress, closeTo(0.5, 0.01));
 
       final ScheduleValuation pastMaturity =
@@ -695,7 +695,6 @@ void main() {
       expect(gainEval.interestOrGain, closeTo(4500.0, 0.01));
       expect(gainEval.gainPercent, closeTo(15.0, 0.01));
       expect(gainEval.averageBuyPrice, closeTo(30000 / 230, 0.01));
-      expect(gainEval.usesHistoricalSipPricing, isTrue);
       expect(gainEval.estimatedCycleCount, 0);
 
       // When current price falls to ₹100:

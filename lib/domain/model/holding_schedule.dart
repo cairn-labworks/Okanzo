@@ -551,14 +551,9 @@ class ScheduleValuation {
   final List<CurvePoint> curvePoints;
   final String? errorMessage;
 
-  /// [endDate] of a deposit or loan. A SIP ends without maturing.
-  String? get maturityOrPayoffDate => type == ScheduleType.sip ? null : endDate;
-
   bool get hasError => errorMessage != null;
   double get totalUnits => baseUnits + sipUnits;
   bool get hasEstimatedSipCycles => estimatedCycleCount > 0;
-  bool get usesHistoricalSipPricing =>
-      historicalCycleCount > 0 && estimatedCycleCount == 0;
 }
 
 /// Pure financial schedule calculator for Fixed Deposits, Recurring Deposits,
