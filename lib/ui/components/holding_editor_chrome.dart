@@ -218,9 +218,8 @@ class HoldingEditorFooter extends StatelessWidget {
   final String? actionLabel;
   final Key? actionKey;
 
-  /// Keeps the value on one line. On a screen too short for the keyboard, this
-  /// footer and a field together, also leaves out the hint, and with large text
-  /// the calculation.
+  /// On a screen too short for the keyboard, this footer and a field together,
+  /// leaves out the hint, and with large text also the calculation.
   final bool compact;
   final VoidCallback onSave;
 
@@ -349,14 +348,12 @@ class HoldingEditorFooter extends StatelessWidget {
                                 masked: false,
                                 alignment: AlignmentDirectional.centerEnd,
                                 travel: 0,
-                                child: compact
-                                    ? FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment:
-                                            AlignmentDirectional.centerEnd,
-                                        child: value,
-                                      )
-                                    : value,
+                                // A number broken over two lines misleads.
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: value,
+                                ),
                               ),
                             ),
                           ],

@@ -64,9 +64,8 @@ class AssetEditViewModel extends ChangeNotifier {
 
   AssetEditEvent? get event => _event;
 
-  /// The schedule in the database, or null without one. The prices it recorded
-  /// belong to the ticker and currency it was saved with, so they are left out
-  /// once either has changed.
+  /// The schedule in the database, or null without one. Its prices are left out
+  /// once the ticker or currency they belong to has changed.
   HoldingSchedule? get savedSchedule {
     final AssetEntity? stored = _loadedEntity;
     if (stored == null) return null;
@@ -74,7 +73,7 @@ class AssetEditViewModel extends ChangeNotifier {
     return saved.quoteSymbol == _form.quoteSymbol &&
             saved.currency == _form.currency
         ? saved.schedule
-        : saved.schedule?.copyWith(sipLots: const <SipLot>[]);
+        : saved.schedule?.withoutSipPrices();
   }
 
   List<StockExchange> get preferredExchanges =>
@@ -202,15 +201,10 @@ class AssetEditViewModel extends ChangeNotifier {
     final double? price = _form.lastPrice;
     if (!_form.type.isMarketLinked || price == null) {
       _convertingCurrency = false;
-      final HoldingSchedule? nextSchedule =
-          _form.schedule?.type == ScheduleType.sip &&
-              _form.schedule!.sipLots.isNotEmpty
-          ? _form.schedule!.copyWith(sipLots: const <SipLot>[])
-          : _form.schedule;
       _update(
         _form.copyWith(
           currency: value,
-          schedule: nextSchedule,
+          schedule: _form.schedule?.withoutSipPrices(),
           isFetchingPrice: false,
           isSaving: false,
         ),
@@ -228,15 +222,11 @@ class AssetEditViewModel extends ChangeNotifier {
     if (_disposed || request != _priceRequest) return;
     _convertingCurrency = false;
     if (converted.isSuccess) {
-      final HoldingSchedule? nextSchedule =
-          _form.schedule?.type == ScheduleType.sip
-          ? _form.schedule!.copyWith(sipLots: const <SipLot>[])
-          : _form.schedule;
       _update(
         _form.copyWith(
           currency: value,
           lastPrice: converted.value,
-          schedule: nextSchedule,
+          schedule: _form.schedule?.withoutSipPrices(),
           isFetchingPrice: false,
         ),
       );
@@ -353,18 +343,14 @@ class AssetEditViewModel extends ChangeNotifier {
     final String nextQuoteSymbol = _form.usesStockExchange
         ? nextExchange.qualify(result.symbol)
         : result.symbol.trim().toUpperCase();
-    final HoldingSchedule? nextSchedule =
-        nextQuoteSymbol != _form.quoteSymbol &&
-            _form.schedule?.type == ScheduleType.sip &&
-            _form.schedule!.sipLots.isNotEmpty
-        ? _form.schedule!.copyWith(sipLots: const <SipLot>[])
-        : _form.schedule;
     _updateQuoteInput(
       _form.copyWith(
         symbol: result.symbol,
         exchange: nextExchange,
         name: result.name,
-        schedule: nextSchedule,
+        schedule: nextQuoteSymbol == _form.quoteSymbol
+            ? null
+            : _form.schedule?.withoutSipPrices(),
         clearLastPrice: true,
       ),
     );

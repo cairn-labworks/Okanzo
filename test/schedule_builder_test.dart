@@ -2014,7 +2014,9 @@ void main() {
         expect(editor.savedSchedule!.sipLots, <SipLot>[lot]);
         editor.onSymbolChange('SETFNIF50.NS');
         expect(editor.savedSchedule!.contributionAmount, 15000);
-        expect(editor.savedSchedule!.sipLots, isEmpty);
+        expect(editor.savedSchedule!.sipLots, <SipLot>[
+          SipLot.unpriced(date: first, investedAmount: 15000),
+        ]);
       },
     );
   });

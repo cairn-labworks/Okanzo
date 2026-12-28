@@ -918,7 +918,7 @@ void main() {
       expect(investedBy(raisedAgain, DateTime.utc(2026, 6, 5)), 110000);
     });
 
-    test('a raise records only counted installments that it can price', () {
+    test('a raise records what each counted installment paid', () {
       const HoldingSchedule monthly = HoldingSchedule(
         type: ScheduleType.sip,
         startDate: '2026-01-05',
@@ -933,11 +933,39 @@ void main() {
         latestPrice: latestPrice,
         asOf: DateTime.utc(2026, 3, 20),
       );
+      // Without a price the amounts are kept, and the units follow later.
       for (final double? unusable in <double?>[null, 0, double.nan]) {
+        final HoldingSchedule unpriced = HoldingSchedule.fromJson(
+          raise(monthly, latestPrice: unusable).toJson(),
+        );
+        final ScheduleValuation valuation = ScheduleCalculator.evaluateSip(
+          baseUnits: 0,
+          currentPrice: 150,
+          schedule: unpriced,
+          asOf: DateTime.utc(2026, 4, 20),
+        );
         expect(
-          raise(monthly, latestPrice: unusable),
-          monthly.copyWith(contributionAmount: 20000),
+          valuation.principalOrInvested,
+          3 * 15000 + 20000,
           reason: '$unusable',
+        );
+        expect(valuation.sipUnits, closeTo(65000 / 150, 1e-9));
+        expect(
+          <double>[
+            for (final SipLot lot
+                in ScheduleCalculator.resolveSipLotsFromCloses(
+                  schedule: unpriced,
+                  dailyClosesByIsoDate: const <String, double>{
+                    '2026-01-05': 100,
+                    '2026-02-05': 120,
+                    '2026-03-05': 125,
+                    '2026-04-06': 160,
+                  },
+                  asOf: DateTime.utc(2026, 4, 20),
+                ))
+              lot.units,
+          ],
+          <double>[150, 125, 120, 125],
         );
       }
 
@@ -1473,78 +1501,90 @@ void main() {
   });
 
   group('PR #87 review regression tests', () {
-    test('AssetEditViewModel clears stale sipLots on onStockSelected and onCurrencyChange (lastPrice == null)', () async {
-      const HoldingSchedule sip = HoldingSchedule(
-        type: ScheduleType.sip,
-        startDate: '2026-01-05',
-        frequency: ScheduleFrequency.monthly,
-        contributionAmount: 1000,
-        sipLots: <SipLot>[
-          SipLot(
-            date: '2026-01-05',
-            investedAmount: 1000,
-            executionPrice: 100,
-            units: 10,
-            priceDate: '2026-01-05',
+    test(
+      'a new ticker or currency drops past prices but not what was paid',
+      () async {
+        const HoldingSchedule sip = HoldingSchedule(
+          type: ScheduleType.sip,
+          startDate: '2026-01-05',
+          frequency: ScheduleFrequency.monthly,
+          contributionAmount: 2000,
+          sipLots: <SipLot>[
+            SipLot(
+              date: '2026-01-05',
+              investedAmount: 1000,
+              executionPrice: 100,
+              units: 10,
+              priceDate: '2026-01-05',
+            ),
+          ],
+        );
+        final _InMemoryAssetDao dao = _InMemoryAssetDao(<AssetEntity>[
+          AssetEntity(
+            id: 42,
+            portfolioId: 1,
+            type: AssetType.stock,
+            name: 'Apple',
+            currency: 'USD',
+            symbol: 'AAPL',
+            quantity: 5,
+            lastPrice: null,
+            schedule: sip,
+            createdAt: 1,
+            updatedAt: 1,
           ),
-        ],
-      );
-      final _InMemoryAssetDao dao = _InMemoryAssetDao(<AssetEntity>[
-        AssetEntity(
-          id: 42,
+        ]);
+        final AssetRepository repo = AssetRepository(
+          dao,
+          StockPriceService(
+            StockApi(client: MockClient((_) async => http.Response('{}', 200))),
+          ),
+          fxRepositoryForTest(),
+        );
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final SettingsRepository settings = SettingsRepository(
+          await SharedPreferences.getInstance(),
+        );
+        final AssetEditViewModel vm = AssetEditViewModel(
+          assetRepository: repo,
+          settingsRepository: settings,
           portfolioId: 1,
-          type: AssetType.stock,
-          name: 'Apple',
-          currency: 'USD',
-          symbol: 'AAPL',
-          quantity: 5,
-          lastPrice: null,
-          schedule: sip,
-          createdAt: 1,
-          updatedAt: 1,
-        ),
-      ]);
-      final AssetRepository repo = AssetRepository(
-        dao,
-        StockPriceService(
-          StockApi(client: MockClient((_) async => http.Response('{}', 200))),
-        ),
-        fxRepositoryForTest(),
-      );
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-      final SettingsRepository settings = SettingsRepository(
-        await SharedPreferences.getInstance(),
-      );
-      final AssetEditViewModel vm = AssetEditViewModel(
-        assetRepository: repo,
-        settingsRepository: settings,
-        portfolioId: 1,
-        assetId: 42,
-      );
-      addTearDown(vm.dispose);
-      addTearDown(settings.dispose);
+          assetId: 42,
+        );
+        addTearDown(vm.dispose);
+        addTearDown(settings.dispose);
 
-      await Future<void>.delayed(Duration.zero);
-      expect(vm.form.schedule?.sipLots, hasLength(1));
+        await Future<void>.delayed(Duration.zero);
+        expect(vm.form.schedule?.sipLots, hasLength(1));
 
-      // Changing currency while lastPrice == null must clear stale sipLots.
-      await vm.onCurrencyChange('INR');
-      expect(vm.form.currency, 'INR');
-      expect(vm.form.schedule?.sipLots, isEmpty);
+        void expectOnlyTheAmount(HoldingSchedule? schedule) {
+          final SipLot lot = schedule!.sipLots.single;
+          expect(lot.investedAmount, 1000);
+          expect(lot.units, 0);
+          expect(lot.isHistorical, isFalse);
+        }
 
-      // Re-populate lots and select a different stock from search autocomplete.
-      vm.onScheduleChange(sip);
-      expect(vm.form.schedule?.sipLots, hasLength(1));
-      vm.onStockSelected(
-        const StockSearchResult(
-          symbol: 'MSFT',
-          name: 'Microsoft',
-          exchange: 'NMS',
-        ),
-      );
-      expect(vm.form.quoteSymbol, 'MSFT');
-      expect(vm.form.schedule?.sipLots, isEmpty);
-    });
+        await vm.onCurrencyChange('INR');
+        expect(vm.form.currency, 'INR');
+        expectOnlyTheAmount(vm.form.schedule);
+        expectOnlyTheAmount(vm.savedSchedule);
+
+        vm.onScheduleChange(sip);
+        vm.onSymbolChange('MSFT');
+        expectOnlyTheAmount(vm.form.schedule);
+
+        vm.onScheduleChange(sip);
+        vm.onStockSelected(
+          const StockSearchResult(
+            symbol: 'GOOGL',
+            name: 'Alphabet',
+            exchange: 'NMS',
+          ),
+        );
+        expect(vm.form.quoteSymbol, 'GOOGL');
+        expectOnlyTheAmount(vm.form.schedule);
+      },
+    );
 
     test('weekend and same-day SIP cycles stay non-finalized until next trading day closes', () {
       // Saturday 2026-12-12 cycle; on Saturday only Friday 2026-12-11 close exists.

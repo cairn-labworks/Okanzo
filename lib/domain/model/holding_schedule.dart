@@ -129,6 +129,13 @@ class SipLot {
     this.isHistorical = true,
   });
 
+  /// What an installment cost while nobody knows yet what it bought.
+  const SipLot.unpriced({required this.date, required this.investedAmount})
+    : executionPrice = 0,
+      units = 0,
+      priceDate = null,
+      isHistorical = false;
+
   factory SipLot.fromJson(Map<String, Object?> json) {
     final double invested = (json['investedAmount'] as num?)?.toDouble() ?? 0.0;
     final double price = (json['executionPrice'] as num?)?.toDouble() ?? 0.0;
@@ -152,6 +159,7 @@ class SipLot {
   final double investedAmount;
 
   /// Market price per unit on [priceDate] (or [date]), in the holding's currency.
+  /// Zero while it is unknown.
   final double executionPrice;
 
   /// Units purchased on this cycle (`investedAmount / executionPrice`).
@@ -162,6 +170,8 @@ class SipLot {
 
   /// True when [executionPrice] came from historical daily close data.
   final bool isHistorical;
+
+  bool get isPriced => executionPrice > 0 && units > 0;
 
   Map<String, Object?> toJson() => <String, Object?>{
     'date': date,
@@ -227,9 +237,9 @@ class HoldingSchedule {
                   lot.investedAmount.isFinite &&
                   lot.investedAmount > 0 &&
                   lot.executionPrice.isFinite &&
-                  lot.executionPrice > 0 &&
+                  lot.executionPrice >= 0 &&
                   lot.units.isFinite &&
-                  lot.units > 0,
+                  lot.units >= 0,
             )
             .toList(growable: false) ??
         const <SipLot>[];
@@ -380,6 +390,15 @@ class HoldingSchedule {
     sipLots: sipLots ?? this.sipLots,
     loanInputMode: loanInputMode ?? this.loanInputMode,
     emiAmount: clearEmiAmount ? null : (emiAmount ?? this.emiAmount),
+  );
+
+  /// This schedule without the prices its installments were bought at, which
+  /// belong to one ticker and currency. What each of them cost stays.
+  HoldingSchedule withoutSipPrices() => copyWith(
+    sipLots: <SipLot>[
+      for (final SipLot lot in sipLots)
+        SipLot.unpriced(date: lot.date, investedAmount: lot.investedAmount),
+    ],
   );
 
   @override
@@ -796,10 +815,10 @@ class ScheduleCalculator {
   ///
   /// A recorded [SipLot] is authoritative for its date: its own amount and units
   /// count, whatever [HoldingSchedule.contributionAmount] is today. Installments
-  /// without a record (for example offline or newly due ones awaiting refresh)
-  /// invest the current amount at [currentPrice]. Those and records still
-  /// waiting for their closing price are tracked in
-  /// [ScheduleValuation.estimatedCycleCount].
+  /// without a record (for example newly due ones awaiting refresh) invest the
+  /// current amount. Until a price is recorded, units are bought at
+  /// [currentPrice]. Installments still waiting for their closing price are
+  /// tracked in [ScheduleValuation.estimatedCycleCount].
   static ScheduleValuation evaluateSip({
     required double baseUnits,
     required double? currentPrice,
@@ -888,9 +907,7 @@ class ScheduleCalculator {
 
     for (final String cycleIso in activeCycles) {
       final SipLot? recorded = lotByDate[cycleIso];
-      if (recorded != null &&
-          recorded.executionPrice > 0 &&
-          recorded.units > 0) {
+      if (recorded != null && recorded.isPriced) {
         sipInvested += recorded.investedAmount;
         sipUnits += recorded.units;
         if (recorded.isHistorical) {
@@ -899,9 +916,10 @@ class ScheduleCalculator {
           estimatedCycles++;
         }
       } else {
-        sipInvested += sipAmount;
+        final double paid = recorded?.investedAmount ?? sipAmount;
+        sipInvested += paid;
         if (hasPrice) {
-          sipUnits += sipAmount / currentPrice;
+          sipUnits += paid / currentPrice;
         }
         estimatedCycles++;
       }
@@ -1330,8 +1348,8 @@ class ScheduleCalculator {
   ///
   /// The schedule's amount applies to past installments that have no record, so
   /// each of those is recorded first at the amount it was paid, with
-  /// [latestPrice] standing in until its closing price is known. Without a
-  /// usable price they stay unrecorded.
+  /// [latestPrice], if there is one, standing in until its closing price is
+  /// known.
   static HoldingSchedule raiseSipAmount(
     HoldingSchedule schedule,
     double newAmount, {
@@ -1339,6 +1357,8 @@ class ScheduleCalculator {
     DateTime? asOf,
   }) {
     final double paid = schedule.contributionAmount ?? 0.0;
+    final bool hasPrice =
+        latestPrice != null && latestPrice.isFinite && latestPrice > 0;
     final Set<String> recorded = <String>{
       for (final SipLot lot in schedule.sipLots) lot.date,
     };
@@ -1346,19 +1366,18 @@ class ScheduleCalculator {
       contributionAmount: newAmount,
       sipLots: <SipLot>[
         ...schedule.sipLots,
-        if (paid > 0 &&
-            latestPrice != null &&
-            latestPrice.isFinite &&
-            latestPrice > 0)
+        if (paid > 0)
           for (final String date in dueSipCycleDates(schedule, asOf: asOf))
             if (!recorded.contains(date))
-              SipLot(
-                date: date,
-                investedAmount: paid,
-                executionPrice: latestPrice,
-                units: paid / latestPrice,
-                isHistorical: false,
-              ),
+              hasPrice
+                  ? SipLot(
+                      date: date,
+                      investedAmount: paid,
+                      executionPrice: latestPrice,
+                      units: paid / latestPrice,
+                      isHistorical: false,
+                    )
+                  : SipLot.unpriced(date: date, investedAmount: paid),
       ]..sort((SipLot a, SipLot b) => a.date.compareTo(b.date)),
     );
   }

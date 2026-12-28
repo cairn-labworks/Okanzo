@@ -79,11 +79,6 @@ class AssetFormState {
       ? exchange.qualify(symbol)
       : symbol.trim().toUpperCase();
 
-  HoldingSchedule? _clearedSipLotsIfNeeded() =>
-      schedule?.type == ScheduleType.sip && schedule!.sipLots.isNotEmpty
-      ? schedule!.copyWith(sipLots: const <SipLot>[])
-      : schedule;
-
   AssetFormState withSymbol(String value) {
     final StockExchange next = usesStockExchange && value.contains('.')
         ? StockExchange.fromSymbol(value)
@@ -96,7 +91,7 @@ class AssetFormState {
       exchange: next,
       name: type.isMarketLinked && nextQuote != quoteSymbol ? '' : null,
       currency: next != exchange ? next.currency : null,
-      schedule: nextQuote != quoteSymbol ? _clearedSipLotsIfNeeded() : schedule,
+      schedule: nextQuote != quoteSymbol ? schedule?.withoutSipPrices() : null,
       clearLastPrice: true,
     );
   }
@@ -116,7 +111,7 @@ class AssetFormState {
       symbol: nextSymbol,
       name: type.isMarketLinked && nextQuote != ticker ? '' : null,
       currency: value.currency,
-      schedule: nextQuote != ticker ? _clearedSipLotsIfNeeded() : schedule,
+      schedule: nextQuote != ticker ? schedule?.withoutSipPrices() : null,
       clearLastPrice: true,
     );
   }
