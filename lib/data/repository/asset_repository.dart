@@ -161,20 +161,9 @@ class AssetRepository {
     DateTime? asOf,
     HistoricalPriceSeries? prefetchedHistory,
   }) async {
-    if (schedule.type != ScheduleType.sip) {
-      return Result<SipPriceResolution>.success(
-        SipPriceResolution(schedule: schedule, latestPrice: fallbackPrice),
-      );
-    }
     final DateTime today = asOf ?? DateTime.now();
-    final String todayIso = formatIsoDate(
-      DateTime.utc(today.year, today.month, today.day),
-    );
-    final List<String> missingDates = _missingInstallments(
-      schedule,
-      dueDates: ScheduleCalculator.dueSipInstallments(schedule, asOf: today),
-      todayIso: todayIso,
-    );
+    final List<String> missingDates =
+        ScheduleCalculator.unpricedSipInstallments(schedule, asOf: today);
     if (missingDates.isEmpty) {
       return Result<SipPriceResolution>.success(
         SipPriceResolution(
@@ -475,9 +464,6 @@ class AssetRepository {
 
     // Deduplicate historical close lookups for SIP holdings with unresolved installments.
     final DateTime today = DateTime.now();
-    final String todayIso = formatIsoDate(
-      DateTime.utc(today.year, today.month, today.day),
-    );
     final Map<(String, bool), DateTime> sipHistoryStarts =
         <(String, bool), DateTime>{};
     for (final AssetEntity asset in assets) {
@@ -488,14 +474,9 @@ class AssetRepository {
       final (String, bool) key = _quoteKey(asset)!;
       final Result<StockQuote>? raw = rawQuotes[key];
       if (raw == null || raw.isFailure) continue;
-      final List<String> dueDates = ScheduleCalculator.dueSipInstallments(
+      final List<String> missing = ScheduleCalculator.unpricedSipInstallments(
         asset.schedule!,
         asOf: today,
-      );
-      final List<String> missing = _missingInstallments(
-        asset.schedule!,
-        dueDates: dueDates,
-        todayIso: todayIso,
       );
       if (missing.isEmpty) continue;
       final DateTime firstMissing = parseIsoDate(missing.first) ?? today;
@@ -640,26 +621,5 @@ class AssetRepository {
       total: assets.length,
       offline: updated == 0 && failed > 0 && offlineFailed == failed,
     );
-  }
-
-  static List<String> _missingInstallments(
-    HoldingSchedule schedule, {
-    required List<String> dueDates,
-    required String todayIso,
-  }) {
-    final double sipAmount = schedule.contributionAmount ?? 0.0;
-    if (dueDates.isEmpty || sipAmount <= 0) return const <String>[];
-    final Map<String, SipLot> cachedByDate = <String, SipLot>{
-      for (final SipLot lot in schedule.sipLots) lot.date: lot,
-    };
-    return <String>[
-      for (final String date in dueDates)
-        if (!ScheduleCalculator.isFinalizedHistoricalLot(
-          cachedByDate[date],
-          date: date,
-          todayIso: todayIso,
-        ))
-          date,
-    ];
   }
 }

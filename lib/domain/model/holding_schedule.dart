@@ -173,6 +173,16 @@ class SipLot {
 
   bool get isPriced => executionPrice > 0 && units > 0;
 
+  /// Whether [executionPrice] is the close of a trading day from [date] on that
+  /// is over on the day [todayIso], so that it does not have to be looked up
+  /// again.
+  bool isFinal(String todayIso) =>
+      isHistorical &&
+      executionPrice > 0 &&
+      priceDate != null &&
+      priceDate!.compareTo(date) >= 0 &&
+      priceDate!.compareTo(todayIso) < 0;
+
   /// This installment had it cost [amount], bought at the same price.
   SipLot withAmount(double amount) => amount == investedAmount
       ? this
@@ -1218,20 +1228,24 @@ class ScheduleCalculator {
     );
   }
 
-  /// Returns true when [lot] represents a finalized historical trading-day
-  /// close for [date] (a trading day on or after [date] and strictly
-  /// before [todayIso]), so it should not be re-fetched on subsequent refreshes.
-  static bool isFinalizedHistoricalLot(
-    SipLot? lot, {
-    required String date,
-    required String todayIso,
-  }) =>
-      lot != null &&
-      lot.isHistorical &&
-      lot.executionPrice > 0 &&
-      lot.priceDate != null &&
-      lot.priceDate!.compareTo(date) >= 0 &&
-      lot.priceDate!.compareTo(todayIso) < 0;
+  /// The counted SIP installments that still need their closing price, earliest
+  /// first.
+  static List<String> unpricedSipInstallments(
+    HoldingSchedule schedule, {
+    DateTime? asOf,
+  }) {
+    if (schedule.type != ScheduleType.sip ||
+        (schedule.contributionAmount ?? 0.0) <= 0) {
+      return const <String>[];
+    }
+    final DateTime today = asOf ?? DateTime.now();
+    final String todayIso = formatIsoDate(today);
+    final Map<String, SipLot> records = _recordsOf(schedule);
+    return <String>[
+      for (final String date in dueSipInstallments(schedule, asOf: today))
+        if (!(records[date]?.isFinal(todayIso) ?? false)) date,
+    ];
+  }
 
   /// Resolves historical daily closing prices onto each due SIP installment.
   ///
@@ -1252,22 +1266,15 @@ class ScheduleCalculator {
     double? fallbackCurrentPrice,
     DateTime? asOf,
   }) {
-    final double sipAmount = schedule.contributionAmount ?? 0.0;
-    if (schedule.type != ScheduleType.sip || sipAmount <= 0) {
-      return schedule.sipLots;
-    }
     final DateTime today = _dateOnly(asOf ?? DateTime.now());
     final String todayIso = formatIsoDate(today);
     final List<String> sortedTradingDays = dailyClosesByIsoDate.keys.toList()
       ..sort();
     final Map<String, SipLot> records = _recordsOf(schedule);
 
-    for (final String date in dueSipInstallments(schedule, asOf: today)) {
-      final SipLot? existing = records[date];
-      if (isFinalizedHistoricalLot(existing, date: date, todayIso: todayIso)) {
-        continue;
-      }
-      final double amount = existing?.investedAmount ?? sipAmount;
+    for (final String date in unpricedSipInstallments(schedule, asOf: today)) {
+      final double amount =
+          records[date]?.investedAmount ?? schedule.contributionAmount!;
       final ({String date, double price})? matched = _matchTradingClose(
         date,
         sortedTradingDays,

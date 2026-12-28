@@ -113,16 +113,10 @@ class ScheduleDraft {
   void _learnPrices(HoldingSchedule? sip) {
     for (final SipLot lot in sip?.sipLots ?? const <SipLot>[]) {
       // Newer is better, but a closing price is final.
-      if (lot.isPriced && !_hasClosingPrice(lot.date)) _prices[lot.date] = lot;
+      final bool known = _prices[lot.date]?.isFinal(_todayIso) ?? false;
+      if (lot.isPriced && !known) _prices[lot.date] = lot;
     }
   }
-
-  bool _hasClosingPrice(String date) =>
-      ScheduleCalculator.isFinalizedHistoricalLot(
-        _prices[date],
-        date: date,
-        todayIso: _todayIso,
-      );
 
   late final Map<ScheduleField, String> _text;
   bool _typing = false;
@@ -423,19 +417,15 @@ class ScheduleDraft {
   }
 
   /// The past installments whose closing price is not known, earliest first.
-  List<String> get datesWithoutPrice => type == ScheduleType.sip && _isComplete
-      ? <String>[
-          for (final String date in ScheduleCalculator.dueSipInstallments(
-            schedule!,
-            asOf: today,
-          ))
-            // Today has no closing price yet, so the latest one is as good as
-            // any.
-            if (!_hasClosingPrice(date) &&
-                (date != _todayIso || latestPrice == null))
-              date,
-        ]
-      : const <String>[];
+  List<String> get datesWithoutPrice => <String>[
+    if (schedule case final HoldingSchedule sip)
+      for (final String date in ScheduleCalculator.unpricedSipInstallments(
+        sip,
+        asOf: today,
+      ))
+        // Today has no closing price yet, so the latest one is as good as any.
+        if (date != _todayIso || latestPrice == null) date,
+  ];
 
   /// What the schedule makes of the holding today, or null until it is
   /// complete.
