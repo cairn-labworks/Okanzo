@@ -206,8 +206,8 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
       ScheduleBuilderResult.applied(
         _draft.schedule,
         updatedAmountText: _draft.holdingAmount,
-        resolvedLatestPrice: _draft.prices?.latestPrice,
-        resolvedAssetName: _draft.prices?.name,
+        resolvedLatestPrice: _draft.lookedUp?.latestPrice,
+        resolvedAssetName: _draft.lookedUp?.name,
         newAmountForAll: _draft.newAmountForAll,
       ),
     );

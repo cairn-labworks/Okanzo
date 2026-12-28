@@ -72,7 +72,7 @@ class ScheduleDraft {
   final String currency;
   final DateTime today;
 
-  /// Units held before this SIP, or including part of it: see
+  /// The units entered for a SIP holding, which can include part of the SIP: see
   /// [includedThrough].
   final double existingUnits;
   final double? _latestPrice;
@@ -84,7 +84,7 @@ class ScheduleDraft {
   DurationUnit durationUnit;
   LoanInputMode loanInputMode;
 
-  /// Whether the units already held include the installments that are past.
+  /// Whether the existing units include the installments that are past.
   /// Assumed of a new SIP until the user says otherwise, because the opposite
   /// would count them twice.
   late bool pastIncluded =
@@ -95,13 +95,6 @@ class ScheduleDraft {
   bool newAmountForAll;
 
   final HoldingSchedule? _applied;
-
-  /// Whether the holding has a schedule already.
-  bool get canBeStopped => _applied != null;
-
-  bool get isDeposit =>
-      type == ScheduleType.fixedDeposit ||
-      type == ScheduleType.recurringDeposit;
 
   /// The SIP in the database, with every installment it has counted on record.
   /// Null for a new SIP, and for one that has not started: nothing was paid yet.
@@ -119,7 +112,7 @@ class ScheduleDraft {
   /// What is known about the price on each installment date. That holds for any
   /// amount and any terms, so nothing has to be looked up twice.
   final Map<String, SipLot> _prices = <String, SipLot>{};
-  SipPriceResolution? _lookup;
+  SipPriceResolution? _lookedUp;
 
   void _learnPrices(HoldingSchedule? sip) {
     for (final SipLot lot in sip?.sipLots ?? const <SipLot>[]) {
@@ -128,6 +121,13 @@ class ScheduleDraft {
       if (lot.isPriced && !known) _prices[lot.date] = lot;
     }
   }
+
+  bool get isDeposit =>
+      type == ScheduleType.fixedDeposit ||
+      type == ScheduleType.recurringDeposit;
+
+  /// Whether the holding has a schedule already.
+  bool get canBeStopped => _applied != null;
 
   late final Map<ScheduleField, String> _text;
   bool _typing = false;
@@ -298,13 +298,13 @@ class ScheduleDraft {
 
   String get _todayIso => formatIsoDate(today);
 
-  /// Only a SIP from before today, on units already held, can be counted twice.
+  /// Only a SIP from before today, on existing units, can be counted twice.
   bool get asksAboutPastInstallments =>
       type == ScheduleType.sip &&
       existingUnits > 0 &&
       startDate.compareTo(_todayIso) < 0;
 
-  /// Installments up to this date are part of the units already held.
+  /// Installments up to this date are part of the existing units.
   String? get includedThrough {
     final String? corrected = _saved?.reconciledDate;
     if (!pastIncluded || corrected == null && !asksAboutPastInstallments) {
@@ -415,14 +415,14 @@ class ScheduleDraft {
     );
   }
 
-  /// The last prices that were looked up, if any.
-  SipPriceResolution? get prices => _lookup;
+  /// What the last lookup of prices returned, if there was one.
+  SipPriceResolution? get lookedUp => _lookedUp;
 
-  double? get latestPrice => _lookup?.latestPrice ?? _latestPrice;
+  double? get latestPrice => _lookedUp?.latestPrice ?? _latestPrice;
 
   /// Takes in [prices], whatever was changed while they were looked up.
   void addPrices(SipPriceResolution prices) {
-    _lookup = prices;
+    _lookedUp = prices;
     _learnPrices(prices.schedule);
   }
 
