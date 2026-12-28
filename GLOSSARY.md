@@ -36,6 +36,40 @@ _Avoid_: Carat (a unit of gemstone weight)
 The display currency into which all holdings and totals are converted using USD-pivoted foreign exchange rates.
 _Avoid_: Home currency, primary currency
 
+### Schedules
+
+**Schedule**:
+Optional terms attached to a **Holding** that change its value as days pass, without further edits. A holding without one keeps its manual or market value.
+_Avoid_: Tracker, automation
+
+**Fixed Deposit (FD)**:
+A bank deposit made once that earns interest until its **Maturity**.
+
+**Recurring Deposit (RD)**:
+A bank deposit built from equal **Installments** that each earn interest until **Maturity**.
+
+**SIP**:
+A **Schedule** that invests a fixed amount in a stock or fund at a regular interval, buying units at the closing price on each **Installment** date.
+
+**EMI**:
+The equal monthly payment that repays a loan or mortgage until nothing is owed.
+_Avoid_: Amortization
+
+**Installment**:
+One scheduled payment into a **Recurring Deposit** or **SIP**.
+_Avoid_: Cycle, contribution
+
+**Existing Units**:
+The units a user entered for a **SIP** holding, as opposed to units bought by its counted **Installments**. A past installment belongs to one or the other, never both.
+_Avoid_: Base units, opening units
+
+**Maturity**:
+The date a deposit stops earning interest. Its value stays fixed from then on.
+
+**Stop a Schedule**:
+Detach a **Schedule** from its **Holding** while keeping the value it had reached that day.
+_Avoid_: Remove, reset
+
 ### Privacy & Security
 
 **Hide Balances**:
