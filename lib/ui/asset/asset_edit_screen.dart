@@ -272,7 +272,7 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
     AssetFormState form,
     AssetEditViewModel viewModel,
   ) async {
-    FocusScope.of(context).unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
     final ScheduleBuilderResult? result = await showScheduleBuilderSheet(
       context,
       assetType: form.type,

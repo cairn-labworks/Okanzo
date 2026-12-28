@@ -142,7 +142,7 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
     LiabilityFormState form,
     LiabilityEditViewModel viewModel,
   ) async {
-    FocusScope.of(context).unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
     final ScheduleBuilderResult? result = await showScheduleBuilderSheet(
       context,
       currency: form.currency,

@@ -109,6 +109,10 @@ class ScheduleBuilderScreen extends StatefulWidget {
   State<ScheduleBuilderScreen> createState() => _ScheduleBuilderScreenState();
 }
 
+/// Unlike unfocusing the scope, this also keeps the keyboard from returning
+/// when a picker closes.
+void _hideKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
+
 /// A box to fill in, and the label that belongs above it.
 typedef _Field = ({String label, Widget box});
 
@@ -179,7 +183,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
 
   /// Makes a change other than typing. It may fill in numbers as well.
   void _change(VoidCallback change) {
-    FocusScope.of(context).unfocus();
+    _hideKeyboard();
     change();
     _onTypingPaused();
     for (final ScheduleField field in ScheduleField.values) {
@@ -190,7 +194,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
   }
 
   Future<void> _pickDate(String title) async {
-    FocusScope.of(context).unfocus();
+    _hideKeyboard();
     final DateTime current = parseIsoDate(_draft.startDate) ?? _draft.today;
     final DateTime earliest = DateTime.utc(1990);
     final DateTime latest = DateTime.utc(_draft.today.year + 30, 12, 31);
@@ -213,7 +217,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
     required String Function(T) labelOf,
     required ValueChanged<T> onPicked,
   }) async {
-    FocusScope.of(context).unfocus();
+    _hideKeyboard();
     final T? picked = await showSelectionPickerDialog<T>(
       context,
       title: title,
@@ -226,7 +230,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
   }
 
   Future<void> _apply() async {
-    FocusScope.of(context).unfocus();
+    _hideKeyboard();
     final SipPriceLoader? prices = _prices;
     if (prices != null && prices.isBusy) {
       setState(() => _applying = true);
@@ -753,7 +757,7 @@ class _UnitMenu extends StatelessWidget {
     return PopupMenuButton<DurationUnit>(
       initialValue: selected,
       position: PopupMenuPosition.under,
-      onOpened: () => FocusScope.of(context).unfocus(),
+      onOpened: _hideKeyboard,
       onSelected: onSelected,
       itemBuilder: (BuildContext context) => <PopupMenuEntry<DurationUnit>>[
         for (final DurationUnit unit in DurationUnit.values)

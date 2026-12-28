@@ -1258,7 +1258,7 @@ void main() {
       WidgetTester tester,
     ) async {
       // Units that already include the past, and a first installment today.
-      await openSip(tester, units: 120);
+      final _Sheet sheet = await openSip(tester, units: 120);
       await _enter(tester, 'SIP amount', '15000');
       await tester.pump(const Duration(seconds: 1));
       await _pickDate(tester, 'SIP start date', '10/05/2026');
@@ -1266,6 +1266,9 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(server.requests, isEmpty);
       expect(unavailable, findsNothing);
+      // The editor must not take its old price for a new one.
+      await _tap(tester, _applyButton);
+      expect(sheet.result!.resolvedLatestPrice, isNull);
     });
 
     testWidgets('hold up Apply for three seconds at most', (
@@ -1284,8 +1287,9 @@ void main() {
       );
       expect(slow.closed, isFalse);
       await tester.pump(const Duration(milliseconds: 200));
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(slow.closed, isTrue);
+      await tester.pumpAndSettle();
       expect(slow.result!.schedule, sip);
       server.answer();
       await tester.pump();
@@ -1609,6 +1613,14 @@ void main() {
               expect(left.top, right.top, reason: reason);
               expect(left.height, right.height, reason: reason);
               expect(left.right, lessThan(right.left), reason: reason);
+              for (final (String label, Rect box) in <(String, Rect)>[
+                (first, left),
+                (second, right),
+              ]) {
+                final Rect above = tester.getRect(find.text(label));
+                expect(above.left, box.left, reason: reason);
+                expect(above.bottom, lessThan(box.top), reason: reason);
+              }
             }
           }
           expect(box(tester, 'Monthly EMI').top, box(tester, 'Time left').top);
@@ -1777,6 +1789,27 @@ void main() {
       expect(tester.testTextInput.isVisible, isFalse);
     });
 
+    testWidgets('choosing something puts the keyboard away', (
+      WidgetTester tester,
+    ) async {
+      await _open(tester, type: AssetType.bankDeposit);
+      expect(tester.testTextInput.isVisible, isFalse);
+      for (final Future<void> Function() choose in <Future<void> Function()>[
+        () => _pickDate(tester, 'Deposit date', '03/09/2026'),
+        () => _pick(tester, 'Compounding', 'Monthly'),
+        () async {
+          await _tap(tester, find.text('months'));
+          await _tap(tester, find.text('years').last);
+        },
+        () => _tap(tester, find.text('Recurring (RD)')),
+      ]) {
+        await tester.showKeyboard(find.byType(TextField).last);
+        expect(tester.testTextInput.isVisible, isTrue);
+        await choose();
+        expect(tester.testTextInput.isVisible, isFalse);
+      }
+    });
+
     testWidgets('screen readers hear every label with its choice', (
       WidgetTester tester,
     ) async {
@@ -1939,18 +1972,18 @@ void main() {
         updatedAt: 0,
       );
       await openEditor(tester, id: 1);
+      final Finder amount = find.byWidgetPredicate(
+        (Widget widget) => widget is LabeledTextField && widget.prominent,
+      );
+      await tester.showKeyboard(amount);
       await openSchedule(tester);
       await _tap(tester, find.text('Recurring (RD)'));
       await _enter(tester, 'Installment', '15000');
       await _enter(tester, 'Duration', '24');
       await _enter(tester, 'Interest (% p.a.)', '6.8');
       await _tap(tester, _applyButton);
-      final LabeledTextField amount = tester.widget<LabeledTextField>(
-        find.byWidgetPredicate(
-          (Widget widget) => widget is LabeledTextField && widget.prominent,
-        ),
-      );
-      expect(amount.controller.text, '15000');
+      expect(tester.widget<LabeledTextField>(amount).controller.text, '15000');
+      expect(tester.testTextInput.isVisible, isFalse);
       await save(tester);
       expect(server.assets.stored!.manualValue, 15000);
       expect(
