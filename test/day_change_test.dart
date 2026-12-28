@@ -584,11 +584,11 @@ void main() {
       Future<void> expectHolding(
         String name, {
         required String amount,
-        required Pattern row,
-        Pattern? quantity,
+        required String row,
+        String? quantity,
       }) async {
         expect(find.text(amount), findsWidgets);
-        expect(find.textContaining(row), findsOneWidget);
+        expect(find.text(row), findsOneWidget);
 
         await tester.tap(find.text(name));
         await tester.pumpAndSettle();
@@ -597,7 +597,7 @@ void main() {
         );
         expect(tester.widget<Text>(headline).data, amount);
         if (quantity != null) {
-          expect(find.textContaining(quantity), findsOneWidget);
+          expect(find.text(quantity), findsOneWidget);
         }
         await tap('close-holding-details');
       }
@@ -610,29 +610,29 @@ void main() {
       await expectHolding(
         _fund.name,
         amount: r'$20,000',
-        row: RegExp(r'\b200\b'),
-        quantity: RegExp(r'^200\b'),
+        row: '200 × FUND · SIP',
+        quantity: '200',
       );
       await tap('home-liabilities-tab');
       await tap('home-expand-all-toggle');
       await expectHolding(
         _loan.name,
         amount: r'$12,000',
-        row: RegExp(r'\b12\b.*left'),
+        row: '12 months left',
       );
 
       await leaveAndReturn(tester);
       await expectHolding(
         _loan.name,
         amount: r'$11,000',
-        row: RegExp(r'\b11\b.*left'),
+        row: '11 months left',
       );
       await tap('home-assets-tab');
       await expectHolding(
         _fund.name,
         amount: r'$40,000',
-        row: RegExp(r'\b400\b'),
-        quantity: RegExp(r'^400\b'),
+        row: '400 × FUND · SIP',
+        quantity: '400',
       );
     },
   );

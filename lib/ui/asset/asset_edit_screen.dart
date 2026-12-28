@@ -17,6 +17,7 @@ import '../components/holding_editor_chrome.dart';
 import '../components/holding_saved_summary_screen.dart';
 import '../components/type_icons.dart';
 import '../schedule/schedule_builder_screen.dart';
+import '../schedule/schedule_copy.dart' show scheduleCaption, scheduleDate;
 import '../schedule/schedule_entry_tile.dart';
 import 'asset_edit_view_model.dart';
 import 'asset_form_state.dart';
@@ -117,55 +118,14 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
       : null;
 
   String _footerCalculation(BuildContext context, AssetFormState form) {
-    final ScheduleValuation? scheduleVal = form.evaluateSchedule();
-    if (scheduleVal != null && !scheduleVal.hasError) {
-      switch (scheduleVal.type) {
-        case ScheduleType.fixedDeposit:
-          final String base = CurrencyUtil.format(
-            scheduleVal.principalOrInvested,
-            form.currency,
-          );
-          final String interest = CurrencyUtil.format(
-            scheduleVal.interestOrGain,
-            form.currency,
-          );
-          return scheduleVal.isCompleted
-              ? '${'Matured'.tr(context)} · $base + $interest'
-              : '$base + $interest ${'interest'.tr(context)}';
-        case ScheduleType.recurringDeposit:
-          final String deposited = CurrencyUtil.format(
-            scheduleVal.principalOrInvested,
-            form.currency,
-          );
-          final String interest = CurrencyUtil.format(
-            scheduleVal.interestOrGain,
-            form.currency,
-          );
-          final String count = scheduleVal.totalCount != null
-              ? '${scheduleVal.completedCount}/${scheduleVal.totalCount}'
-              : '${scheduleVal.completedCount}';
-          return '$count · $deposited + $interest';
-        case ScheduleType.sip:
-          if (form.lastPrice == null) {
-            final String invested = CurrencyUtil.format(
-              scheduleVal.principalOrInvested,
-              form.currency,
-            );
-            return '${scheduleVal.completedCount} SIPs ($invested) · ${'price not fetched yet'.tr(context)}';
-          }
-          final String invested = CurrencyUtil.format(
-            scheduleVal.principalOrInvested,
-            form.currency,
-          );
-          final double gain = scheduleVal.interestOrGain;
-          final String sign = gain >= 0 ? '+' : '-';
-          final String pct = scheduleVal.gainPercent != null
-              ? ' ($sign${scheduleVal.gainPercent!.abs().toStringAsFixed(1)}%)'
-              : '';
-          return '${scheduleVal.totalUnits.toStringAsFixed(2)} ${'units'.tr(context)} · SIP $invested $sign${CurrencyUtil.format(gain.abs(), form.currency)}$pct';
-        case ScheduleType.loanEmi:
-          break;
-      }
+    final ScheduleValuation? valuation = form.evaluateSchedule();
+    if (valuation != null) {
+      return scheduleCaption(
+        valuation,
+        currency: form.currency,
+        unitPrice: form.lastPrice,
+        localize: (String text) => text.tr(context),
+      );
     }
     final String qty = form.quantity.trim().isEmpty
         ? '0'
@@ -198,6 +158,21 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
             .tr(context)
             .replaceAll('{currency}', form.currency);
     }
+  }
+
+  /// What the units entered for a SIP already contain.
+  String _existingUnitsHint(BuildContext context, HoldingSchedule sip) {
+    final DateTime? start = parseIsoDate(sip.startDate);
+    final DateTime? included = parseIsoDate(sip.reconciledDate);
+    if (start == null || included == null || included.isBefore(start)) {
+      return 'Units from before this SIP. Use 0 if you had none.'.tr(context);
+    }
+    return 'Includes SIP installments up to {date}.'
+        .tr(context)
+        .replaceAll(
+          '{date}',
+          scheduleDate(sip.reconciledDate!, Localizations.localeOf(context)),
+        );
   }
 
   @override
@@ -423,35 +398,16 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
                           onSubmitted: (_) => _focusNextRequired(),
                           autofocus: !form.isEditing,
                           label: switch (form.schedule?.type) {
-                            ScheduleType.fixedDeposit => 'Deposit principal'.tr(
-                              context,
-                            ),
-                            ScheduleType.recurringDeposit =>
-                              switch (form.schedule!.frequency) {
-                                ScheduleFrequency.monthly =>
-                                  'Monthly deposit'.tr(context),
-                                ScheduleFrequency.quarterly =>
-                                  'Quarterly deposit'.tr(context),
-                                ScheduleFrequency.weekly => 'Weekly deposit'.tr(
-                                  context,
-                                ),
-                                ScheduleFrequency.biweekly =>
-                                  'Biweekly deposit'.tr(context),
-                              },
-                            _ => 'Value'.tr(context),
-                          },
+                            ScheduleType.fixedDeposit => 'Deposit amount',
+                            ScheduleType.recurringDeposit => 'Installment',
+                            _ => 'Value',
+                          }.tr(context),
                           placeholder: '0.00',
                           supportingText: switch (form.schedule?.type) {
-                            ScheduleType.fixedDeposit =>
-                              'Your initial deposit — interest accrues automatically.'
-                                  .tr(context),
-                            ScheduleType.recurringDeposit =>
-                              'Paid each cycle — today’s accrued RD value is computed below.'
-                                  .tr(context),
-                            _ =>
-                              'Your estimate of its value today. Zero is allowed.'
-                                  .tr(context),
-                          },
+                            ScheduleType.fixedDeposit => 'The amount you deposited. Interest is added automatically.',
+                            ScheduleType.recurringDeposit => 'The amount you pay each time. Today’s value is shown below.',
+                            _ => 'Your estimate of its value today. Zero is allowed.',
+                          }.tr(context),
                           prefix: CurrencyUtil.symbol(form.currency),
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
@@ -591,7 +547,7 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
                 _ => 'e.g. {symbol}'.tr(context).replaceAll('{symbol}', '10'),
               };
         final String quantityHint = form.hasActiveSip
-            ? 'Existing units held (0 allowed for a new SIP)'.tr(context)
+            ? _existingUnitsHint(context, form.schedule!)
             : switch (form.type) {
                 AssetType.crypto => 'Fractional coins supported (e.g. 0.25)'.tr(
                   context,
@@ -614,14 +570,15 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
             current: _quantityFocus,
           ),
           onSubmitted: (_) => _focusNextRequired(),
-          label: (form.hasActiveSip ? 'Existing quantity' : 'Quantity').tr(
+          label: (form.hasActiveSip ? 'Existing units' : 'Quantity').tr(
             context,
           ),
           placeholder: quantityPlaceholder,
           supportingText: invalidQuantity
-              ? 'Enter a positive number (decimals allowed, e.g. 0.25).'.tr(
-                  context,
-                )
+              ? (form.hasActiveSip
+                        ? 'Enter zero or a positive quantity'
+                        : 'Enter a positive number (decimals allowed, e.g. 0.25).')
+                    .tr(context)
               : quantityHint,
           isError: invalidQuantity,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),

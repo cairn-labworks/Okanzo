@@ -5,10 +5,15 @@ import '../../data/local/entity/liability_entity.dart';
 import '../../l10n/app_localizations.dart';
 import '../components/holding_editor_guard.dart';
 import '../components/holding_glance_dialog.dart';
+import '../schedule/correct_units_dialog.dart';
 import '../theme/app_material.dart';
 
-enum HoldingDetailsAction { edit, delete, reconcileSip }
+enum HoldingDetailsAction { edit, delete }
 
+/// Shows everything about a holding, valued on the day [asOf].
+///
+/// [onUnitsCorrected] receives the units a user entered for a SIP, once the
+/// details have closed.
 Future<HoldingDetailsAction?> showHoldingDetails(
   BuildContext context, {
   AssetEntity? asset,
@@ -21,9 +26,11 @@ Future<HoldingDetailsAction?> showHoldingDetails(
   double? portfolioSectionTotal,
   bool isSectionTotalApproximate = false,
   DateTime? asOf,
+  ValueChanged<double>? onUnitsCorrected,
 }) async {
   assert((asset == null) != (liability == null));
   final bool isAsset = asset != null;
+  final DateTime day = asOf ?? DateTime.now();
   final HoldingDetailsAction? action = await showDialog<HoldingDetailsAction>(
     context: context,
     barrierColor: appDialogBarrierColor(context),
@@ -43,13 +50,22 @@ Future<HoldingDetailsAction?> showHoldingDetails(
         isConversionApproximate: isConversionApproximate,
         portfolioSectionTotal: portfolioSectionTotal,
         isSectionTotalApproximate: isSectionTotalApproximate,
-        asOf: asOf,
+        asOf: day,
         closeKey: const ValueKey<String>('close-holding-details'),
         primaryLabel: (isAsset ? 'Edit asset' : 'Edit liability').tr(context),
         onPrimary: () => Navigator.of(context).pop(HoldingDetailsAction.edit),
-        onReconcileSip: isAsset
-            ? () => Navigator.of(context).pop(HoldingDetailsAction.reconcileSip)
-            : null,
+        onCorrectUnits: asset == null || onUnitsCorrected == null
+            ? null
+            : () async {
+                final double? units = await showCorrectUnitsDialog(
+                  context,
+                  asset: asset,
+                  asOf: day,
+                );
+                if (units == null || !context.mounted) return;
+                Navigator.of(context).pop();
+                onUnitsCorrected(units);
+              },
         actions: <Widget>[
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -70,6 +86,7 @@ Future<HoldingDetailsAction?> showHoldingDetails(
             ),
             child: Text(
               (isAsset ? 'Delete asset' : 'Delete liability').tr(context),
+              textAlign: TextAlign.center,
             ),
           ),
         ],

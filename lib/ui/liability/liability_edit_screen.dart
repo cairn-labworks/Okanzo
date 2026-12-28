@@ -16,6 +16,7 @@ import '../components/holding_editor_chrome.dart';
 import '../components/holding_saved_summary_screen.dart';
 import '../components/type_icons.dart';
 import '../schedule/schedule_builder_screen.dart';
+import '../schedule/schedule_copy.dart' show scheduleCaption, scheduleDate;
 import '../schedule/schedule_entry_tile.dart';
 import '../theme/theme.dart';
 import 'liability_edit_view_model.dart';
@@ -128,12 +129,13 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
   }
 
   String? _footerCalculation(BuildContext context, LiabilityFormState form) {
-    final ScheduleValuation? ev = form.evaluateSchedule();
-    if (ev == null || ev.hasError) return null;
-    if (ev.isCompleted) return 'Paid off'.tr(context);
-    final String paid = CurrencyUtil.format(ev.principalPaid, form.currency);
-    final String rate = (ev.annualRatePercent ?? 0).toStringAsFixed(1);
-    return '${ev.remainingCount ?? 0} ${'mo left'.tr(context)} · ↓ $paid · ~$rate% p.a.';
+    final ScheduleValuation? valuation = form.evaluateSchedule();
+    if (valuation == null) return null;
+    return scheduleCaption(
+      valuation,
+      currency: form.currency,
+      localize: (String text) => text.tr(context),
+    );
   }
 
   Future<void> _openScheduleBuilder(
@@ -261,11 +263,17 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
                         ),
                         prominent: true,
                         prominentColor: FinanceColors.of(context).negative,
-                        supportingText:
-                            (form.schedule != null
-                                    ? 'Remaining principal as of the schedule start date'
-                                    : 'The amount you still owe')
-                                .tr(context),
+                        supportingText: form.schedule == null
+                            ? 'The amount you still owe'.tr(context)
+                            : 'What you owed on {date}. Today’s balance is shown below.'
+                                  .tr(context)
+                                  .replaceAll(
+                                    '{date}',
+                                    scheduleDate(
+                                      form.schedule!.startDate,
+                                      Localizations.localeOf(context),
+                                    ),
+                                  ),
                         onChanged: viewModel.onAmountChange,
                       ),
                       const SizedBox(height: 12),
@@ -320,7 +328,6 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
                       if (form.supportsSchedule)
                         ScheduleEntryTile(
                           isAsset: false,
-                          liabilityType: form.type,
                           currency: form.currency,
                           schedule: form.schedule,
                           valuation: form.evaluateSchedule(),

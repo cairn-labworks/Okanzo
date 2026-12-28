@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 
 import '../../data/repository/asset_repository.dart';
 import '../../domain/model/asset_type.dart';
@@ -249,13 +248,8 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
 
   String _localize(String source) => source.tr(context);
 
-  String _formatDate(String iso) {
-    final DateTime? date = parseIsoDate(iso);
-    return date == null
-        ? iso
-        : DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag())
-              .format(date);
-  }
+  String _formatDate(String iso) =>
+      scheduleDate(iso, Localizations.localeOf(context));
 
   @override
   Widget build(BuildContext context) {

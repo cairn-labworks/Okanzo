@@ -26,16 +26,15 @@ enum ScheduleType {
 
 /// Contribution cadence for Recurring Deposits and SIPs.
 enum ScheduleFrequency {
-  weekly('WEEKLY', 'Weekly', '/wk'),
-  biweekly('BIWEEKLY', 'Bi-weekly', '/2wk'),
-  monthly('MONTHLY', 'Monthly', '/mo'),
-  quarterly('QUARTERLY', 'Quarterly', '/qtr');
+  weekly('WEEKLY', 'Weekly'),
+  biweekly('BIWEEKLY', 'Bi-weekly'),
+  monthly('MONTHLY', 'Monthly'),
+  quarterly('QUARTERLY', 'Quarterly');
 
-  const ScheduleFrequency(this.storageName, this.label, this.shortSuffix);
+  const ScheduleFrequency(this.storageName, this.label);
 
   final String storageName;
   final String label;
-  final String shortSuffix;
 
   static ScheduleFrequency fromName(Object? raw) {
     if (raw is String) {
