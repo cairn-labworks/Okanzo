@@ -9,12 +9,15 @@ import 'currency_converter.dart';
 class NetWorthCalculator {
   const NetWorthCalculator();
 
+  /// Values every holding on the same day, [asOf], which defaults to today.
   NetWorthSummary calculate({
     required List<AssetEntity> assets,
     required List<LiabilityEntity> liabilities,
     required String baseCurrency,
     required CurrencyConverter converter,
+    DateTime? asOf,
   }) {
+    final DateTime day = asOf ?? DateTime.now();
     bool approximate = false;
 
     double convertValue(double value, String currency) {
@@ -34,7 +37,7 @@ class NetWorthCalculator {
           assetGroups.entries.map((MapEntry<String, List<AssetEntity>> entry) {
             double total = 0;
             for (final AssetEntity asset in entry.value) {
-              total += convertValue(asset.value, asset.currency);
+              total += convertValue(asset.valueAt(day), asset.currency);
             }
             return CategoryTotal(
               typeName: entry.key,
@@ -58,7 +61,7 @@ class NetWorthCalculator {
           ) {
             double total = 0;
             for (final LiabilityEntity liability in entry.value) {
-              total += convertValue(liability.value, liability.currency);
+              total += convertValue(liability.valueAt(day), liability.currency);
             }
             return CategoryTotal(
               typeName: entry.key,

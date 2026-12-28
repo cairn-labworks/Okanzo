@@ -325,6 +325,8 @@ class _Container extends Fake implements AppContainer {
 
   @override
   final SettingsRepository settingsRepository;
+  @override
+  DateTime Function() get clock => DateTime.now;
   final FakeBiometricAuthenticator authenticator = FakeBiometricAuthenticator();
   @override
   late final AppLockCoordinator appLock = AppLockCoordinator(

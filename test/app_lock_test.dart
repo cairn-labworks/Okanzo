@@ -156,6 +156,9 @@ class _Container extends Fake implements AppContainer {
   @override
   final SettingsRepository settingsRepository;
   @override
+  DateTime Function() get clock =>
+      () => time;
+  @override
   final PortfolioRepository portfolioRepository = _Portfolios();
   @override
   final _Rates fxRepository = _Rates();
