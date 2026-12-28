@@ -129,6 +129,9 @@ class _TourTestContainer extends Fake implements AppContainer {
   final SettingsRepository settingsRepository;
 
   @override
+  DateTime Function() get clock => DateTime.now;
+
+  @override
   final AppLockCoordinator appLock = AppLockCoordinator(
     authenticator: FakeBiometricAuthenticator(),
   );

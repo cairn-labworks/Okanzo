@@ -38,10 +38,19 @@ class StatisticsScreen extends StatefulWidget {
 
 class _StatisticsScreenState extends State<StatisticsScreen> {
   StatisticsViewModel? _viewModel;
+  late final AppLifecycleListener _lifecycleListener;
   final ValueNotifier<int?> _trendSelection = ValueNotifier<int?>(null);
   final ValueNotifier<int?> _overviewSelection = ValueNotifier<int?>(null);
   final ValueNotifier<int?> _assetsSelection = ValueNotifier<int?>(null);
   final ValueNotifier<int?> _liabilitiesSelection = ValueNotifier<int?>(null);
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () => _viewModel?.onAppResumed(),
+    );
+  }
 
   @override
   void didChangeDependencies() {
@@ -55,11 +64,13 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       liabilityRepository: container.liabilityRepository,
       fxRepository: container.fxRepository,
       snapshotRepository: container.snapshotRepository,
+      clock: container.clock,
     );
   }
 
   @override
   void dispose() {
+    _lifecycleListener.dispose();
     _trendSelection.dispose();
     _overviewSelection.dispose();
     _assetsSelection.dispose();

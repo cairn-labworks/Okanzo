@@ -15,8 +15,9 @@ import '../components/form_components.dart';
 import '../components/holding_editor_guard.dart';
 import '../components/holding_editor_chrome.dart';
 import '../components/holding_saved_summary_screen.dart';
-import '../components/schedule_builder_sheet.dart';
 import '../components/type_icons.dart';
+import '../schedule/schedule_builder_screen.dart';
+import '../schedule/schedule_entry_tile.dart';
 import 'asset_edit_view_model.dart';
 import 'asset_form_state.dart';
 import 'stock_exchange_field.dart';
@@ -312,6 +313,8 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
     if (!mounted || result == null) return;
     if (result.removed) {
       viewModel.onScheduleChange(null);
+      _quantity.text = viewModel.form.quantity;
+      _manualValue.text = viewModel.form.manualValue;
       return;
     }
     viewModel.onScheduleChange(

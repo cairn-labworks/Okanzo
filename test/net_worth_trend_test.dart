@@ -719,6 +719,8 @@ class _ShellContainer extends Fake implements AppContainer {
   @override
   final SettingsRepository settingsRepository;
   @override
+  DateTime Function() get clock => DateTime.now;
+  @override
   final FakeSnapshotRepository snapshotRepository;
   @override
   final PortfolioRepository portfolioRepository = _ShellPortfolios();

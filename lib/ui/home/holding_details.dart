@@ -20,6 +20,7 @@ Future<HoldingDetailsAction?> showHoldingDetails(
   bool isConversionApproximate = false,
   double? portfolioSectionTotal,
   bool isSectionTotalApproximate = false,
+  DateTime? asOf,
 }) async {
   assert((asset == null) != (liability == null));
   final bool isAsset = asset != null;
@@ -42,6 +43,7 @@ Future<HoldingDetailsAction?> showHoldingDetails(
         isConversionApproximate: isConversionApproximate,
         portfolioSectionTotal: portfolioSectionTotal,
         isSectionTotalApproximate: isSectionTotalApproximate,
+        asOf: asOf,
         closeKey: const ValueKey<String>('close-holding-details'),
         primaryLabel: (isAsset ? 'Edit asset' : 'Edit liability').tr(context),
         onPrimary: () => Navigator.of(context).pop(HoldingDetailsAction.edit),

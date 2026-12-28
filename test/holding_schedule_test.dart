@@ -25,9 +25,11 @@ import 'package:okanzo/l10n/app_localizations.dart';
 import 'package:okanzo/ui/asset/asset_edit_view_model.dart';
 import 'package:okanzo/ui/asset/asset_form_state.dart';
 import 'package:okanzo/ui/components/holding_glance_dialog.dart';
-import 'package:okanzo/ui/components/schedule_builder_sheet.dart';
 import 'package:okanzo/ui/home/category_groups.dart';
 import 'package:okanzo/ui/liability/liability_form_state.dart';
+import 'package:okanzo/ui/schedule/correct_units_dialog.dart';
+import 'package:okanzo/ui/schedule/schedule_builder_screen.dart';
+import 'package:okanzo/ui/schedule/schedule_glance_card.dart';
 import 'package:okanzo/ui/theme/theme.dart';
 import 'package:okanzo/util/result.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -172,6 +174,36 @@ class _MigrationFakeTxn extends Fake implements Transaction {
       _db.execute(sql, arguments);
 }
 
+http.Response _chartResponse(
+  Map<String, double> closes, {
+  required double latestPrice,
+}) => http.Response(
+  jsonEncode(<String, Object?>{
+    'chart': <String, Object?>{
+      'result': <Object?>[
+        <String, Object?>{
+          'meta': <String, Object?>{
+            'currency': 'INR',
+            'symbol': 'NIFTYBEES.NS',
+            'regularMarketPrice': latestPrice,
+          },
+          'timestamp': <int>[
+            for (final String date in closes.keys)
+              parseIsoDate(date)!.millisecondsSinceEpoch ~/ 1000,
+          ],
+          'indicators': <String, Object?>{
+            'quote': <Object?>[
+              <String, Object?>{'close': closes.values.toList()},
+            ],
+          },
+        },
+      ],
+      'error': null,
+    },
+  }),
+  200,
+);
+
 Widget _wrapApp(Widget home) => MaterialApp(
   theme: buildTheme(brightness: Brightness.light),
   darkTheme: buildTheme(brightness: Brightness.dark),
@@ -253,6 +285,270 @@ void main() {
       expect(matured.isCompleted, isTrue);
       expect(matured.currentValue, closeTo(108000, 0.5));
     });
+
+    test('matures at the bank figure whether or not leap days fall inside', () {
+      double maturityOf(String start, int months) =>
+          ScheduleCalculator.evaluateFixedDeposit(
+            principal: 500000,
+            schedule: HoldingSchedule(
+              type: ScheduleType.fixedDeposit,
+              startDate: start,
+              annualRatePercent: 7.25,
+              durationValue: months,
+            ),
+            asOf: DateTime.utc(2050, 1, 1),
+          ).currentValue;
+
+      // 500,000 x (1 + 0.0725 / 4)^8, with and without 29 Feb 2024.
+      expect(maturityOf('2023-06-15', 24), closeTo(577269.77, 0.01));
+      expect(maturityOf('2021-06-15', 24), closeTo(577269.77, 0.01));
+      expect(maturityOf('2024-02-29', 12), closeTo(537247.51, 0.01));
+      expect(maturityOf('2023-06-15', 120), closeTo(1025685.16, 0.01));
+    });
+
+    test('adds the elapsed share of the current month to whole months', () {
+      // 120,000 at 10% simple interest earns exactly 1,000 each month.
+      double interestOn(String start, DateTime day) =>
+          ScheduleCalculator.evaluateFixedDeposit(
+            principal: 120000,
+            schedule: HoldingSchedule(
+              type: ScheduleType.fixedDeposit,
+              startDate: start,
+              annualRatePercent: 10,
+              compounding: CompoundingFrequency.simple,
+            ),
+            asOf: day,
+          ).interestOrGain;
+
+      // From 31 Jan the first month ends on 28 Feb and the second on 31 Mar.
+      expect(
+        interestOn('2026-01-31', DateTime.utc(2026, 2, 14)),
+        closeTo(500, 1e-6),
+      );
+      expect(
+        interestOn('2026-01-31', DateTime.utc(2026, 2, 28)),
+        closeTo(1000, 1e-6),
+      );
+      expect(
+        interestOn('2026-01-31', DateTime.utc(2026, 3, 1)),
+        closeTo(1032.258065, 1e-6),
+      );
+      expect(
+        interestOn('2026-01-31', DateTime.utc(2026, 3, 31)),
+        closeTo(2000, 1e-6),
+      );
+      expect(
+        interestOn('2028-01-31', DateTime.utc(2028, 2, 29)),
+        closeTo(1000, 1e-6),
+      );
+      expect(
+        interestOn('2023-06-15', DateTime.utc(2027, 6, 15)),
+        closeTo(48000, 1e-6),
+      );
+    });
+  });
+
+  test('every schedule with a fixed length knows the day it ends', () {
+    final DateTime day = DateTime.utc(2026, 8, 1);
+    String? endOf(ScheduleType type, String start, int? months) {
+      final HoldingSchedule schedule = HoldingSchedule(
+        type: type,
+        startDate: start,
+        annualRatePercent: 7,
+        durationValue: months,
+        contributionAmount: 15000,
+        emiAmount: 34500,
+      );
+      return switch (type) {
+        ScheduleType.fixedDeposit => ScheduleCalculator.evaluateFixedDeposit(
+          principal: 500000,
+          schedule: schedule,
+          asOf: day,
+        ),
+        ScheduleType.recurringDeposit =>
+          ScheduleCalculator.evaluateRecurringDeposit(
+            installmentAmount: 10000,
+            schedule: schedule,
+            asOf: day,
+          ),
+        ScheduleType.sip => ScheduleCalculator.evaluateSip(
+          baseUnits: 0,
+          currentPrice: 280,
+          schedule: schedule,
+          asOf: day,
+        ),
+        ScheduleType.loanEmi => ScheduleCalculator.evaluateLoanEmi(
+          principal: 3200000,
+          schedule: schedule,
+          asOf: day,
+        ),
+      }.endDate;
+    }
+
+    expect(endOf(ScheduleType.fixedDeposit, '2025-12-09', 24), '2027-12-09');
+    expect(
+      endOf(ScheduleType.recurringDeposit, '2026-01-31', 13),
+      '2027-02-28',
+    );
+    expect(endOf(ScheduleType.loanEmi, '2026-06-05', 144), '2038-06-05');
+    // A SIP ends with its 36th installment, not one interval after it.
+    expect(endOf(ScheduleType.sip, '2026-04-05', 36), '2029-03-05');
+    expect(endOf(ScheduleType.fixedDeposit, '2025-12-09', null), isNull);
+    expect(endOf(ScheduleType.sip, '2026-04-05', null), isNull);
+  });
+
+  group('ScheduleCalculator - curve', () {
+    test('a Fixed Deposit curve is sampled evenly, and only on request', () {
+      const HoldingSchedule schedule = HoldingSchedule(
+        type: ScheduleType.fixedDeposit,
+        startDate: '2023-06-15',
+        annualRatePercent: 7.25,
+        durationValue: 24,
+      );
+      final DateTime halfway = DateTime.utc(2024, 6, 15);
+      expect(
+        ScheduleCalculator.evaluateFixedDeposit(
+          principal: 500000,
+          schedule: schedule,
+          asOf: halfway,
+        ).curvePoints,
+        isEmpty,
+      );
+
+      final ScheduleValuation valuation =
+          ScheduleCalculator.evaluateFixedDeposit(
+            principal: 500000,
+            schedule: schedule,
+            asOf: halfway,
+            includeCurve: true,
+          );
+      final List<CurvePoint> curve = valuation.curvePoints;
+      expect(curve, hasLength(25));
+      expect((curve.first.fraction, curve.first.value), (0.0, 500000.0));
+      expect(curve.last.fraction, 1.0);
+      expect(curve.last.value, closeTo(577269.77, 0.01));
+      // Today is exactly halfway, so its marker sits on the middle sample.
+      expect(curve[12].fraction, valuation.todayFraction);
+      expect(curve[12].value, closeTo(valuation.currentValue, 1e-6));
+    });
+
+    test('a loan curve falls from the principal to zero, only on request', () {
+      ScheduleValuation evaluate(
+        double principal,
+        int months, {
+        bool includeCurve = true,
+      }) => ScheduleCalculator.evaluateLoanEmi(
+        principal: principal,
+        schedule: HoldingSchedule(
+          type: ScheduleType.loanEmi,
+          startDate: '2026-01-31',
+          loanInputMode: LoanInputMode.rate,
+          annualRatePercent: 0,
+          durationValue: months,
+        ),
+        asOf: DateTime.utc(2026, 3, 31),
+        includeCurve: includeCurve,
+      );
+      expect(evaluate(24000, 24, includeCurve: false).curvePoints, isEmpty);
+
+      // Without interest every month repays the same amount.
+      final List<CurvePoint> twoYears = evaluate(24000, 24).curvePoints;
+      expect(twoYears, hasLength(25));
+      for (int i = 0; i <= 24; i++) {
+        expect(twoYears[i].fraction, closeTo(i / 24, 1e-9));
+        expect(twoYears[i].value, closeTo(24000 - 1000.0 * i, 1e-6));
+      }
+      expect(evaluate(3200000, 144).curvePoints, hasLength(25));
+      // A short loan has no more balances than months.
+      expect(evaluate(6000, 6).curvePoints, hasLength(7));
+    });
+
+    test(
+      'a Recurring Deposit curve rises evenly to maturity, only on request',
+      () {
+        ScheduleValuation evaluate(
+          int? months, {
+          double rate = 0,
+          bool includeCurve = true,
+        }) => ScheduleCalculator.evaluateRecurringDeposit(
+          installmentAmount: 1000,
+          schedule: HoldingSchedule(
+            type: ScheduleType.recurringDeposit,
+            startDate: '2024-01-31',
+            annualRatePercent: rate,
+            durationValue: months,
+          ),
+          asOf: DateTime.utc(2024, 7, 31),
+          includeCurve: includeCurve,
+        );
+        expect(evaluate(12, includeCurve: false).curvePoints, isEmpty);
+
+        // Each sample is taken just before that day's 1,000 is paid in.
+        final List<CurvePoint> oneYear = evaluate(12).curvePoints;
+        expect(oneYear, hasLength(13));
+        for (int i = 0; i <= 12; i++) {
+          expect(oneYear[i].fraction, closeTo(i / 12, 1e-9));
+          expect(oneYear[i].value, closeTo(1000.0 * i, 1e-6));
+        }
+        expect(evaluate(12).todayFraction, closeTo(0.5, 1e-9));
+
+        final ScheduleValuation tenYears = evaluate(120, rate: 6.7);
+        expect(tenYears.curvePoints.length, inInclusiveRange(20, 26));
+        expect(tenYears.curvePoints.last.fraction, 1.0);
+        expect(
+          tenYears.curvePoints.last.value,
+          closeTo(tenYears.maturityValue!, 1e-6),
+        );
+        // Without a duration the curve looks one year of installments ahead.
+        expect(evaluate(null).curvePoints.last.value, closeTo(12000, 1e-6));
+        expect(evaluate(null).todayFraction, closeTo(0.5, 1e-9));
+      },
+    );
+
+    test('a SIP curve has one point per counted installment', () {
+      SipLot lot(String date, double price) => SipLot(
+        date: date,
+        investedAmount: 10000,
+        executionPrice: price,
+        units: 10000 / price,
+        priceDate: date,
+      );
+      ScheduleValuation evaluate(
+        DateTime day, {
+        double? price = 150,
+        bool includeCurve = true,
+      }) => ScheduleCalculator.evaluateSip(
+        baseUnits: 50,
+        currentPrice: price,
+        schedule: HoldingSchedule(
+          type: ScheduleType.sip,
+          startDate: '2026-04-06',
+          contributionAmount: 10000,
+          sipLots: <SipLot>[
+            lot('2026-04-06', 100),
+            lot('2026-05-06', 125),
+            lot('2026-06-06', 200),
+          ],
+        ),
+        asOf: day,
+        includeCurve: includeCurve,
+      );
+      final DateTime june = DateTime.utc(2026, 6, 20);
+      expect(evaluate(june, includeCurve: false).curvePoints, isEmpty);
+
+      // 50 units, then 100, 80 and 50 more, all worth 150 each today.
+      final ScheduleValuation valuation = evaluate(june);
+      expect(
+        <(double, double)>[
+          for (final CurvePoint point in valuation.curvePoints)
+            (point.fraction, point.value),
+        ],
+        <(double, double)>[(0.0, 22500.0), (0.5, 34500.0), (1.0, 42000.0)],
+      );
+      expect(valuation.todayFraction, 1.0);
+      expect(evaluate(DateTime.utc(2026, 4, 20)).curvePoints, isEmpty);
+      expect(evaluate(june, price: null).curvePoints, isEmpty);
+    });
   });
 
   group('ScheduleCalculator - Recurring Deposit (RD)', () {
@@ -290,6 +586,88 @@ void main() {
       expect(matured.principalOrInvested, 360000);
       expect(matured.currentValue, closeTo(matured.maturityValue!, 0.01));
       expect(matured.currentValue, greaterThan(395000));
+    });
+
+    test('every installment earns the bank interest up to maturity', () {
+      double maturityOf(
+        double installment,
+        String start,
+        int months, {
+        required double rate,
+        ScheduleFrequency frequency = ScheduleFrequency.monthly,
+        CompoundingFrequency compounding = CompoundingFrequency.quarterly,
+      }) => ScheduleCalculator.evaluateRecurringDeposit(
+        installmentAmount: installment,
+        schedule: HoldingSchedule(
+          type: ScheduleType.recurringDeposit,
+          startDate: start,
+          frequency: frequency,
+          annualRatePercent: rate,
+          durationValue: months,
+          compounding: compounding,
+        ),
+        asOf: DateTime.utc(2050, 1, 1),
+      ).currentValue;
+
+      // Sum of 10,000 x (1 + 0.067 / 4)^(4 x months left / 12) per installment,
+      // the same with a leap day inside and from a month-end start.
+      expect(
+        maturityOf(10000, '2025-10-01', 36, rate: 6.7),
+        closeTo(399492.08, 0.01),
+      );
+      expect(
+        maturityOf(10000, '2023-06-15', 24, rate: 6.7),
+        closeTo(257388.59, 0.01),
+      );
+      expect(
+        maturityOf(10000, '2024-01-31', 12, rate: 6.7),
+        closeTo(124420.32, 0.01),
+      );
+      expect(
+        maturityOf(
+          30000,
+          '2023-11-30',
+          24,
+          rate: 7,
+          frequency: ScheduleFrequency.quarterly,
+        ),
+        closeTo(259692.37, 0.01),
+      );
+      // 25 of simple interest for each of 12 + 11 + ... + 1 months.
+      expect(
+        maturityOf(
+          5000,
+          '2023-06-15',
+          12,
+          rate: 6,
+          compounding: CompoundingFrequency.simple,
+        ),
+        closeTo(61950, 0.01),
+      );
+      expect(
+        maturityOf(10000, '2024-01-31', 12, rate: 0),
+        closeTo(120000, 1e-6),
+      );
+    });
+
+    test('month-end installments are measured from the start date', () {
+      // 12,000 at 10% simple interest earns exactly 100 each month. By 30 Apr
+      // the installments of 31 Jan, 28 Feb and 31 Mar have earned 3, 2 and 1.
+      final ScheduleValuation april =
+          ScheduleCalculator.evaluateRecurringDeposit(
+            installmentAmount: 12000,
+            schedule: const HoldingSchedule(
+              type: ScheduleType.recurringDeposit,
+              startDate: '2026-01-31',
+              annualRatePercent: 10,
+              durationValue: 12,
+              compounding: CompoundingFrequency.simple,
+            ),
+            asOf: DateTime.utc(2026, 4, 30),
+          );
+      expect(april.completedCount, 4);
+      expect(april.interestOrGain, closeTo(600, 1e-6));
+      expect(april.currentValue, closeTo(48600, 1e-6));
     });
   });
 
@@ -358,6 +736,250 @@ void main() {
       expect(lossEval.currentValue, closeTo(23000.0, 0.01));
       expect(lossEval.interestOrGain, closeTo(-7000.0, 0.01));
       expect(lossEval.gainPercent, closeTo(-23.33, 0.05));
+    });
+
+    test('a recorded installment keeps its own amount and units', () {
+      const HoldingSchedule raised = HoldingSchedule(
+        type: ScheduleType.sip,
+        startDate: '2026-01-05',
+        contributionAmount: 20000,
+        sipLots: <SipLot>[
+          SipLot(
+            date: '2026-01-05',
+            investedAmount: 15000,
+            executionPrice: 100,
+            units: 150,
+            priceDate: '2026-01-05',
+          ),
+          SipLot(
+            date: '2026-02-05',
+            investedAmount: 15000,
+            executionPrice: 120,
+            units: 125,
+            isHistorical: false,
+          ),
+        ],
+      );
+      // The March installment has no record, so it is 20,000 at today's price.
+      final ScheduleValuation march = ScheduleCalculator.evaluateSip(
+        baseUnits: 0,
+        currentPrice: 200,
+        schedule: raised,
+        asOf: DateTime.utc(2026, 3, 20),
+      );
+      expect(march.completedCount, 3);
+      expect(march.principalOrInvested, closeTo(50000, 1e-6));
+      expect(march.sipUnits, closeTo(375, 1e-6));
+      expect(march.currentValue, closeTo(75000, 1e-6));
+      expect(march.historicalCycleCount, 1);
+      expect(march.estimatedCycleCount, 2);
+    });
+
+    test(
+      'closing prices replace a provisional price, never the amount paid',
+      () {
+        const SipLot january = SipLot(
+          date: '2026-01-05',
+          investedAmount: 15000,
+          executionPrice: 100,
+          units: 150,
+          priceDate: '2026-01-05',
+        );
+        final List<SipLot> lots = ScheduleCalculator.resolveSipLotsFromCloses(
+          schedule: const HoldingSchedule(
+            type: ScheduleType.sip,
+            startDate: '2026-01-05',
+            contributionAmount: 20000,
+            sipLots: <SipLot>[
+              january,
+              SipLot(
+                date: '2026-02-05',
+                investedAmount: 15000,
+                executionPrice: 120,
+                units: 125,
+                isHistorical: false,
+              ),
+            ],
+          ),
+          dailyClosesByIsoDate: const <String, double>{
+            '2026-01-05': 101,
+            '2026-02-05': 125,
+            '2026-03-05': 160,
+          },
+          asOf: DateTime.utc(2026, 3, 20),
+        );
+        expect(lots, <SipLot>[
+          january,
+          const SipLot(
+            date: '2026-02-05',
+            investedAmount: 15000,
+            executionPrice: 125,
+            units: 120,
+            priceDate: '2026-02-05',
+          ),
+          const SipLot(
+            date: '2026-03-05',
+            investedAmount: 20000,
+            executionPrice: 160,
+            units: 125,
+            priceDate: '2026-03-05',
+          ),
+        ]);
+      },
+    );
+
+    test(
+      'a provisional record survives a refresh that finds no closing price',
+      () {
+        const SipLot provisional = SipLot(
+          date: '2026-01-05',
+          investedAmount: 15000,
+          executionPrice: 120,
+          units: 125,
+          isHistorical: false,
+        );
+        List<SipLot> refresh({double? latestPrice}) =>
+            ScheduleCalculator.resolveSipLotsFromCloses(
+              schedule: const HoldingSchedule(
+                type: ScheduleType.sip,
+                startDate: '2026-01-05',
+                contributionAmount: 20000,
+                sipLots: <SipLot>[provisional],
+              ),
+              dailyClosesByIsoDate: const <String, double>{},
+              fallbackCurrentPrice: latestPrice,
+              asOf: DateTime.utc(2026, 1, 20),
+            );
+        expect(refresh(), <SipLot>[provisional]);
+        expect(refresh(latestPrice: 150), const <SipLot>[
+          SipLot(
+            date: '2026-01-05',
+            investedAmount: 15000,
+            executionPrice: 150,
+            units: 100,
+            isHistorical: false,
+          ),
+        ]);
+      },
+    );
+
+    test('raising a SIP changes future installments only, twice in a row', () {
+      const SipLot january = SipLot(
+        date: '2026-01-05',
+        investedAmount: 15000,
+        executionPrice: 100,
+        units: 150,
+        priceDate: '2026-01-05',
+      );
+      double investedBy(HoldingSchedule schedule, DateTime day) =>
+          ScheduleCalculator.evaluateSip(
+            baseUnits: 0,
+            currentPrice: 200,
+            schedule: schedule,
+            asOf: day,
+          ).principalOrInvested;
+      const HoldingSchedule original = HoldingSchedule(
+        type: ScheduleType.sip,
+        startDate: '2026-01-05',
+        contributionAmount: 15000,
+        sipLots: <SipLot>[january],
+      );
+
+      final HoldingSchedule raised = ScheduleCalculator.raiseSipAmount(
+        original,
+        20000,
+        latestPrice: 125,
+        asOf: DateTime.utc(2026, 3, 5),
+      );
+      expect(
+        raised,
+        original.copyWith(
+          contributionAmount: 20000,
+          sipLots: const <SipLot>[
+            january,
+            SipLot(
+              date: '2026-02-05',
+              investedAmount: 15000,
+              executionPrice: 125,
+              units: 120,
+              isHistorical: false,
+            ),
+            // Due on the very day of the change, so already paid at 15,000.
+            SipLot(
+              date: '2026-03-05',
+              investedAmount: 15000,
+              executionPrice: 125,
+              units: 120,
+              isHistorical: false,
+            ),
+          ],
+        ),
+      );
+      expect(investedBy(raised, DateTime.utc(2026, 3, 5)), 45000);
+      expect(investedBy(raised, DateTime.utc(2026, 5, 20)), 85000);
+
+      final HoldingSchedule raisedAgain = ScheduleCalculator.raiseSipAmount(
+        raised,
+        25000,
+        latestPrice: 160,
+        asOf: DateTime.utc(2026, 5, 20),
+      );
+      expect(raisedAgain.sipLots.take(3), raised.sipLots);
+      expect(raisedAgain.sipLots.skip(3), const <SipLot>[
+        SipLot(
+          date: '2026-04-05',
+          investedAmount: 20000,
+          executionPrice: 160,
+          units: 125,
+          isHistorical: false,
+        ),
+        SipLot(
+          date: '2026-05-05',
+          investedAmount: 20000,
+          executionPrice: 160,
+          units: 125,
+          isHistorical: false,
+        ),
+      ]);
+      expect(investedBy(raisedAgain, DateTime.utc(2026, 5, 20)), 85000);
+      expect(investedBy(raisedAgain, DateTime.utc(2026, 6, 5)), 110000);
+    });
+
+    test('a raise records only counted installments that it can price', () {
+      const HoldingSchedule monthly = HoldingSchedule(
+        type: ScheduleType.sip,
+        startDate: '2026-01-05',
+        contributionAmount: 15000,
+      );
+      HoldingSchedule raise(
+        HoldingSchedule schedule, {
+        double? latestPrice = 125,
+      }) => ScheduleCalculator.raiseSipAmount(
+        schedule,
+        20000,
+        latestPrice: latestPrice,
+        asOf: DateTime.utc(2026, 3, 20),
+      );
+      for (final double? unusable in <double?>[null, 0, double.nan]) {
+        expect(
+          raise(monthly, latestPrice: unusable),
+          monthly.copyWith(contributionAmount: 20000),
+          reason: '$unusable',
+        );
+      }
+
+      // Units corrected on 10 Feb already include the first two installments.
+      final HoldingSchedule corrected = raise(
+        monthly.copyWith(reconciledDate: '2026-02-10'),
+      );
+      expect(corrected.reconciledDate, '2026-02-10');
+      expect(corrected.sipLots.single.date, '2026-03-05');
+
+      final HoldingSchedule upcoming = raise(
+        monthly.copyWith(startDate: '2026-04-05'),
+      );
+      expect(upcoming.contributionAmount, 20000);
+      expect(upcoming.sipLots, isEmpty);
     });
 
     test('reconciledDate excludes already absorbed past cycles', () {
@@ -477,6 +1099,135 @@ void main() {
     });
   });
 
+  group('AssetRepository - SIP prices', () {
+    test('prices fetched once can be handed back for another amount', () async {
+      int requests = 0;
+      final AssetRepository repo = AssetRepository(
+        _InMemoryAssetDao(),
+        StockPriceService(
+          StockApi(
+            client: MockClient((_) async {
+              requests++;
+              return _chartResponse(const <String, double>{
+                '2026-04-06': 200,
+                '2026-05-05': 250,
+                '2026-06-05': 400,
+              }, latestPrice: 500);
+            }),
+          ),
+        ),
+        fxRepositoryForTest(),
+      );
+      Future<SipPriceResolution> resolve(
+        HoldingSchedule schedule, {
+        HistoricalPriceSeries? history,
+      }) async => (await repo.resolveSipSchedule(
+        symbol: 'NIFTYBEES.NS',
+        currency: 'INR',
+        schedule: schedule,
+        asOf: DateTime.utc(2026, 6, 15),
+        prefetchedHistory: history,
+      )).value;
+      const HoldingSchedule typed = HoldingSchedule(
+        type: ScheduleType.sip,
+        startDate: '2026-04-05',
+        contributionAmount: 10000,
+      );
+
+      final SipPriceResolution first = await resolve(typed);
+      expect(first.schedule.sipLots.map((SipLot l) => l.units), <double>[
+        50,
+        40,
+        25,
+      ]);
+      expect(first.history, isNotNull);
+
+      final SipPriceResolution second = await resolve(
+        typed.copyWith(contributionAmount: 20000),
+        history: first.history,
+      );
+      expect(second.schedule.sipLots.map((SipLot l) => l.units), <double>[
+        100,
+        80,
+        50,
+      ]);
+      expect(second.latestPrice, 500);
+      expect(requests, 1);
+
+      // Once every price is final there is nothing to look up, or to lose.
+      final SipPriceResolution settled = await resolve(
+        second.schedule,
+        history: second.history,
+      );
+      expect(settled.schedule, second.schedule);
+      expect(settled.history, same(first.history));
+      expect((await resolve(second.schedule)).history, isNull);
+      expect(requests, 1);
+    });
+
+    test(
+      'a refresh after a raise keeps what the past installment cost',
+      () async {
+        final DateTime now = DateTime.now();
+        final String paidOn = formatIsoDate(
+          DateTime.utc(now.year, now.month, now.day - 20),
+        );
+        final _InMemoryAssetDao dao = _InMemoryAssetDao(<AssetEntity>[
+          AssetEntity(
+            id: 1,
+            portfolioId: 1,
+            type: AssetType.mutualFund,
+            name: 'Nifty 50 BeES',
+            currency: 'INR',
+            symbol: 'NIFTYBEES.NS',
+            quantity: 0,
+            lastPrice: 500,
+            schedule: ScheduleCalculator.raiseSipAmount(
+              HoldingSchedule(
+                type: ScheduleType.sip,
+                startDate: paidOn,
+                contributionAmount: 15000,
+              ),
+              20000,
+              latestPrice: 500,
+            ),
+            createdAt: 1,
+            updatedAt: 1,
+          ),
+        ]);
+        final AssetRepository repo = AssetRepository(
+          dao,
+          StockPriceService(
+            StockApi(
+              client: MockClient(
+                (_) async => _chartResponse(<String, double>{
+                  paidOn: 400,
+                }, latestPrice: 600),
+              ),
+            ),
+          ),
+          fxRepositoryForTest(),
+        );
+        expect(dao.assets.single.value, 15000);
+
+        await repo.refreshAllPrices(1);
+
+        final AssetEntity refreshed = dao.assets.single;
+        expect(refreshed.schedule!.contributionAmount, 20000);
+        expect(refreshed.schedule!.sipLots, <SipLot>[
+          SipLot(
+            date: paidOn,
+            investedAmount: 15000,
+            executionPrice: 400,
+            units: 37.5,
+            priceDate: paidOn,
+          ),
+        ]);
+        expect(refreshed.value, 22500);
+      },
+    );
+  });
+
   group('ScheduleCalculator - Loan & Mortgage EMI', () {
     test(
       'solves implied annual rate and amortizes balance over elapsed months',
@@ -533,26 +1284,33 @@ void main() {
     );
 
     test(
-      'rejects under-paying EMI and blocks LiabilityFormState validation',
+      'an EMI that cannot fit the time left is explained in plain words',
       () {
-        const LiabilityFormState badForm = LiabilityFormState(
+        String? validate(double emi) => LiabilityFormState(
           portfolioId: 1,
           type: LiabilityType.loan,
-          name: 'Underpaying test',
+          name: 'Personal loan',
           currency: 'INR',
           amount: '1000000',
           schedule: HoldingSchedule(
             type: ScheduleType.loanEmi,
             startDate: '2026-06-05',
             loanInputMode: LoanInputMode.emi,
-            emiAmount: 5000,
+            emiAmount: emi,
             durationValue: 60,
             durationUnit: DurationUnit.months,
           ),
           loading: false,
+        ).validate();
+        expect(
+          validate(5000),
+          'This EMI is too low to repay the loan in that time.',
         );
-        expect(badForm.validate(), isNotNull);
-        expect(badForm.validate(), contains('EMI'));
+        expect(
+          validate(600000),
+          'This EMI is too high for that time. Check both.',
+        );
+        expect(validate(20000), isNull);
       },
     );
   });

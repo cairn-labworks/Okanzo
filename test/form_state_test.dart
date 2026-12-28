@@ -4,6 +4,7 @@ import 'package:okanzo/data/backup/backup_mapper.dart';
 import 'package:okanzo/data/local/entity/asset_entity.dart';
 import 'package:okanzo/data/local/entity/liability_entity.dart';
 import 'package:okanzo/domain/model/asset_type.dart';
+import 'package:okanzo/domain/model/holding_schedule.dart';
 import 'package:okanzo/domain/model/liability_type.dart';
 import 'package:okanzo/domain/model/stock_exchange.dart';
 import 'package:okanzo/ui/asset/asset_form_state.dart';
@@ -658,6 +659,201 @@ void main() {
         const LiabilityFormState(name: 'X', amount: 'nope').toEntity().amount,
         0.0,
       );
+    });
+  });
+
+  group('stopping a schedule keeps the value it had reached', () {
+    AssetFormState deposit(
+      ScheduleType type, {
+      required String amount,
+      String startDate = '2023-06-15',
+      String currency = 'INR',
+    }) => AssetFormState(
+      type: AssetType.bankDeposit,
+      name: 'Deposit',
+      currency: currency,
+      manualValue: amount,
+      schedule: HoldingSchedule(
+        type: type,
+        startDate: startDate,
+        annualRatePercent: type == ScheduleType.fixedDeposit ? 7.25 : 6.7,
+        durationValue: type == ScheduleType.fixedDeposit ? 24 : 36,
+      ),
+      loading: false,
+    );
+
+    test('a Fixed Deposit keeps its interest, also after maturity', () {
+      final AssetFormState form = deposit(
+        ScheduleType.fixedDeposit,
+        amount: '500000',
+      );
+      final AssetFormState halfway = form.stopSchedule(
+        asOf: DateTime.utc(2024, 6, 15),
+      );
+      expect(halfway.schedule, isNull);
+      expect(halfway.manualValue, '537247.51');
+      expect(halfway.estimatedValue, 537247.51);
+      expect(halfway.validate(), isNull);
+      expect(
+        form.stopSchedule(asOf: DateTime.utc(2030)).manualValue,
+        '577269.77',
+      );
+      // Yen have no smaller unit.
+      expect(
+        deposit(
+          ScheduleType.fixedDeposit,
+          amount: '500000',
+          currency: 'JPY',
+        ).stopSchedule(asOf: DateTime.utc(2024, 6, 15)).manualValue,
+        '537248',
+      );
+    });
+
+    test('a Recurring Deposit keeps every installment, not just one', () {
+      final AssetFormState form = deposit(
+        ScheduleType.recurringDeposit,
+        amount: '10000',
+        startDate: '2025-10-01',
+      );
+      final AssetFormState stopped = form.stopSchedule(
+        asOf: DateTime.utc(2026, 12, 1),
+      );
+      expect(stopped.schedule, isNull);
+      expect(stopped.manualValue, '155972.71');
+      // Nothing had been paid in before the first due date.
+      expect(
+        form.stopSchedule(asOf: DateTime.utc(2025, 9, 30)).manualValue,
+        '0',
+      );
+    });
+
+    AssetFormState sip({
+      required String quantity,
+      double? lastPrice = 280,
+      List<SipLot> lots = const <SipLot>[
+        SipLot(
+          date: '2026-04-06',
+          investedAmount: 10000,
+          executionPrice: 200,
+          units: 50,
+          priceDate: '2026-04-06',
+        ),
+        SipLot(
+          date: '2026-05-06',
+          investedAmount: 10000,
+          executionPrice: 260,
+          units: 38.46153846153846,
+          priceDate: '2026-05-06',
+        ),
+      ],
+    }) => AssetFormState(
+      type: AssetType.mutualFund,
+      symbol: 'NIFTYBEES',
+      exchange: StockExchange.nse,
+      currency: 'INR',
+      quantity: quantity,
+      lastPrice: lastPrice,
+      schedule: HoldingSchedule(
+        type: ScheduleType.sip,
+        startDate: '2026-04-06',
+        contributionAmount: 10000,
+        sipLots: lots,
+      ),
+      loading: false,
+    );
+    final DateTime lateMay = DateTime.utc(2026, 5, 20);
+
+    test('a SIP keeps the units it bought on top of the existing ones', () {
+      final AssetFormState stopped = sip(quantity: '100')
+          .stopSchedule(asOf: lateMay);
+      expect(stopped.schedule, isNull);
+      expect(stopped.quantity, '188.4615');
+
+      // A SIP that started from nothing can still be saved afterwards.
+      final AssetFormState fromZero = sip(quantity: '')
+          .stopSchedule(asOf: lateMay);
+      expect(fromZero.quantity, '88.4615');
+      expect(fromZero.validate(), isNull);
+    });
+
+    test('what was entered stays when nothing can be calculated', () {
+      // Never priced, so what the installments bought is unknown.
+      expect(
+        sip(
+          quantity: '120.123456',
+          lastPrice: null,
+          lots: const <SipLot>[],
+        ).stopSchedule(asOf: lateMay).quantity,
+        '120.123456',
+      );
+      // Recorded installments bought known units, with or without a quote.
+      expect(
+        sip(
+          quantity: '100',
+          lastPrice: null,
+        ).stopSchedule(asOf: lateMay).quantity,
+        '188.4615',
+      );
+      // Not started yet, so there is nothing to add or round.
+      expect(
+        sip(quantity: '120.123456')
+            .stopSchedule(asOf: DateTime.utc(2026, 4, 5))
+            .quantity,
+        '120.123456',
+      );
+      for (final String unfinished in <String>['', '.']) {
+        final AssetFormState stopped = deposit(
+          ScheduleType.recurringDeposit,
+          amount: unfinished,
+        ).stopSchedule(asOf: lateMay);
+        expect(stopped.schedule, isNull);
+        expect(stopped.manualValue, unfinished);
+      }
+      final AssetFormState tooLong = deposit(
+        ScheduleType.fixedDeposit,
+        amount: '500000.5',
+      );
+      expect(
+        tooLong
+            .copyWith(schedule: tooLong.schedule!.copyWith(durationValue: 1201))
+            .stopSchedule(asOf: lateMay)
+            .manualValue,
+        '500000.5',
+      );
+    });
+
+    test('a loan keeps the balance its EMIs have reached', () {
+      LiabilityFormState loan({double emi = 34500}) => LiabilityFormState(
+        type: LiabilityType.mortgage,
+        name: 'Home loan',
+        currency: 'INR',
+        amount: '3200000',
+        schedule: HoldingSchedule(
+          type: ScheduleType.loanEmi,
+          startDate: '2026-06-05',
+          emiAmount: emi,
+          durationValue: 144,
+        ),
+        loading: false,
+      );
+      final LiabilityFormState stopped = loan().stopSchedule(
+        asOf: DateTime.utc(2026, 12, 9),
+      );
+      expect(stopped.schedule, isNull);
+      expect(stopped.amount, '3118399.57');
+      expect(stopped.estimatedValue, 3118399.57);
+
+      final LiabilityFormState paidOff = loan().stopSchedule(
+        asOf: DateTime.utc(2039),
+      );
+      expect(paidOff.amount, '0');
+      expect(paidOff.validate(), isNull);
+
+      // An EMI that never repays the loan has no balance to keep.
+      final LiabilityFormState impossible = loan(emi: 100)
+          .stopSchedule(asOf: DateTime.utc(2026, 12, 9));
+      expect(impossible.schedule, isNull);
+      expect(impossible.amount, '3200000');
     });
   });
 

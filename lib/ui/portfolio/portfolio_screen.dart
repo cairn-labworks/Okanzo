@@ -36,6 +36,15 @@ class PortfolioScreen extends StatefulWidget {
 
 class _PortfolioScreenState extends State<PortfolioScreen> {
   PortfolioListViewModel? _viewModel;
+  late final AppLifecycleListener _lifecycleListener;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () => _viewModel?.onAppResumed(),
+    );
+  }
 
   @override
   void didChangeDependencies() {
@@ -48,6 +57,7 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
       liabilityRepository: container.liabilityRepository,
       fxRepository: container.fxRepository,
       settingsRepository: container.settingsRepository,
+      clock: container.clock,
     )..addListener(_onChanged);
   }
 
@@ -62,6 +72,7 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
 
   @override
   void dispose() {
+    _lifecycleListener.dispose();
     _viewModel?.removeListener(_onChanged);
     _viewModel?.dispose();
     super.dispose();

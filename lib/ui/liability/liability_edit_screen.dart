@@ -14,8 +14,9 @@ import '../components/form_components.dart';
 import '../components/holding_editor_guard.dart';
 import '../components/holding_editor_chrome.dart';
 import '../components/holding_saved_summary_screen.dart';
-import '../components/schedule_builder_sheet.dart';
 import '../components/type_icons.dart';
+import '../schedule/schedule_builder_screen.dart';
+import '../schedule/schedule_entry_tile.dart';
 import '../theme/theme.dart';
 import 'liability_edit_view_model.dart';
 import 'liability_form_state.dart';
@@ -151,6 +152,7 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
     if (!mounted || result == null) return;
     if (result.removed) {
       viewModel.onScheduleChange(null);
+      _amount.text = viewModel.form.amount;
       return;
     }
     viewModel.onScheduleChange(
@@ -289,6 +291,7 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
                           optionIcon: liabilityTypeIcon,
                           onSelected: (LiabilityType type) {
                             viewModel.onTypeChange(type);
+                            _amount.text = viewModel.form.amount;
                             _focusNextRequired();
                           },
                           compact: true,

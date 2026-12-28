@@ -3,6 +3,7 @@ import '../../domain/model/asset_type.dart';
 import '../../domain/model/holding_schedule.dart';
 import '../../domain/model/precious_metal.dart';
 import '../../domain/model/stock_exchange.dart';
+import '../../util/currency_util.dart';
 import '../../util/decimal_format.dart';
 
 /// Editable state of the asset form. Pure data + validation so it can be
@@ -148,6 +149,30 @@ class AssetFormState {
       );
     }
     return null;
+  }
+
+  /// Detaches the schedule while keeping the value it has reached by [asOf].
+  ///
+  /// The amount saved with a schedule is one of its terms, not what the holding
+  /// is worth (ADR 0002), so the calculated value has to be written back first.
+  /// When nothing can be calculated the amount stays as it was entered.
+  AssetFormState stopSchedule({DateTime? asOf}) {
+    final ScheduleValuation? reached = evaluateSchedule(asOf: asOf);
+    final AssetFormState detached = copyWith(clearSchedule: true);
+    if (reached == null || reached.hasError) return detached;
+    if (reached.type == ScheduleType.sip) {
+      if (reached.sipUnits <= 0) return detached;
+      return detached.copyWith(
+        quantity: formatRoundedInput(reached.totalUnits, 4),
+      );
+    }
+    if (double.tryParse(manualValue) == null) return detached;
+    return detached.copyWith(
+      manualValue: formatRoundedInput(
+        reached.currentValue,
+        CurrencyUtil.fractionDigits(currency),
+      ),
+    );
   }
 
   /// Live estimate of the asset's value in its own currency.
@@ -410,6 +435,11 @@ String filterDecimal(String input) {
 
 /// Renders a stored double back into the text field, dropping a trailing `.0`.
 String formatInput(double value) => formatPlainDecimal(value);
+
+/// Renders a calculated number for the text field with at most
+/// [fractionDigits] decimals.
+String formatRoundedInput(double value, int fractionDigits) =>
+    formatInput(double.parse(value.toStringAsFixed(fractionDigits)));
 
 const String numberPrecisionError =
     'This number can’t be saved exactly. Enter fewer digits.';

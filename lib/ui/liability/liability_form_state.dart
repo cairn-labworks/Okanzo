@@ -1,8 +1,13 @@
 import '../../data/local/entity/liability_entity.dart';
 import '../../domain/model/holding_schedule.dart';
 import '../../domain/model/liability_type.dart';
+import '../../util/currency_util.dart';
 import '../asset/asset_form_state.dart'
-    show formatInput, losesInputPrecision, numberPrecisionError;
+    show
+        formatInput,
+        formatRoundedInput,
+        losesInputPrecision,
+        numberPrecisionError;
 
 /// Editable state of the liability form (pure data + validation).
 class LiabilityFormState {
@@ -46,6 +51,21 @@ class LiabilityFormState {
       principal: double.tryParse(amount) ?? 0.0,
       schedule: active,
       asOf: asOf,
+    );
+  }
+
+  /// Detaches the schedule while keeping the balance it has reached by [asOf],
+  /// so money already repaid is not owed again. When nothing can be calculated
+  /// the amount stays as it was entered.
+  LiabilityFormState stopSchedule({DateTime? asOf}) {
+    final ScheduleValuation? reached = evaluateSchedule(asOf: asOf);
+    final LiabilityFormState detached = copyWith(clearSchedule: true);
+    if (reached == null || reached.hasError) return detached;
+    return detached.copyWith(
+      amount: formatRoundedInput(
+        reached.currentValue,
+        CurrencyUtil.fractionDigits(currency),
+      ),
     );
   }
 

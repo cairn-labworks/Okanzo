@@ -14,6 +14,7 @@ import '../../data/repository/portfolio_repository.dart';
 import '../../data/repository/settings_repository.dart';
 import '../../domain/model/net_worth_summary.dart';
 import '../../util/category_order.dart';
+import '../../util/local_day.dart';
 
 /// One portfolio as shown in the portfolio manager.
 class PortfolioRow {
@@ -45,11 +46,13 @@ class PortfolioListViewModel extends ChangeNotifier {
     required LiabilityRepository liabilityRepository,
     required FxRepository fxRepository,
     required SettingsRepository settingsRepository,
+    DateTime Function()? clock,
   }) : _portfolioRepository = portfolioRepository,
        _assetRepository = assetRepository,
        _liabilityRepository = liabilityRepository,
        _fxRepository = fxRepository,
-       _settingsRepository = settingsRepository {
+       _settingsRepository = settingsRepository,
+       _clock = clock ?? DateTime.now {
     _start();
   }
 
@@ -58,6 +61,7 @@ class PortfolioListViewModel extends ChangeNotifier {
   final LiabilityRepository _liabilityRepository;
   final FxRepository _fxRepository;
   final SettingsRepository _settingsRepository;
+  final DateTime Function() _clock;
 
   static const NetWorthCalculator _calculator = NetWorthCalculator();
 
@@ -75,6 +79,9 @@ class PortfolioListViewModel extends ChangeNotifier {
   bool _hideBalances = false;
   CurrencyConverter _converter = const CurrencyConverter.empty();
   List<PortfolioRow> _rows = const <PortfolioRow>[];
+
+  /// The local day the amounts in [_rows] were worked out for.
+  DateTime? _valuedOn;
   String? _message;
   int _reloadGeneration = 0;
   bool _disposed = false;
@@ -106,14 +113,34 @@ class PortfolioListViewModel extends ChangeNotifier {
       _hideBalances = settings.hideBalances;
       if (currencyChanged || selectedChanged) {
         _recomputeFromCache();
-      } else if (!_disposed) {
-        notifyListeners();
+      } else {
+        _notify();
       }
     });
     _converterSub = _fxRepository.converter.listen((CurrencyConverter value) {
       _converter = value;
       _recomputeFromCache();
     });
+  }
+
+  /// Brings amounts up to date when the app returns to the foreground after the
+  /// local day has changed. On the same day there is nothing to do.
+  void onAppResumed() {
+    if (_isOutdated) _recomputeFromCache();
+  }
+
+  bool get _isOutdated => _valuedOn != null && _valuedOn != localDay(_clock());
+
+  /// Holdings with a schedule change value when the day does, without a
+  /// database write, so the rows may need recalculating even when the change
+  /// being announced leaves them alone.
+  void _notify() {
+    if (_disposed) return;
+    if (_isOutdated) {
+      _recomputeFromCache();
+    } else {
+      notifyListeners();
+    }
   }
 
   void toggleHideBalances() =>
@@ -158,6 +185,7 @@ class PortfolioListViewModel extends ChangeNotifier {
       _portfolios,
       _selectedPortfolioId,
     )?.id;
+    final DateTime today = localDay(_clock());
     final List<PortfolioRow> rows = <PortfolioRow>[];
     for (final PortfolioEntity portfolio in _portfolios) {
       final List<AssetEntity> assets =
@@ -169,6 +197,7 @@ class PortfolioListViewModel extends ChangeNotifier {
         liabilities: liabilities,
         baseCurrency: baseCurrency,
         converter: _converter,
+        asOf: today,
       );
       rows.add(
         PortfolioRow(
@@ -184,6 +213,7 @@ class PortfolioListViewModel extends ChangeNotifier {
       );
     }
     _rows = rows;
+    _valuedOn = today;
     notifyListeners();
   }
 
@@ -214,10 +244,10 @@ class PortfolioListViewModel extends ChangeNotifier {
         }
       case PortfolioDeleteResult.locked:
         _message = 'Unlock this portfolio before deleting it';
-        notifyListeners();
+        _notify();
       case PortfolioDeleteResult.lastPortfolio:
         _message = 'You must keep at least one portfolio';
-        notifyListeners();
+        _notify();
       case PortfolioDeleteResult.notFound:
         return;
     }
