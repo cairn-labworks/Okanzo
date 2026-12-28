@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:intl/intl.dart' show Bidi;
 
 import '../../data/local/entity/asset_entity.dart';
 import '../../data/local/entity/liability_entity.dart';
@@ -18,7 +19,6 @@ import '../components/guided_tour_previews.dart'
     show GuidedTourAddHoldingPreview, HomeTourConfig;
 import '../components/type_icons.dart';
 import '../components/ui_components.dart';
-import '../schedule/correct_units_dialog.dart';
 import '../statistics/chart_format.dart';
 import '../theme/app_material.dart';
 import '../theme/app_style.dart';
@@ -317,47 +317,12 @@ class _HomeScreenState extends State<HomeScreen> {
       portfolioSectionTotal: state.summary.totalAssets,
       isSectionTotalApproximate: state.hasApproximateAssetConversions,
       asOf: state.asOf,
+      onUnitsCorrected: (double units) =>
+          unawaited(_correctUnits(asset, units, asOf: state.asOf)),
     );
     if (!mounted) return;
     if (action == HoldingDetailsAction.edit) {
       widget.onOpenAssetEditor(asset.portfolioId, asset.id);
-    } else if (action == HoldingDetailsAction.reconcileSip) {
-      final double? actualUnits = await showReconcileSipUnitsDialog(
-        context,
-        asset: asset,
-        hideBalances: state.hideBalances,
-      );
-      if (!mounted || actualUnits == null) return;
-      try {
-        await AppScope.of(context).assetRepository
-            .reconcileSipUnits(asset, actualUnits);
-        if (mounted) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: Text(
-                  state.hideBalances
-                      ? 'Reconciled {name}.'
-                            .tr(context)
-                            .replaceAll('{name}', asset.displayName)
-                      : 'Reconciled {name} to {units} units.'
-                            .tr(context)
-                            .replaceAll('{name}', asset.displayName)
-                            .replaceAll('{units}', formatQuantity(actualUnits)),
-                ),
-              ),
-            );
-        }
-      } on Object {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Could not save reconciled units.'.tr(context)),
-            ),
-          );
-        }
-      }
     } else if (action == HoldingDetailsAction.delete) {
       try {
         await AppScope.of(context).assetRepository.delete(asset.id);
@@ -365,6 +330,38 @@ class _HomeScreenState extends State<HomeScreen> {
         if (mounted) _showDeleteError();
       }
     }
+  }
+
+  Future<void> _correctUnits(
+    AssetEntity asset,
+    double units, {
+    required DateTime? asOf,
+  }) async {
+    bool saved = true;
+    try {
+      await AppScope.of(context).assetRepository
+          .reconcileSipUnits(asset, units, asOf: asOf);
+    } on Object {
+      saved = false;
+    }
+    if (!mounted) return;
+    final String message = !saved
+        ? 'Could not save units.'
+        : _viewModel!.state.hideBalances
+        ? 'Updated {name}.'
+        : 'Updated {name} to {units} units.';
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            message
+                .tr(context)
+                .replaceAll('{units}', formatQuantity(units))
+                .replaceAll('{name}', asset.displayName),
+          ),
+        ),
+      );
   }
 
   Future<void> _openLiability(LiabilityLine line) async {
@@ -1740,48 +1737,58 @@ class _HoldingItemRow extends StatelessWidget {
         onTap: onOpen,
         child: Padding(
           padding: const EdgeInsetsDirectional.only(top: 16, bottom: 16),
-          child: Row(
-            children: <Widget>[
-              if (icon != null) ...<Widget>[
-                Icon(icon, size: 19, color: theme.colorScheme.primary),
-                const SizedBox(width: 10),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      title,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w500,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (subtitle.trim().isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 5),
-                        child: Text(
-                          subtitle,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+          // The amount takes only what it needs, so the line under the name
+          // keeps the rest of a small phone.
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) => Row(
+              children: <Widget>[
+                if (icon != null) ...<Widget>[
+                  Icon(icon, size: 19, color: theme.colorScheme.primary),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        title,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w500,
                         ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                  ],
+                      if (subtitle.trim().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 5),
+                          child: Text(
+                            subtitle,
+                            // Units and a ticker read left to right even
+                            // where the words around them do not.
+                            textDirection: Bidi.hasAnyRtl(subtitle)
+                                ? null
+                                : TextDirection.ltr,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              Flexible(
-                fit: FlexFit.tight,
-                child: Text(
-                  amount,
-                  textAlign: TextAlign.end,
-                  style: theme.textTheme.bodyMedium,
+                const SizedBox(width: 12),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth * 0.45,
+                  ),
+                  child: Text(
+                    amount,
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.bodyMedium,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

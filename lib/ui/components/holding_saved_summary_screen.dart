@@ -251,7 +251,6 @@ class _HoldingSavedSummaryScreenState extends State<HoldingSavedSummaryScreen> {
         primaryLabel: 'Back to portfolio'.tr(context),
         onPrimary: _busy ? null : () => Navigator.of(context).pop(),
         actions: <Widget>[
-          const SizedBox(height: 10),
           OutlinedButton.icon(
             key: const ValueKey<String>('add-another-holding'),
             onPressed: _busy ? null : _addAnotherHolding,

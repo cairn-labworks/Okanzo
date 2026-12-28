@@ -2543,7 +2543,7 @@ void main() {
       final Rect glance = tester.getRect(
         find.descendant(
           of: find.byType(Dialog),
-          matching: find.byType(SingleChildScrollView),
+          matching: find.byType(AppSurface),
         ),
       );
       expect(glance.center, const Offset(195, 422));
@@ -4465,10 +4465,7 @@ void main() {
       await open(tester, const AssetEditScreen(portfolioId: 1, assetId: 1));
       // Stocks and funds share the SIP, so only the last step stops it.
       await choose('Stock');
-      expect(
-        _editableField(tester, 'Existing quantity').controller.text,
-        '100',
-      );
+      expect(_editableField(tester, 'Existing units').controller.text, '100');
       await choose('Cryptocurrency');
       expect(scheduleTile, findsNothing);
       expect(_editableField(tester, 'Quantity').controller.text, '190');

@@ -1,5 +1,7 @@
+import 'dart:ui' show Locale;
+
 import 'package:flutter/foundation.dart' show Unicode;
-import 'package:intl/intl.dart' show Bidi;
+import 'package:intl/intl.dart' show Bidi, DateFormat;
 
 import '../../domain/model/holding_schedule.dart';
 import '../../util/currency_util.dart';
@@ -61,6 +63,14 @@ String joinFacts(List<String> facts) {
 /// Beside right-to-left words, a bare amount would have its sign and currency
 /// symbol moved to the wrong side of its digits.
 String _isolate(String text) => '${Unicode.FSI}$text${Unicode.PDI}';
+
+/// A day of a schedule, e.g. "Dec 9, 2027".
+String scheduleDate(String iso, Locale locale) {
+  final DateTime? date = parseIsoDate(iso);
+  return date == null
+      ? '—'
+      : DateFormat.yMMMd(locale.toLanguageTag()).format(date);
+}
 
 /// Units with two decimals at most, e.g. "712.7".
 String scheduleUnits(double units) =>
