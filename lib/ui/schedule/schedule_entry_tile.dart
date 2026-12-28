@@ -142,11 +142,11 @@ class ScheduleEntryTile extends StatelessWidget {
                                   )
                                 : offer.tr(context),
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: valuation?.hasError ?? false
+                              color: !active || valuation.isIncomplete
+                                  ? colors.onSurfaceVariant
+                                  : valuation.hasError
                                   ? colors.error
-                                  : active
-                                  ? colors.onSurface
-                                  : colors.onSurfaceVariant,
+                                  : colors.onSurface,
                               fontFeatures: const <FontFeature>[
                                 FontFeature.tabularFigures(),
                               ],

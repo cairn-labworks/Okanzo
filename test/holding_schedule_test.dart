@@ -1665,7 +1665,7 @@ void main() {
       expect(overBound.isValid, isFalse);
       expect(
         overBound.errorMessage,
-        'Tenure cannot exceed 100 years (1,200 months).',
+        'Duration cannot exceed 100 years (1,200 months).',
       );
 
       // Small $10 24-month 0% loan: at month 23, true balance is ~$0.4167 (< 0.5).

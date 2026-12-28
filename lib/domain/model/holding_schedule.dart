@@ -541,7 +541,12 @@ class ScheduleValuation {
   final List<CurvePoint> curvePoints;
   final String? errorMessage;
 
+  /// The [errorMessage] while something is missing, which is not a mistake.
+  static const String incomplete =
+      'Complete the required fields with valid values.';
+
   bool get hasError => errorMessage != null;
+  bool get isIncomplete => errorMessage == incomplete;
   double get totalUnits => baseUnits + sipUnits;
   bool get hasEstimatedSipCycles => estimatedCycleCount > 0;
 }
@@ -570,7 +575,7 @@ class ScheduleCalculator {
       return ScheduleValuation(
         type: ScheduleType.fixedDeposit,
         currentValue: principal.isFinite ? math.max(0.0, principal) : 0.0,
-        errorMessage: 'Enter a valid deposit date and amount.',
+        errorMessage: ScheduleValuation.incomplete,
       );
     }
     final double ratePct = (schedule.annualRatePercent ?? 0.0).clamp(
@@ -638,7 +643,7 @@ class ScheduleCalculator {
       return const ScheduleValuation(
         type: ScheduleType.recurringDeposit,
         currentValue: 0.0,
-        errorMessage: 'Enter a valid start date and deposit amount.',
+        errorMessage: ScheduleValuation.incomplete,
       );
     }
     final double ratePct = (schedule.annualRatePercent ?? 0.0).clamp(
@@ -811,7 +816,7 @@ class ScheduleCalculator {
         type: ScheduleType.sip,
         currentValue: hasPrice ? safeBaseUnits * currentPrice : 0.0,
         baseUnits: safeBaseUnits,
-        errorMessage: 'Enter a valid SIP start date and contribution amount.',
+        errorMessage: ScheduleValuation.incomplete,
       );
     }
     if (schedule.durationMonths != null &&
@@ -960,7 +965,7 @@ class ScheduleCalculator {
     assert(principal > 0 && monthlyEmi > 0 && tenureMonths > 0);
     if (tenureMonths > maxDurationMonths) {
       return const LoanRateSolution(
-        errorMessage: 'Tenure cannot exceed 100 years (1,200 months).',
+        errorMessage: 'Duration cannot exceed 100 years (1,200 months).',
       );
     }
     final double totalPaid = monthlyEmi * tenureMonths;
@@ -1044,7 +1049,7 @@ class ScheduleCalculator {
         principalOrInvested: principal.isFinite
             ? math.max(0.0, principal)
             : 0.0,
-        errorMessage: 'Enter outstanding principal, start date, and tenure.',
+        errorMessage: ScheduleValuation.incomplete,
       );
     }
     if (tenureMonths > maxDurationMonths) {
@@ -1052,7 +1057,7 @@ class ScheduleCalculator {
         type: ScheduleType.loanEmi,
         currentValue: principal,
         principalOrInvested: principal,
-        errorMessage: 'Tenure cannot exceed 100 years (1,200 months).',
+        errorMessage: 'Duration cannot exceed 100 years (1,200 months).',
       );
     }
 
@@ -1080,7 +1085,7 @@ class ScheduleCalculator {
           type: ScheduleType.loanEmi,
           currentValue: principal,
           principalOrInvested: principal,
-          errorMessage: 'Could not calculate monthly EMI.',
+          errorMessage: ScheduleValuation.incomplete,
         );
       }
       monthlyEmi = computed;
@@ -1093,7 +1098,7 @@ class ScheduleCalculator {
           type: ScheduleType.loanEmi,
           currentValue: principal,
           principalOrInvested: principal,
-          errorMessage: 'Enter a positive monthly EMI.',
+          errorMessage: ScheduleValuation.incomplete,
         );
       }
       final LoanRateSolution solved = solveImpliedLoanRate(

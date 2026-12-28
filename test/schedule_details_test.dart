@@ -1295,6 +1295,45 @@ void main() {
         reason: 'the tile and the footer agree',
       );
     });
+
+    testWidgets('only call an amount wrong, not one that is missing', (
+      WidgetTester tester,
+    ) async {
+      final DateTime now = DateTime.now();
+      await open(
+        tester,
+        liability: _loanFrom(
+          formatIsoDate(DateTime.utc(now.year, now.month, now.day)),
+        ),
+      );
+      Color colorInTile(String text) => tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byType(ScheduleEntryTile),
+              matching: find.text(text),
+            ),
+          )
+          .style!
+          .color!;
+      final ColorScheme colors = Theme.of(
+        tester.element(find.byType(ScheduleEntryTile)),
+      ).colorScheme;
+      final Finder amount = find.byType(TextField).first;
+
+      await tester.enterText(amount, '');
+      await tester.pumpAndSettle();
+      expect(
+        colorInTile('Complete the required fields with valid values.'),
+        isNot(colors.error),
+      );
+
+      await tester.enterText(amount, '99000000');
+      await tester.pumpAndSettle();
+      expect(
+        colorInTile('This EMI is too low to repay the loan in that time.'),
+        colors.error,
+      );
+    });
   });
 
   testWidgets('large Arabic text fits a small phone everywhere', (
