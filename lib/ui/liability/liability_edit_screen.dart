@@ -151,6 +151,7 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
     if (!mounted || result == null) return;
     if (result.removed) {
       viewModel.onScheduleChange(null);
+      _amount.text = viewModel.form.amount;
       return;
     }
     viewModel.onScheduleChange(
@@ -289,6 +290,7 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
                           optionIcon: liabilityTypeIcon,
                           onSelected: (LiabilityType type) {
                             viewModel.onTypeChange(type);
+                            _amount.text = viewModel.form.amount;
                             _focusNextRequired();
                           },
                           compact: true,

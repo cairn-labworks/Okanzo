@@ -22,6 +22,7 @@ import 'package:okanzo/di/app_container.dart';
 import 'package:okanzo/domain/model/app_language.dart';
 import 'package:okanzo/domain/model/app_theme.dart';
 import 'package:okanzo/domain/model/asset_type.dart';
+import 'package:okanzo/domain/model/holding_schedule.dart';
 import 'package:okanzo/domain/model/liability_type.dart';
 import 'package:okanzo/domain/model/precious_metal.dart';
 import 'package:okanzo/ui/asset/asset_edit_view_model.dart';
@@ -137,6 +138,17 @@ class _Assets extends Fake implements AssetRepository {
     required String currency,
   }) async =>
       await (pendingMetalPrice ?? Future.value(Result<double>.offline()));
+
+  @override
+  Future<Result<SipPriceResolution>> resolveSipSchedule({
+    required String symbol,
+    required String currency,
+    required HoldingSchedule schedule,
+    bool isCrypto = false,
+    double? fallbackPrice,
+    DateTime? asOf,
+    HistoricalPriceSeries? prefetchedHistory,
+  }) async => Result<SipPriceResolution>.offline();
 }
 
 class _Liabilities extends Fake implements LiabilityRepository {
@@ -4331,6 +4343,196 @@ void main() {
           .hasFocus,
       isTrue,
     );
+  });
+
+  group('a stopped schedule leaves its value in the editor', () {
+    final Finder scheduleTile = find.byKey(
+      const ValueKey<String>('schedule-entry-tile'),
+    );
+    final Finder stopButton = find.byKey(
+      const ValueKey<String>('remove-schedule-button'),
+    );
+    // Both ended long ago, so what they reached does not depend on today.
+    const AssetEntity deposit = AssetEntity(
+      id: 1,
+      portfolioId: 1,
+      type: AssetType.bankDeposit,
+      name: 'Holiday deposit',
+      currency: 'INR',
+      manualValue: 10000,
+      schedule: HoldingSchedule(
+        type: ScheduleType.recurringDeposit,
+        startDate: '2020-01-31',
+        annualRatePercent: 6.7,
+        durationValue: 36,
+      ),
+      createdAt: 0,
+      updatedAt: 0,
+    );
+    const AssetEntity fund = AssetEntity(
+      id: 1,
+      portfolioId: 1,
+      type: AssetType.mutualFund,
+      name: 'Index fund',
+      currency: 'INR',
+      symbol: 'NIFTYBEES.NS',
+      quantity: 100,
+      lastPrice: 280,
+      schedule: HoldingSchedule(
+        type: ScheduleType.sip,
+        startDate: '2020-01-06',
+        durationValue: 2,
+        contributionAmount: 10000,
+        sipLots: <SipLot>[
+          SipLot(
+            date: '2020-01-06',
+            investedAmount: 10000,
+            executionPrice: 200,
+            units: 50,
+            priceDate: '2020-01-06',
+          ),
+          SipLot(
+            date: '2020-02-06',
+            investedAmount: 10000,
+            executionPrice: 250,
+            units: 40,
+            priceDate: '2020-02-06',
+          ),
+        ],
+      ),
+      createdAt: 0,
+      updatedAt: 0,
+    );
+
+    // Tall enough to keep every field of the editor built.
+    Future<void> openEditor(WidgetTester tester, Widget page) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(800, 1600);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await open(tester, page);
+    }
+
+    testWidgets('a deposit keeps its worth', (WidgetTester tester) async {
+      container.assetRepository.existing = deposit;
+      await openEditor(
+        tester,
+        const AssetEditScreen(portfolioId: 1, assetId: 1),
+      );
+      await _tap(tester, scheduleTile);
+      await _tap(tester, stopButton);
+      expect(_editableField(tester, 'Value').controller.text, '399492.08');
+      await _tap(tester, _saveButton);
+      expect(container.assetRepository.saved?.manualValue, 399492.08);
+      expect(container.assetRepository.saved?.schedule, isNull);
+    });
+
+    testWidgets('a SIP keeps its units', (WidgetTester tester) async {
+      container.assetRepository.existing = fund;
+      await openEditor(
+        tester,
+        const AssetEditScreen(portfolioId: 1, assetId: 1),
+      );
+      await _tap(tester, scheduleTile);
+      await _tap(tester, stopButton);
+      expect(_editableField(tester, 'Quantity').controller.text, '190');
+      await _tap(tester, _saveButton);
+      expect(container.assetRepository.saved?.quantity, 190);
+      expect(container.assetRepository.saved?.schedule, isNull);
+    });
+
+    testWidgets('changing an asset to a type without that schedule', (
+      WidgetTester tester,
+    ) async {
+      Future<void> choose(String type) async {
+        await _tap(tester, find.byType(DropdownSelector<AssetType>));
+        await _tap(tester, find.widgetWithText(ListTile, type));
+      }
+
+      container.assetRepository.existing = deposit;
+      await openEditor(
+        tester,
+        const AssetEditScreen(portfolioId: 1, assetId: 1),
+      );
+      await choose('Cash');
+      expect(scheduleTile, findsNothing);
+      expect(_editableField(tester, 'Value').controller.text, '399492.08');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      container.assetRepository.existing = fund;
+      await open(tester, const AssetEditScreen(portfolioId: 1, assetId: 1));
+      // Stocks and funds share the SIP, so only the last step stops it.
+      await choose('Stock');
+      expect(
+        _editableField(tester, 'Existing quantity').controller.text,
+        '100',
+      );
+      await choose('Cryptocurrency');
+      expect(scheduleTile, findsNothing);
+      expect(_editableField(tester, 'Quantity').controller.text, '190');
+    });
+
+    testWidgets('a loan keeps the balance left, stopped or retyped', (
+      WidgetTester tester,
+    ) async {
+      final DateTime now = DateTime.now();
+      // Six of twelve interest-free EMIs are paid, whatever day this runs.
+      container.liabilityRepository.existing = LiabilityEntity(
+        id: 1,
+        portfolioId: 1,
+        type: LiabilityType.loan,
+        name: 'Car loan',
+        currency: 'INR',
+        amount: 12000,
+        schedule: HoldingSchedule(
+          type: ScheduleType.loanEmi,
+          startDate: formatIsoDate(
+            addCalendarMonths(DateTime.utc(now.year, now.month, now.day), -6),
+          ),
+          loanInputMode: LoanInputMode.rate,
+          annualRatePercent: 0,
+          durationValue: 12,
+        ),
+        createdAt: 0,
+        updatedAt: 0,
+      );
+      Future<void> choose(String type) async {
+        await _tap(tester, find.byType(DropdownSelector<LiabilityType>));
+        await _tap(tester, find.widgetWithText(ListTile, type));
+      }
+
+      await openEditor(
+        tester,
+        const LiabilityEditScreen(portfolioId: 1, liabilityId: 1),
+      );
+      await _tap(tester, scheduleTile);
+      await _tap(tester, stopButton);
+      expect(
+        _editableField(tester, 'Outstanding amount').controller.text,
+        '6000',
+      );
+      await _tap(tester, _saveButton);
+      expect(container.liabilityRepository.saved?.amount, 6000);
+      expect(container.liabilityRepository.saved?.schedule, isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await open(
+        tester,
+        const LiabilityEditScreen(portfolioId: 1, liabilityId: 1),
+      );
+      // Loans and mortgages share the schedule, so only the last step stops it.
+      await choose('Mortgage');
+      expect(
+        _editableField(tester, 'Outstanding principal').controller.text,
+        '12000',
+      );
+      await choose('Credit card');
+      expect(scheduleTile, findsNothing);
+      expect(
+        _editableField(tester, 'Outstanding amount').controller.text,
+        '6000',
+      );
+    });
   });
 
   testWidgets('asset type and currency changes preserve hidden stored notes', (

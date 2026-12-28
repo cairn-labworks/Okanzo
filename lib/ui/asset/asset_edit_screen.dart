@@ -312,6 +312,8 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
     if (!mounted || result == null) return;
     if (result.removed) {
       viewModel.onScheduleChange(null);
+      _quantity.text = viewModel.form.quantity;
+      _manualValue.text = viewModel.form.manualValue;
       return;
     }
     viewModel.onScheduleChange(

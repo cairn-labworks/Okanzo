@@ -78,12 +78,13 @@ class LiabilityEditViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void onTypeChange(LiabilityType type) => _update(
-    _form.copyWith(
-      type: type,
-      clearSchedule: !HoldingSchedule.supportsLiabilityType(type),
-    ),
-  );
+  void onTypeChange(LiabilityType type) {
+    final LiabilityFormState current =
+        HoldingSchedule.supportsLiabilityType(type)
+        ? _form
+        : _form.stopSchedule();
+    _update(current.copyWith(type: type));
+  }
 
   void onNameChange(String value) => _update(_form.copyWith(name: value));
 
@@ -93,14 +94,18 @@ class LiabilityEditViewModel extends ChangeNotifier {
   void onAmountChange(String value) =>
       _update(_form.copyWith(amount: filterDecimal(value)));
 
-  void onScheduleChange(HoldingSchedule? schedule, {String? updatedAmount}) =>
-      _update(
-        _form.copyWith(
-          schedule: schedule,
-          clearSchedule: schedule == null,
-          amount: updatedAmount != null ? filterDecimal(updatedAmount) : null,
-        ),
-      );
+  /// Applies [schedule], or stops the current one when it is null.
+  void onScheduleChange(HoldingSchedule? schedule, {String? updatedAmount}) {
+    final LiabilityFormState current = schedule == null
+        ? _form.stopSchedule()
+        : _form;
+    _update(
+      current.copyWith(
+        schedule: schedule,
+        amount: updatedAmount != null ? filterDecimal(updatedAmount) : null,
+      ),
+    );
+  }
 
   void onNotesChange(String value) => _update(_form.copyWith(notes: value));
 
