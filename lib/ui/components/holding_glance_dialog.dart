@@ -12,13 +12,13 @@ import '../../l10n/app_localizations.dart';
 import '../../util/currency_util.dart';
 import '../../util/relative_time.dart';
 import '../home/category_groups.dart' show formatQuantity;
+import '../schedule/schedule_glance_card.dart';
 import '../statistics/chart_format.dart';
 import '../theme/theme.dart';
 import '../theme/app_material.dart';
 import '../theme/app_style.dart';
 import '../theme/motion.dart';
 import 'form_components.dart';
-import 'schedule_builder_sheet.dart';
 
 class HoldingGlanceDialog extends StatelessWidget {
   const HoldingGlanceDialog({

@@ -13,12 +13,12 @@ import '../../util/currency_util.dart';
 import '../components/drag_reorder_column.dart';
 import '../components/form_components.dart';
 import '../components/okanzo_brand.dart';
-import '../components/schedule_builder_sheet.dart';
 import '../components/guided_tour_overlay.dart' show HomeTourKeys;
 import '../components/guided_tour_previews.dart'
     show GuidedTourAddHoldingPreview, HomeTourConfig;
 import '../components/type_icons.dart';
 import '../components/ui_components.dart';
+import '../schedule/correct_units_dialog.dart';
 import '../statistics/chart_format.dart';
 import '../theme/app_material.dart';
 import '../theme/app_style.dart';
