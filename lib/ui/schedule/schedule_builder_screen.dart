@@ -21,21 +21,21 @@ import 'sip_price_loader.dart';
 /// What the user decided in the Builder Sheet. Leaving without deciding
 /// returns nothing.
 class ScheduleBuilderResult {
-  const ScheduleBuilderResult.saved(
+  const ScheduleBuilderResult.applied(
     this.schedule, {
     this.updatedAmountText,
     this.resolvedLatestPrice,
     this.resolvedAssetName,
     this.newAmountForAll = false,
-  }) : removed = false;
+  }) : stopped = false;
 
-  const ScheduleBuilderResult.removed()
+  const ScheduleBuilderResult.stopped()
     : schedule = null,
       updatedAmountText = null,
       resolvedLatestPrice = null,
       resolvedAssetName = null,
       newAmountForAll = false,
-      removed = true;
+      stopped = true;
 
   final HoldingSchedule? schedule;
   final String? updatedAmountText;
@@ -45,7 +45,7 @@ class ScheduleBuilderResult {
   /// Whether a new SIP amount is also what past installments cost. Hand it back
   /// when the sheet opens again before the holding is saved.
   final bool newAmountForAll;
-  final bool removed;
+  final bool stopped;
 }
 
 /// Opens the Builder Sheet for an asset of [assetType], or for a loan or
@@ -58,7 +58,7 @@ Future<ScheduleBuilderResult?> showScheduleBuilderSheet(
   AssetType? assetType,
   required String currency,
   required String baseAmountText,
-  double baseUnits = 0.0,
+  double existingUnits = 0.0,
   String? symbol,
   double? currentPrice,
   HoldingSchedule? initialSchedule,
@@ -72,7 +72,7 @@ Future<ScheduleBuilderResult?> showScheduleBuilderSheet(
       assetType: assetType,
       currency: currency,
       baseAmountText: baseAmountText,
-      baseUnits: baseUnits,
+      existingUnits: existingUnits,
       symbol: symbol,
       currentPrice: currentPrice,
       initialSchedule: initialSchedule,
@@ -92,7 +92,7 @@ class ScheduleBuilderScreen extends StatefulWidget {
     this.assetType,
     required this.currency,
     required this.baseAmountText,
-    this.baseUnits = 0.0,
+    this.existingUnits = 0.0,
     this.symbol,
     this.currentPrice,
     this.initialSchedule,
@@ -106,7 +106,7 @@ class ScheduleBuilderScreen extends StatefulWidget {
   final AssetType? assetType;
   final String currency;
   final String baseAmountText;
-  final double baseUnits;
+  final double existingUnits;
   final String? symbol;
   final double? currentPrice;
   final HoldingSchedule? initialSchedule;
@@ -132,7 +132,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
     currency: widget.currency,
     amount: widget.baseAmountText,
     today: widget.asOf ?? DateTime.now(),
-    heldUnits: widget.baseUnits,
+    existingUnits: widget.existingUnits,
     latestPrice: widget.currentPrice,
     applied: widget.initialSchedule,
     saved: widget.savedSchedule,
@@ -249,7 +249,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
       if (!mounted) return;
     }
     await _leave(
-      ScheduleBuilderResult.saved(
+      ScheduleBuilderResult.applied(
         _draft.schedule,
         updatedAmountText: _draft.holdingAmount,
         resolvedLatestPrice: _draft.prices?.latestPrice,
@@ -356,9 +356,9 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
                   if (valuation != null) ..._explanation(valuation),
                   if (widget.initialSchedule != null)
                     TextButton(
-                      key: const ValueKey<String>('remove-schedule-button'),
+                      key: const ValueKey<String>('stop-schedule-button'),
                       onPressed: () =>
-                          _leave(const ScheduleBuilderResult.removed()),
+                          _leave(const ScheduleBuilderResult.stopped()),
                       style: TextButton.styleFrom(
                         foregroundColor: theme.colorScheme.onSurfaceVariant,
                       ),

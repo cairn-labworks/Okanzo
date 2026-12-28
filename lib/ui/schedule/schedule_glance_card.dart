@@ -216,7 +216,8 @@ class ScheduleGlanceCard extends StatelessWidget {
     String Function(String iso) formatDate,
   ) {
     if (valuation.type == ScheduleType.sip) {
-      return valuation.hasEstimatedSipCycles && valuation.sipMarketValue != null
+      return valuation.hasEstimatedInstallments &&
+              valuation.sipMarketValue != null
           ? localize(
               'Some installments use the latest price until their closing price is available.',
             )

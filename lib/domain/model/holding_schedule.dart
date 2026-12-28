@@ -24,7 +24,7 @@ enum ScheduleType {
   }
 }
 
-/// Contribution cadence for Recurring Deposits and SIPs.
+/// How often an installment of a Recurring Deposit or SIP is due.
 enum ScheduleFrequency {
   weekly('WEEKLY', 'Weekly'),
   biweekly('BIWEEKLY', 'Bi-weekly'),
@@ -116,9 +116,9 @@ enum LoanInputMode {
 
 /// A single resolved SIP installment purchase using historical market pricing.
 ///
-/// Storing the execution price per cycle ensures each installment buys units at
-/// the market price on that cycle's trading date so that accumulated units
-/// valued at today's market price accurately differ from total invested cash.
+/// Storing the execution price per installment ensures each one buys units at
+/// the market price on its own trading date so that accumulated units valued at
+/// today's market price accurately differ from total invested cash.
 class SipLot {
   const SipLot({
     required this.date,
@@ -155,14 +155,14 @@ class SipLot {
   /// Scheduled SIP installment date (`YYYY-MM-DD`).
   final String date;
 
-  /// Fixed amount invested on this cycle, in the holding's currency.
+  /// What this installment cost, in the holding's currency.
   final double investedAmount;
 
   /// Market price per unit on [priceDate] (or [date]), in the holding's currency.
   /// Zero while it is unknown.
   final double executionPrice;
 
-  /// Units purchased on this cycle (`investedAmount / executionPrice`).
+  /// Units this installment bought (`investedAmount / executionPrice`).
   final double units;
 
   /// Actual market trading date (`YYYY-MM-DD`) whose close price was used.
@@ -483,9 +483,9 @@ class ScheduleValuation {
     this.todayFraction = 0.5,
     this.isCompleted = false,
     this.isUpcoming = false,
-    this.baseUnits = 0.0,
+    this.existingUnits = 0.0,
     this.sipUnits = 0.0,
-    this.estimatedCycleCount = 0,
+    this.estimatedInstallmentCount = 0,
     this.sipMarketValue,
     this.averageBuyPrice,
     this.monthlyEmi,
@@ -537,9 +537,9 @@ class ScheduleValuation {
   final bool isUpcoming;
 
   // SIP-specific metrics
-  final double baseUnits;
+  final double existingUnits;
   final double sipUnits;
-  final int estimatedCycleCount;
+  final int estimatedInstallmentCount;
   final double? sipMarketValue;
   final double? averageBuyPrice;
 
@@ -560,8 +560,8 @@ class ScheduleValuation {
 
   bool get hasError => errorMessage != null;
   bool get isIncomplete => errorMessage == incomplete;
-  double get totalUnits => baseUnits + sipUnits;
-  bool get hasEstimatedSipCycles => estimatedCycleCount > 0;
+  double get totalUnits => existingUnits + sipUnits;
+  bool get hasEstimatedInstallments => estimatedInstallmentCount > 0;
 }
 
 /// Works out what a Fixed Deposit, a Recurring Deposit, a SIP or a loan repaid
@@ -570,7 +570,7 @@ class ScheduleCalculator {
   const ScheduleCalculator._();
 
   static const int maxDurationMonths = 1200;
-  static const int _maxGeneratedCycles = 1200;
+  static const int _maxInstallments = 1200;
 
   /// 25 samples are dense enough to draw the curve without smoothing tricks.
   static const int _curveSegments = 24;
@@ -682,7 +682,7 @@ class ScheduleCalculator {
       schedule.frequency,
     );
     final int? totalCount = rawTotalCount != null
-        ? math.min(rawTotalCount, _maxGeneratedCycles)
+        ? math.min(rawTotalCount, _maxInstallments)
         : null;
     final DateTime? maturity = totalCount != null
         ? stepScheduleDate(start, schedule.frequency, totalCount)
@@ -693,7 +693,7 @@ class ScheduleCalculator {
 
     DateTime installmentDate(int index) =>
         stepScheduleDate(start, schedule.frequency, index);
-    final int cap = totalCount ?? _maxGeneratedCycles;
+    final int cap = totalCount ?? _maxInstallments;
     int completedCount = 0;
     if (!upcoming) {
       while (completedCount < cap &&
@@ -778,9 +778,9 @@ class ScheduleCalculator {
     );
   }
 
-  /// Generates all SIP cycle dates (`YYYY-MM-DD`) due on or before [asOf],
-  /// excluding dates on or before [HoldingSchedule.reconciledDate].
-  static List<String> dueSipCycleDates(
+  /// The dates (`YYYY-MM-DD`) of the SIP installments that are counted: due on or
+  /// before [asOf] and after [HoldingSchedule.reconciledDate].
+  static List<String> dueSipInstallments(
     HoldingSchedule schedule, {
     DateTime? asOf,
   }) {
@@ -793,14 +793,14 @@ class ScheduleCalculator {
       schedule.frequency,
     );
     final int cap = totalCount != null
-        ? math.min(totalCount, _maxGeneratedCycles)
-        : _maxGeneratedCycles;
+        ? math.min(totalCount, _maxInstallments)
+        : _maxInstallments;
     final List<String> dates = <String>[];
     for (int i = 0; i < cap; i++) {
-      final DateTime cycleDate = stepScheduleDate(start, schedule.frequency, i);
-      if (cycleDate.isAfter(today)) break;
-      if (includedThrough == null || cycleDate.isAfter(includedThrough)) {
-        dates.add(formatIsoDate(cycleDate));
+      final DateTime date = stepScheduleDate(start, schedule.frequency, i);
+      if (date.isAfter(today)) break;
+      if (includedThrough == null || date.isAfter(includedThrough)) {
+        dates.add(formatIsoDate(date));
       }
     }
     return dates;
@@ -813,9 +813,9 @@ class ScheduleCalculator {
   /// without a record (for example newly due ones awaiting refresh) invest the
   /// current amount. Until a price is recorded, units are bought at
   /// [currentPrice]. Installments still waiting for their closing price are
-  /// tracked in [ScheduleValuation.estimatedCycleCount].
+  /// tracked in [ScheduleValuation.estimatedInstallmentCount].
   static ScheduleValuation evaluateSip({
-    required double baseUnits,
+    required double existingUnits,
     required double? currentPrice,
     required HoldingSchedule schedule,
     DateTime? asOf,
@@ -826,15 +826,15 @@ class ScheduleCalculator {
     final double sipAmount = schedule.contributionAmount ?? 0.0;
     final bool hasPrice =
         currentPrice != null && currentPrice.isFinite && currentPrice > 0;
-    final double safeBaseUnits = baseUnits.isFinite && baseUnits > 0
-        ? baseUnits
+    final double existing = existingUnits.isFinite && existingUnits > 0
+        ? existingUnits
         : 0.0;
 
     if (start == null || !sipAmount.isFinite || sipAmount <= 0) {
       return ScheduleValuation(
         type: ScheduleType.sip,
-        currentValue: hasPrice ? safeBaseUnits * currentPrice : 0.0,
-        baseUnits: safeBaseUnits,
+        currentValue: hasPrice ? existing * currentPrice : 0.0,
+        existingUnits: existing,
         errorMessage: ScheduleValuation.incomplete,
       );
     }
@@ -842,8 +842,8 @@ class ScheduleCalculator {
         schedule.durationMonths! > maxDurationMonths) {
       return ScheduleValuation(
         type: ScheduleType.sip,
-        currentValue: hasPrice ? safeBaseUnits * currentPrice : 0.0,
-        baseUnits: safeBaseUnits,
+        currentValue: hasPrice ? existing * currentPrice : 0.0,
+        existingUnits: existing,
         errorMessage: 'Duration cannot exceed 100 years (1,200 months).',
       );
     }
@@ -854,28 +854,24 @@ class ScheduleCalculator {
       schedule.frequency,
     );
     final int? totalCount = rawTotalCount != null
-        ? math.min(rawTotalCount, _maxGeneratedCycles)
+        ? math.min(rawTotalCount, _maxInstallments)
         : null;
     final bool upcoming = today.isBefore(start);
-    final int cap = totalCount ?? _maxGeneratedCycles;
+    final int cap = totalCount ?? _maxInstallments;
 
     int totalDueSinceStart = 0;
     DateTime? nextDate;
-    final List<String> activeCycles = <String>[];
+    final List<String> counted = <String>[];
     if (!upcoming) {
       for (int i = 0; i < cap; i++) {
-        final DateTime cycleDate = stepScheduleDate(
-          start,
-          schedule.frequency,
-          i,
-        );
-        if (cycleDate.isAfter(today)) {
-          nextDate = cycleDate;
+        final DateTime date = stepScheduleDate(start, schedule.frequency, i);
+        if (date.isAfter(today)) {
+          nextDate = date;
           break;
         }
         totalDueSinceStart++;
-        if (includedThrough == null || cycleDate.isAfter(includedThrough)) {
-          activeCycles.add(formatIsoDate(cycleDate));
+        if (includedThrough == null || date.isAfter(includedThrough)) {
+          counted.add(formatIsoDate(date));
         }
       }
       if (nextDate == null &&
@@ -890,35 +886,33 @@ class ScheduleCalculator {
       nextDate = start;
     }
 
-    final Map<String, SipLot> lotByDate = <String, SipLot>{
-      for (final SipLot lot in schedule.sipLots) lot.date: lot,
-    };
+    final Map<String, SipLot> records = _recordsOf(schedule);
 
     double sipInvested = 0.0;
     double sipUnits = 0.0;
-    int estimatedCycles = 0;
+    int estimatedCount = 0;
     final List<double> curveValues = <double>[];
 
-    for (final String cycleIso in activeCycles) {
-      final SipLot? recorded = lotByDate[cycleIso];
+    for (final String date in counted) {
+      final SipLot? recorded = records[date];
       if (recorded != null && recorded.isPriced) {
         sipInvested += recorded.investedAmount;
         sipUnits += recorded.units;
-        if (!recorded.isHistorical) estimatedCycles++;
+        if (!recorded.isHistorical) estimatedCount++;
       } else {
         final double paid = recorded?.investedAmount ?? sipAmount;
         sipInvested += paid;
         if (hasPrice) {
           sipUnits += paid / currentPrice;
         }
-        estimatedCycles++;
+        estimatedCount++;
       }
       if (includeCurve && hasPrice) {
-        curveValues.add((safeBaseUnits + sipUnits) * currentPrice);
+        curveValues.add((existing + sipUnits) * currentPrice);
       }
     }
 
-    final double totalUnits = safeBaseUnits + sipUnits;
+    final double totalUnits = existing + sipUnits;
     final double? sipMarketValue = hasPrice ? sipUnits * currentPrice : null;
     final double currentValue = hasPrice ? totalUnits * currentPrice : 0.0;
     final double sipGainLoss = sipMarketValue != null
@@ -948,7 +942,7 @@ class ScheduleCalculator {
       nextEventDate: completed || nextDate == null
           ? null
           : formatIsoDate(nextDate),
-      completedCount: activeCycles.length,
+      completedCount: counted.length,
       totalCount: totalCount,
       remainingCount: totalCount != null
           ? math.max(0, totalCount - totalDueSinceStart)
@@ -957,9 +951,9 @@ class ScheduleCalculator {
       todayFraction: 1.0,
       isCompleted: completed,
       isUpcoming: upcoming,
-      baseUnits: safeBaseUnits,
+      existingUnits: existing,
       sipUnits: sipUnits,
-      estimatedCycleCount: estimatedCycles,
+      estimatedInstallmentCount: estimatedCount,
       sipMarketValue: sipMarketValue,
       averageBuyPrice: avgBuyPrice,
       curvePoints: <CurvePoint>[
@@ -1217,28 +1211,28 @@ class ScheduleCalculator {
   }
 
   /// Returns true when [lot] represents a finalized historical trading-day
-  /// close for [cycleIso] (a trading day on or after [cycleIso] and strictly
+  /// close for [date] (a trading day on or after [date] and strictly
   /// before [todayIso]), so it should not be re-fetched on subsequent refreshes.
   static bool isFinalizedHistoricalLot(
     SipLot? lot, {
-    required String cycleIso,
+    required String date,
     required String todayIso,
   }) =>
       lot != null &&
       lot.isHistorical &&
       lot.executionPrice > 0 &&
       lot.priceDate != null &&
-      lot.priceDate!.compareTo(cycleIso) >= 0 &&
+      lot.priceDate!.compareTo(date) >= 0 &&
       lot.priceDate!.compareTo(todayIso) < 0;
 
-  /// Resolves historical daily closing prices onto each due SIP cycle date.
+  /// Resolves historical daily closing prices onto each due SIP installment.
   ///
-  /// For each cycle date `d`, selects the first trading day on or after `d`
-  /// within a 10-day forward window (matching real-world execution when a cycle
-  /// lands on a weekend/holiday), falling back to the nearest trading day on or
+  /// For an installment on day `d`, selects the first trading day on or after `d`
+  /// within a 10-day forward window (matching real-world execution when it lands
+  /// on a weekend/holiday), falling back to the nearest trading day on or
   /// before `d` within 10 days (or [fallbackCurrentPrice] when `d` is today).
   ///
-  /// Only lots matched to a finalized trading day (`priceDate >= cycleDate` and
+  /// Only lots matched to a finalized trading day (`priceDate >= d` and
   /// `priceDate < today`) are marked `isHistorical: true` so weekend fallbacks
   /// and intraday same-day quotes automatically upgrade once the next trading
   /// day closes. Only the price of a record is ever replaced, never the amount.
@@ -1260,27 +1254,23 @@ class ScheduleCalculator {
       ..sort();
     final Map<String, SipLot> records = _recordsOf(schedule);
 
-    for (final String cycleIso in dueSipCycleDates(schedule, asOf: today)) {
-      final SipLot? existing = records[cycleIso];
-      if (isFinalizedHistoricalLot(
-        existing,
-        cycleIso: cycleIso,
-        todayIso: todayIso,
-      )) {
+    for (final String date in dueSipInstallments(schedule, asOf: today)) {
+      final SipLot? existing = records[date];
+      if (isFinalizedHistoricalLot(existing, date: date, todayIso: todayIso)) {
         continue;
       }
       final double amount = existing?.investedAmount ?? sipAmount;
       final ({String date, double price})? matched = _matchTradingClose(
-        cycleIso,
+        date,
         sortedTradingDays,
         dailyClosesByIsoDate,
       );
       if (matched != null && matched.price > 0) {
         final bool isFinalized =
-            matched.date.compareTo(cycleIso) >= 0 &&
+            matched.date.compareTo(date) >= 0 &&
             matched.date.compareTo(todayIso) < 0;
-        records[cycleIso] = SipLot(
-          date: cycleIso,
+        records[date] = SipLot(
+          date: date,
           investedAmount: amount,
           executionPrice: matched.price,
           units: amount / matched.price,
@@ -1290,8 +1280,8 @@ class ScheduleCalculator {
       } else if (fallbackCurrentPrice != null &&
           fallbackCurrentPrice.isFinite &&
           fallbackCurrentPrice > 0) {
-        records[cycleIso] = SipLot(
-          date: cycleIso,
+        records[date] = SipLot(
+          date: date,
           investedAmount: amount,
           executionPrice: fallbackCurrentPrice,
           units: amount / fallbackCurrentPrice,
@@ -1314,7 +1304,7 @@ class ScheduleCalculator {
     final bool hasPrice =
         latestPrice != null && latestPrice.isFinite && latestPrice > 0;
     final Map<String, SipLot> records = _recordsOf(schedule);
-    for (final String date in dueSipCycleDates(schedule, asOf: asOf)) {
+    for (final String date in dueSipInstallments(schedule, asOf: asOf)) {
       final SipLot record =
           records[date] ?? SipLot.unpriced(date: date, investedAmount: amount);
       if (record.investedAmount <= 0) continue;
@@ -1359,7 +1349,7 @@ class ScheduleCalculator {
       }
     }
 
-    // Prefer the next trading day on or after cycle date within 10 calendar days.
+    // Prefer the next trading day on or after that date within 10 calendar days.
     if (lo < sortedDays.length) {
       final String candidateIso = sortedDays[lo];
       final DateTime? candidate = parseIsoDate(candidateIso);
@@ -1374,7 +1364,7 @@ class ScheduleCalculator {
     }
 
     // Fallback to the nearest preceding trading day within 10 calendar days
-    // (for example when today's cycle executes before market close).
+    // (for example when today's installment is due before market close).
     if (lo > 0) {
       final String prevIso = sortedDays[lo - 1];
       final DateTime? prev = parseIsoDate(prevIso);

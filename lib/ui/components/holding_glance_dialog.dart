@@ -123,9 +123,9 @@ class HoldingGlanceDialog extends StatelessWidget {
           'Quantity'.tr(context),
           hideBalances || purchases == null
               ? quantity(asset.quantity!)
-              : purchases.baseUnits > 0
+              : purchases.existingUnits > 0
               ? '${scheduleUnits(purchases.totalUnits)} '
-                    '(${scheduleUnits(purchases.baseUnits)} + '
+                    '(${scheduleUnits(purchases.existingUnits)} + '
                     '${scheduleUnits(purchases.sipUnits)} ${'SIP'.tr(context)})'
               : scheduleUnits(purchases.totalUnits),
         ),

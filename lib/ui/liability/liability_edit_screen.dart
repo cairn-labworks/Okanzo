@@ -150,7 +150,7 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
       initialSchedule: form.schedule,
     );
     if (!mounted || result == null) return;
-    if (result.removed) {
+    if (result.stopped) {
       viewModel.onScheduleChange(null);
       _amount.text = viewModel.form.amount;
       return;

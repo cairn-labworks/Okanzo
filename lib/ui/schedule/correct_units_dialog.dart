@@ -140,7 +140,7 @@ class _CorrectUnitsDialogState extends State<_CorrectUnitsDialog> {
                     children: <Widget>[
                       _UnitsRow(
                         label: 'Existing units'.tr(context),
-                        units: _units(valuation.baseUnits),
+                        units: _units(valuation.existingUnits),
                       ),
                       Divider(height: 1, color: colors.outlineVariant),
                       _UnitsRow(

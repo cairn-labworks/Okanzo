@@ -321,7 +321,7 @@ void main() {
             asOf: day,
           ),
         ScheduleType.sip => ScheduleCalculator.evaluateSip(
-          baseUnits: 0,
+          existingUnits: 0,
           currentPrice: 280,
           schedule: schedule,
           asOf: day,
@@ -467,7 +467,7 @@ void main() {
         double? price = 150,
         bool includeCurve = true,
       }) => ScheduleCalculator.evaluateSip(
-        baseUnits: 50,
+        existingUnits: 50,
         currentPrice: price,
         schedule: HoldingSchedule(
           type: ScheduleType.sip,
@@ -673,70 +673,73 @@ void main() {
   });
 
   group('ScheduleCalculator - Market SIP historical valuation', () {
-    test('computes distinct market value vs invested cash using historical cycle prices', () {
-      // Invest ₹10,000/month over 3 cycles at different prices:
-      // Apr 5 @ 100 -> 100 units
-      // May 5 @ 125 -> 80 units
-      // Jun 5 @ 200 -> 50 units
-      // Total invested = ₹30,000; Total SIP units = 230 units.
-      final HoldingSchedule baseSchedule = const HoldingSchedule(
-        type: ScheduleType.sip,
-        startDate: '2026-04-05',
-        frequency: ScheduleFrequency.monthly,
-        contributionAmount: 10000,
-      );
-      final Map<String, double> closes = <String, double>{
-        '2026-04-06':
-            100.0, // Apr 5 is Sunday -> executes next trading day Mon Apr 6
-        '2026-05-05': 125.0,
-        '2026-06-05': 200.0,
-      };
-      final List<SipLot> lots = ScheduleCalculator.resolveSipLotsFromCloses(
-        schedule: baseSchedule,
-        dailyClosesByIsoDate: closes,
-        asOf: DateTime.utc(2026, 6, 20),
-      );
-      expect(lots, hasLength(3));
-      expect(lots[0].priceDate, '2026-04-06');
-      expect(lots[0].units, closeTo(100.0, 1e-6));
-      expect(lots[1].units, closeTo(80.0, 1e-6));
-      expect(lots[2].units, closeTo(50.0, 1e-6));
+    test(
+      'computes distinct market value vs invested cash using historical prices',
+      () {
+        // Invest ₹10,000/month in 3 installments at different prices:
+        // Apr 5 @ 100 -> 100 units
+        // May 5 @ 125 -> 80 units
+        // Jun 5 @ 200 -> 50 units
+        // Total invested = ₹30,000; Total SIP units = 230 units.
+        final HoldingSchedule baseSchedule = const HoldingSchedule(
+          type: ScheduleType.sip,
+          startDate: '2026-04-05',
+          frequency: ScheduleFrequency.monthly,
+          contributionAmount: 10000,
+        );
+        final Map<String, double> closes = <String, double>{
+          '2026-04-06':
+              100.0, // Apr 5 is Sunday -> executes next trading day Mon Apr 6
+          '2026-05-05': 125.0,
+          '2026-06-05': 200.0,
+        };
+        final List<SipLot> lots = ScheduleCalculator.resolveSipLotsFromCloses(
+          schedule: baseSchedule,
+          dailyClosesByIsoDate: closes,
+          asOf: DateTime.utc(2026, 6, 20),
+        );
+        expect(lots, hasLength(3));
+        expect(lots[0].priceDate, '2026-04-06');
+        expect(lots[0].units, closeTo(100.0, 1e-6));
+        expect(lots[1].units, closeTo(80.0, 1e-6));
+        expect(lots[2].units, closeTo(50.0, 1e-6));
 
-      final HoldingSchedule pricedSchedule = baseSchedule.copyWith(
-        sipLots: lots,
-      );
+        final HoldingSchedule pricedSchedule = baseSchedule.copyWith(
+          sipLots: lots,
+        );
 
-      // At current price ₹150:
-      // SIP market value = 230 * 150 = ₹34,500 (vs ₹30,000 invested -> +₹4,500 / +15%).
-      final ScheduleValuation gainEval = ScheduleCalculator.evaluateSip(
-        baseUnits: 50, // existing 50 units worth ₹7,500
-        currentPrice: 150.0,
-        schedule: pricedSchedule,
-        asOf: DateTime.utc(2026, 6, 20),
-      );
-      expect(gainEval.principalOrInvested, closeTo(30000, 0.01));
-      expect(gainEval.sipUnits, closeTo(230.0, 1e-6));
-      expect(gainEval.totalUnits, closeTo(280.0, 1e-6));
-      expect(gainEval.sipMarketValue, closeTo(34500.0, 0.01));
-      expect(gainEval.currentValue, closeTo(42000.0, 0.01));
-      expect(gainEval.interestOrGain, closeTo(4500.0, 0.01));
-      expect(gainEval.gainPercent, closeTo(15.0, 0.01));
-      expect(gainEval.averageBuyPrice, closeTo(30000 / 230, 0.01));
-      expect(gainEval.estimatedCycleCount, 0);
+        // At current price ₹150:
+        // SIP market value = 230 * 150 = ₹34,500 (vs ₹30,000 invested -> +₹4,500 / +15%).
+        final ScheduleValuation gainEval = ScheduleCalculator.evaluateSip(
+          existingUnits: 50, // existing 50 units worth ₹7,500
+          currentPrice: 150.0,
+          schedule: pricedSchedule,
+          asOf: DateTime.utc(2026, 6, 20),
+        );
+        expect(gainEval.principalOrInvested, closeTo(30000, 0.01));
+        expect(gainEval.sipUnits, closeTo(230.0, 1e-6));
+        expect(gainEval.totalUnits, closeTo(280.0, 1e-6));
+        expect(gainEval.sipMarketValue, closeTo(34500.0, 0.01));
+        expect(gainEval.currentValue, closeTo(42000.0, 0.01));
+        expect(gainEval.interestOrGain, closeTo(4500.0, 0.01));
+        expect(gainEval.gainPercent, closeTo(15.0, 0.01));
+        expect(gainEval.averageBuyPrice, closeTo(30000 / 230, 0.01));
+        expect(gainEval.estimatedInstallmentCount, 0);
 
-      // When current price falls to ₹100:
-      // SIP market value = 230 * 100 = ₹23,000 (vs ₹30,000 invested -> -₹7,000 / -23.33%).
-      final ScheduleValuation lossEval = ScheduleCalculator.evaluateSip(
-        baseUnits: 0,
-        currentPrice: 100.0,
-        schedule: pricedSchedule,
-        asOf: DateTime.utc(2026, 6, 20),
-      );
-      expect(lossEval.sipMarketValue, closeTo(23000.0, 0.01));
-      expect(lossEval.currentValue, closeTo(23000.0, 0.01));
-      expect(lossEval.interestOrGain, closeTo(-7000.0, 0.01));
-      expect(lossEval.gainPercent, closeTo(-23.33, 0.05));
-    });
+        // When current price falls to ₹100:
+        // SIP market value = 230 * 100 = ₹23,000 (vs ₹30,000 invested -> -₹7,000 / -23.33%).
+        final ScheduleValuation lossEval = ScheduleCalculator.evaluateSip(
+          existingUnits: 0,
+          currentPrice: 100.0,
+          schedule: pricedSchedule,
+          asOf: DateTime.utc(2026, 6, 20),
+        );
+        expect(lossEval.sipMarketValue, closeTo(23000.0, 0.01));
+        expect(lossEval.currentValue, closeTo(23000.0, 0.01));
+        expect(lossEval.interestOrGain, closeTo(-7000.0, 0.01));
+        expect(lossEval.gainPercent, closeTo(-23.33, 0.05));
+      },
+    );
 
     test('a recorded installment keeps its own amount and units', () {
       const HoldingSchedule raised = HoldingSchedule(
@@ -762,7 +765,7 @@ void main() {
       );
       // The March installment has no record, so it is 20,000 at today's price.
       final ScheduleValuation march = ScheduleCalculator.evaluateSip(
-        baseUnits: 0,
+        existingUnits: 0,
         currentPrice: 200,
         schedule: raised,
         asOf: DateTime.utc(2026, 3, 20),
@@ -771,7 +774,7 @@ void main() {
       expect(march.principalOrInvested, closeTo(50000, 1e-6));
       expect(march.sipUnits, closeTo(375, 1e-6));
       expect(march.currentValue, closeTo(75000, 1e-6));
-      expect(march.estimatedCycleCount, 2);
+      expect(march.estimatedInstallmentCount, 2);
     });
 
     test(
@@ -872,7 +875,7 @@ void main() {
       );
       double investedBy(HoldingSchedule schedule, DateTime day) =>
           ScheduleCalculator.evaluateSip(
-            baseUnits: 0,
+            existingUnits: 0,
             currentPrice: 200,
             schedule: schedule,
             asOf: day,
@@ -963,7 +966,7 @@ void main() {
           raise(monthly, latestPrice: unusable).toJson(),
         );
         final ScheduleValuation valuation = ScheduleCalculator.evaluateSip(
-          baseUnits: 0,
+          existingUnits: 0,
           currentPrice: 150,
           schedule: unpriced,
           asOf: DateTime.utc(2026, 4, 20),
@@ -1019,7 +1022,7 @@ void main() {
         contributionAmount: 5000,
         reconciledDate: '2026-03-10',
       );
-      final List<String> due = ScheduleCalculator.dueSipCycleDates(
+      final List<String> due = ScheduleCalculator.dueSipInstallments(
         schedule,
         asOf: DateTime.utc(2026, 5, 20),
       );
@@ -1268,7 +1271,7 @@ void main() {
         expect(refreshed.sipLots, containsAll(paid));
         expect(
           ScheduleCalculator.evaluateSip(
-            baseUnits: 0,
+            existingUnits: 0,
             currentPrice: 150,
             schedule: refreshed,
             asOf: DateTime.utc(2026, 3, 20),
@@ -1549,7 +1552,7 @@ void main() {
       expect(restoredLoan.schedule, emiLoan.schedule);
     });
 
-    test('AssetFormState allows zero opening quantity when SIP is active', () {
+    test('AssetFormState allows zero existing units when SIP is active', () {
       const AssetFormState sipForm = AssetFormState(
         portfolioId: 1,
         type: AssetType.mutualFund,
@@ -1708,7 +1711,7 @@ void main() {
         startDate: start,
         contributionAmount: 15000,
       );
-      final List<String> due = ScheduleCalculator.dueSipCycleDates(sip);
+      final List<String> due = ScheduleCalculator.dueSipInstallments(sip);
       final List<SipLot> bought = <SipLot>[
         for (final (int i, double price) in <double>[100, 125].indexed)
           SipLot(
@@ -1786,8 +1789,8 @@ void main() {
       }
     });
 
-    test('weekend and same-day SIP cycles stay non-finalized until next trading day closes', () {
-      // Saturday 2026-12-12 cycle; on Saturday only Friday 2026-12-11 close exists.
+    test('weekend and same-day SIP installments stay non-finalized until next trading day closes', () {
+      // Saturday 2026-12-12 installment; on Saturday only Friday 2026-12-11 close exists.
       const HoldingSchedule base = HoldingSchedule(
         type: ScheduleType.sip,
         startDate: '2026-12-12',

@@ -154,7 +154,7 @@ class AssetFormState {
     }
     if (hasActiveSip) {
       return ScheduleCalculator.evaluateSip(
-        baseUnits: double.tryParse(quantity) ?? 0.0,
+        existingUnits: double.tryParse(quantity) ?? 0.0,
         currentPrice: lastPrice,
         schedule: active,
         asOf: asOf,

@@ -83,7 +83,7 @@ final HoldingSchedule _completedSipTerms = HoldingSchedule(
 /// The SIP as of 9 Dec 2026, after nine installments.
 ScheduleValuation _sip({HoldingSchedule? terms, required double? price}) =>
     ScheduleCalculator.evaluateSip(
-      baseUnits: 172.7,
+      existingUnits: 172.7,
       currentPrice: price,
       schedule: terms ?? _sipTerms,
       asOf: DateTime.utc(2026, 12, 9),
@@ -99,7 +99,7 @@ const ScheduleValuation _sipAtLatestPrice = ScheduleValuation(
   gainPercent: -2.1558392930913853e-14,
   nextEventDate: '2027-01-05',
   completedCount: 9,
-  baseUnits: 172.7,
+  existingUnits: 172.7,
   sipUnits: 4005.93,
   sipMarketValue: 135000,
 );

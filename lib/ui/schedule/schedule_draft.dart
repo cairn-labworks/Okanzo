@@ -27,7 +27,7 @@ class ScheduleDraft {
     required this.currency,
     required String amount,
     required this.today,
-    this.heldUnits = 0,
+    this.existingUnits = 0,
     double? latestPrice,
     HoldingSchedule? applied,
     HoldingSchedule? saved,
@@ -70,7 +70,7 @@ class ScheduleDraft {
 
   /// Units held before this SIP, or including part of it: see
   /// [includedThrough].
-  final double heldUnits;
+  final double existingUnits;
   final double? _latestPrice;
 
   ScheduleType type;
@@ -120,7 +120,7 @@ class ScheduleDraft {
   bool _hasClosingPrice(String date) =>
       ScheduleCalculator.isFinalizedHistoricalLot(
         _prices[date],
-        cycleIso: date,
+        date: date,
         todayIso: _todayIso,
       );
 
@@ -297,7 +297,7 @@ class ScheduleDraft {
   /// Only a SIP from before today, on units already held, can be counted twice.
   bool get asksAboutPastInstallments =>
       type == ScheduleType.sip &&
-      heldUnits > 0 &&
+      existingUnits > 0 &&
       startDate.compareTo(_todayIso) < 0;
 
   /// Installments up to this date are part of the units already held.
@@ -385,7 +385,7 @@ class ScheduleDraft {
       contributionAmount: amount,
       reconciledDate: includedThrough,
     );
-    final Set<String> due = ScheduleCalculator.dueSipCycleDates(
+    final Set<String> due = ScheduleCalculator.dueSipInstallments(
       sip,
       asOf: today,
     ).toSet();
@@ -425,7 +425,7 @@ class ScheduleDraft {
   /// The past installments whose closing price is not known, earliest first.
   List<String> get datesWithoutPrice => type == ScheduleType.sip && _isComplete
       ? <String>[
-          for (final String date in ScheduleCalculator.dueSipCycleDates(
+          for (final String date in ScheduleCalculator.dueSipInstallments(
             schedule!,
             asOf: today,
           ))
@@ -457,7 +457,7 @@ class ScheduleDraft {
           includeCurve: true,
         ),
       ScheduleType.sip => ScheduleCalculator.evaluateSip(
-        baseUnits: heldUnits,
+        existingUnits: existingUnits,
         currentPrice: latestPrice,
         schedule: schedule,
         asOf: today,

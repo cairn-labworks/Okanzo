@@ -4352,7 +4352,7 @@ void main() {
       const ValueKey<String>('schedule-entry-tile'),
     );
     final Finder stopButton = find.byKey(
-      const ValueKey<String>('remove-schedule-button'),
+      const ValueKey<String>('stop-schedule-button'),
     );
     // Both ended long ago, so what they reached does not depend on today.
     const AssetEntity deposit = AssetEntity(

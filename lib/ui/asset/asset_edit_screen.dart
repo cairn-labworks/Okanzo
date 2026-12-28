@@ -278,7 +278,7 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
       assetType: form.type,
       currency: form.currency,
       baseAmountText: form.manualValue,
-      baseUnits: double.tryParse(form.quantity.trim()) ?? 0.0,
+      existingUnits: double.tryParse(form.quantity.trim()) ?? 0.0,
       symbol: form.quoteSymbol,
       currentPrice: form.lastPrice,
       initialSchedule: form.schedule,
@@ -287,7 +287,7 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
       assetRepository: AppScope.of(context).assetRepository,
     );
     if (!mounted || result == null) return;
-    if (result.removed) {
+    if (result.stopped) {
       viewModel.onScheduleChange(null);
       _quantity.text = viewModel.form.quantity;
       _manualValue.text = viewModel.form.manualValue;

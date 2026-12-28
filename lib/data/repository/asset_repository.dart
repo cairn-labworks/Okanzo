@@ -170,9 +170,9 @@ class AssetRepository {
     final String todayIso = formatIsoDate(
       DateTime.utc(today.year, today.month, today.day),
     );
-    final List<String> missingDates = _missingSipCycleDates(
+    final List<String> missingDates = _missingInstallments(
       schedule,
-      dueDates: ScheduleCalculator.dueSipCycleDates(schedule, asOf: today),
+      dueDates: ScheduleCalculator.dueSipInstallments(schedule, asOf: today),
       todayIso: todayIso,
     );
     if (missingDates.isEmpty) {
@@ -473,7 +473,7 @@ class AssetRepository {
       for (int i = 0; i < workerCount; i++) worker(),
     ]);
 
-    // Deduplicate historical close lookups for SIP holdings with unresolved cycles.
+    // Deduplicate historical close lookups for SIP holdings with unresolved installments.
     final DateTime today = DateTime.now();
     final String todayIso = formatIsoDate(
       DateTime.utc(today.year, today.month, today.day),
@@ -488,11 +488,11 @@ class AssetRepository {
       final (String, bool) key = _quoteKey(asset)!;
       final Result<StockQuote>? raw = rawQuotes[key];
       if (raw == null || raw.isFailure) continue;
-      final List<String> dueDates = ScheduleCalculator.dueSipCycleDates(
+      final List<String> dueDates = ScheduleCalculator.dueSipInstallments(
         asset.schedule!,
         asOf: today,
       );
-      final List<String> missing = _missingSipCycleDates(
+      final List<String> missing = _missingInstallments(
         asset.schedule!,
         dueDates: dueDates,
         todayIso: todayIso,
@@ -642,7 +642,7 @@ class AssetRepository {
     );
   }
 
-  static List<String> _missingSipCycleDates(
+  static List<String> _missingInstallments(
     HoldingSchedule schedule, {
     required List<String> dueDates,
     required String todayIso,
@@ -653,13 +653,13 @@ class AssetRepository {
       for (final SipLot lot in schedule.sipLots) lot.date: lot,
     };
     return <String>[
-      for (final String cycleIso in dueDates)
+      for (final String date in dueDates)
         if (!ScheduleCalculator.isFinalizedHistoricalLot(
-          cachedByDate[cycleIso],
-          cycleIso: cycleIso,
+          cachedByDate[date],
+          date: date,
           todayIso: todayIso,
         ))
-          cycleIso,
+          date,
     ];
   }
 }

@@ -155,7 +155,7 @@ class AssetEntity {
     if ((type == AssetType.stock || type == AssetType.mutualFund) &&
         active.type == ScheduleType.sip) {
       return ScheduleCalculator.evaluateSip(
-        baseUnits: quantity ?? 0.0,
+        existingUnits: quantity ?? 0.0,
         currentPrice: lastPrice,
         schedule: active,
         asOf: asOf,

@@ -183,7 +183,7 @@ Future<_Sheet> _open(
                 assetType: type,
                 currency: currency,
                 baseAmountText: amount,
-                baseUnits: units,
+                existingUnits: units,
                 currentPrice: price,
                 symbol: symbol,
                 initialSchedule: applied,
@@ -1472,7 +1472,7 @@ void main() {
     );
     final Finder question = find.text('Discard changes?');
     final Finder stop = find.byKey(
-      const ValueKey<String>('remove-schedule-button'),
+      const ValueKey<String>('stop-schedule-button'),
     );
     Future<void> systemBack(WidgetTester tester) async {
       await tester.binding.handlePopRoute();
@@ -1574,7 +1574,7 @@ void main() {
       expect(find.text('Stop schedule, keep today’s value'), findsOneWidget);
       await _tap(tester, stop);
       expect(question, findsNothing);
-      expect(sheet.result!.removed, isTrue);
+      expect(sheet.result!.stopped, isTrue);
     });
   });
 
