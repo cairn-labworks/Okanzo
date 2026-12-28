@@ -743,31 +743,15 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
             style: theme.textTheme.labelMedium,
           ),
           const SizedBox(height: 7),
-          SegmentedButton<bool>(
-            segments: [
-              ButtonSegment(value: false, label: Text('By weight'.tr(context))),
-              ButtonSegment(
-                value: true,
-                label: Text('Total value'.tr(context)),
-              ),
-            ],
-            selected: {form.useTotalValue},
-            showSelectedIcon: false,
-            expandedInsets: EdgeInsets.zero,
-            style: SegmentedButton.styleFrom(
-              selectedBackgroundColor: theme.colorScheme.primaryContainer,
-              selectedForegroundColor: theme.colorScheme.onPrimaryContainer,
-              backgroundColor: theme.colorScheme.surfaceContainerLow,
-              foregroundColor: theme.colorScheme.onSurfaceVariant,
-              minimumSize: const Size(0, 48),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(13),
-              ),
-              side: BorderSide(color: theme.colorScheme.outlineVariant),
-            ),
-            onSelectionChanged: (selection) {
+          SegmentedChoice<bool>(
+            options: <bool, String>{
+              false: 'By weight'.tr(context),
+              true: 'Total value'.tr(context),
+            },
+            selected: form.useTotalValue,
+            onSelected: (bool useTotalValue) {
               FocusScope.of(context).unfocus();
-              viewModel.onTotalValueChange(selection.single);
+              viewModel.onTotalValueChange(useTotalValue);
             },
           ),
           const SizedBox(height: 18),
