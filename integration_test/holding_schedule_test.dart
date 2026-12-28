@@ -9,6 +9,7 @@ import 'package:okanzo/data/local/dao/portfolio_dao.dart';
 import 'package:okanzo/data/local/entity/asset_entity.dart';
 import 'package:okanzo/data/local/entity/liability_entity.dart';
 import 'package:okanzo/di/app_container.dart';
+import 'package:okanzo/domain/model/app_language.dart';
 import 'package:okanzo/domain/model/app_theme.dart';
 import 'package:okanzo/domain/model/asset_type.dart';
 import 'package:okanzo/domain/model/holding_schedule.dart';
@@ -16,11 +17,50 @@ import 'package:okanzo/domain/model/release_notes.dart';
 import 'package:okanzo/domain/model/theme_mode.dart';
 import 'package:okanzo/main.dart' as app;
 import 'package:okanzo/ui/components/form_components.dart';
+import 'package:okanzo/ui/schedule/schedule_copy.dart';
+import 'package:okanzo/ui/schedule/schedule_figures.dart';
+import 'package:okanzo/util/currency_util.dart';
 import 'package:okanzo/util/screenshot_protection.dart';
 
 import 'helpers/device_test_cleanup.dart';
 
+const String _deposit = 'HDFC Term FD';
+const String _sip = 'Nifty 50 BeES SIP';
+const String _loan = 'Home Loan EMI';
+
+Finder _key(String value) => find.byKey(ValueKey<String>(value));
+
+Finder _field(String label) => find.byWidgetPredicate(
+  (Widget widget) => widget is LabeledTextField && widget.label == label,
+);
+
+final Finder _apply = _key('apply-schedule-button');
+
+/// A page builds only what is near, so this scrolls down until [finder] is there.
+Future<void> _scrollTo(
+  WidgetTester tester,
+  Finder finder, {
+  Finder? list,
+}) async {
+  if (finder.evaluate().isNotEmpty) return;
+  await tester.scrollUntilVisible(
+    finder,
+    200,
+    scrollable: list ?? find.byType(Scrollable).first,
+  );
+  await tester.pumpAndSettle();
+}
+
+/// Saving takes real time on a device, and nothing has to move meanwhile.
+Future<void> _waitFor(WidgetTester tester, Finder finder) async {
+  for (int i = 0; i < 100 && finder.evaluate().isEmpty; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(finder, findsOneWidget);
+}
+
 Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await _waitFor(tester, finder);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -29,9 +69,8 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 Future<void> _enter(WidgetTester tester, String label, String value) async {
-  final Finder field = find.byWidgetPredicate(
-    (Widget w) => w is LabeledTextField && w.label == label,
-  );
+  final Finder field = _field(label);
+  await _scrollTo(tester, field);
   await tester.ensureVisible(field);
   await tester.enterText(
     find.descendant(of: field, matching: find.byType(TextField)),
@@ -39,17 +78,97 @@ Future<void> _enter(WidgetTester tester, String label, String value) async {
   );
   FocusManager.instance.primaryFocus?.unfocus();
   await tester.pumpAndSettle();
+  expect(_typed(tester, label), value);
 }
+
+String _typed(WidgetTester tester, String label) => tester
+    .widget<EditableText>(
+      find.descendant(of: _field(label), matching: find.byType(EditableText)),
+    )
+    .controller
+    .text;
+
+Future<void> _pickDate(WidgetTester tester, String label, DateTime date) async {
+  await _tap(
+    tester,
+    find.byWidgetPredicate(
+      (Widget widget) => widget is PickerChip && widget.fieldLabel == label,
+    ),
+  );
+  await _tap(tester, find.byTooltip('Switch to input'));
+  final Finder input = find.descendant(
+    of: find.byType(DatePickerDialog),
+    matching: find.byType(TextField),
+  );
+  await tester.enterText(
+    input,
+    MaterialLocalizations.of(tester.element(input)).formatCompactDate(date),
+  );
+  await _tap(tester, find.text('OK'));
+}
+
+/// Opens the Builder Sheet from an editor.
+Future<void> _openSheet(WidgetTester tester, String title) async {
+  final Finder tile = _key('schedule-entry-tile');
+  await _scrollTo(tester, tile);
+  await _tap(tester, tile);
+  expect(find.text(title), findsOneWidget);
+}
+
+/// The facts below the inputs of the sheet or on the details card, by label.
+Map<String, String> _figures(WidgetTester tester) => <String, String>{
+  for (final ScheduleFigure figure
+      in tester.widget<ScheduleFigures>(find.byType(ScheduleFigures)).figures)
+    figure.label: figure.value,
+};
+
+String _rupees(double amount) => CurrencyUtil.format(amount, 'INR');
+
+String _shown(DateTime date) =>
+    scheduleDate(formatIsoDate(date), const Locale('en'));
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'Issue #86 end-to-end FD, RD, historical SIP (+ reconcile), and Loan EMI on Android',
+    'deposit, SIP and loan schedules keep the money right on real storage',
     (WidgetTester tester) async {
       late AppContainer container;
       late int portfolioId;
       int? fixtureId;
+
+      final DateTime now = DateTime.now();
+      final DateTime today = DateTime.utc(now.year, now.month, now.day);
+
+      // Every month has this day and it is never today, so whenever this runs
+      // three installments are past. All have their closing price, which leaves
+      // nothing to look up online.
+      final DateTime sipDay = DateTime.utc(
+        today.year,
+        today.month,
+        today.day == 5 ? 6 : 5,
+      );
+      final DateTime latestSip = sipDay.isBefore(today)
+          ? sipDay
+          : addCalendarMonths(sipDay, -1);
+      SipLot bought(int monthsBefore, double price) {
+        final String date = formatIsoDate(
+          addCalendarMonths(latestSip, -monthsBefore),
+        );
+        return SipLot(
+          date: date,
+          investedAmount: 10000,
+          executionPrice: price,
+          units: 10000 / price,
+          priceDate: date,
+        );
+      }
+
+      final List<SipLot> paid = <SipLot>[
+        bought(2, 200),
+        bought(1, 250),
+        bought(0, 260),
+      ];
 
       await tester.runAsync(() async {
         container = await AppContainer.create();
@@ -69,6 +188,16 @@ void main() {
             (
               'restore theme style',
               () => container.settingsRepository.setAppTheme(previous.appTheme),
+            ),
+            (
+              'restore language',
+              () => container.settingsRepository.setLanguage(previous.language),
+            ),
+            (
+              'restore hidden balances',
+              () => container.settingsRepository.setHideBalances(
+                previous.hideBalances,
+              ),
             ),
             (
               'restore base currency',
@@ -105,6 +234,8 @@ void main() {
         );
 
         await container.settingsRepository.setBaseCurrency('INR');
+        await container.settingsRepository.setLanguage(AppLanguage.english);
+        await container.settingsRepository.setHideBalances(false);
         await container.settingsRepository.setAppTheme(AppTheme.classic);
         await container.settingsRepository.setAppearanceMode(AppThemeMode.dark);
         await container.settingsRepository.setLastSeenVersion(
@@ -118,62 +249,32 @@ void main() {
         fixtureId = portfolioId;
         await container.settingsRepository.setSelectedPortfolioId(portfolioId);
 
-        // Seed a SIP holding with historical cycle-date lots anchored relative
-        // to today so the fixture stays deterministic as time advances.
-        final DateTime nowDt = DateTime.now();
-        final DateTime todayUtc = DateTime.utc(
-          nowDt.year,
-          nowDt.month,
-          nowDt.day,
-        );
-        final String sipCycle1 = formatIsoDate(addCalendarMonths(todayUtc, -3));
-        final String sipCycle2 = formatIsoDate(addCalendarMonths(todayUtc, -2));
-        final String sipCycle3 = formatIsoDate(addCalendarMonths(todayUtc, -1));
-        final int now = nowDt.millisecondsSinceEpoch;
         await container.assetRepository.save(
           AssetEntity(
             portfolioId: portfolioId,
             type: AssetType.mutualFund,
-            name: 'Nifty 50 BeES SIP',
+            name: _sip,
             currency: 'INR',
             symbol: 'NIFTYBEES.NS',
             quantity: 100,
-            lastPrice: 280.0,
-            lastPriceTimestamp: now,
+            lastPrice: 280,
+            lastPriceTimestamp: now.millisecondsSinceEpoch,
             schedule: HoldingSchedule(
               type: ScheduleType.sip,
-              startDate: sipCycle1,
-              frequency: ScheduleFrequency.monthly,
+              startDate: paid.first.date,
               contributionAmount: 10000,
-              sipLots: <SipLot>[
-                SipLot(
-                  date: sipCycle1,
-                  investedAmount: 10000,
-                  executionPrice: 200,
-                  units: 50,
-                  priceDate: sipCycle1,
-                ),
-                SipLot(
-                  date: sipCycle2,
-                  investedAmount: 10000,
-                  executionPrice: 250,
-                  units: 40,
-                  priceDate: sipCycle2,
-                ),
-                SipLot(
-                  date: sipCycle3,
-                  investedAmount: 10000,
-                  executionPrice: 260,
-                  units: 10000 / 260,
-                  priceDate: sipCycle3,
-                ),
-              ],
+              sipLots: paid,
             ),
-            createdAt: now,
-            updatedAt: now,
+            createdAt: now.millisecondsSinceEpoch,
+            updatedAt: now.millisecondsSinceEpoch,
           ),
         );
       });
+
+      Future<AssetEntity> storedAsset(String name) async =>
+          (await tester.runAsync(
+            () => container.assetRepository.getForPortfolio(portfolioId),
+          ))!.singleWhere((AssetEntity asset) => asset.name == name);
 
       final GlobalKey captureKey = GlobalKey();
       Future<void> saveShot(String filename) async {
@@ -193,6 +294,20 @@ void main() {
         }
       }
 
+      /// Opens the details of a holding from its row on Home.
+      Future<void> openDetails(String category, String name) async {
+        if (find.text(name).evaluate().isEmpty) {
+          await _tap(tester, find.text(category));
+        }
+        await _tap(tester, find.text(name));
+        expect(_key('holding-schedule-glance-card'), findsOneWidget);
+      }
+
+      Future<void> save(String action) async {
+        await _tap(tester, find.text(action));
+        await _tap(tester, _key('back-to-portfolio'));
+      }
+
       await tester.pumpWidget(
         RepaintBoundary(
           key: captureKey,
@@ -201,97 +316,166 @@ void main() {
       );
       await tester.pumpAndSettle(const Duration(seconds: 2));
 
-      // 1. Expand Mutual fund / ETF group on Home and inspect historical-priced SIP Glance + Reconcile!
-      await _tap(tester, find.text('Mutual fund / ETF'));
-      expect(find.text('Nifty 50 BeES SIP'), findsOneWidget);
-      await _tap(tester, find.text('Nifty 50 BeES SIP'));
-      expect(
-        find.byKey(const ValueKey<String>('holding-schedule-glance-card')),
-        findsOneWidget,
+      // 1. Add a Fixed Deposit made a year ago. The sheet invents no numbers.
+      final DateTime depositDay = addCalendarMonths(today, -12);
+      await _tap(tester, _key('add-holding'));
+      await _tap(tester, find.text('An asset'));
+      await _tap(tester, find.text('Stock'));
+      await _scrollTo(
+        tester,
+        find.text('Bank / deposit'),
+        list: find
+            .descendant(
+              of: find.byType(AlertDialog),
+              matching: find.byType(Scrollable),
+            )
+            .last,
       );
-      expect(find.text('SIP invested'), findsOneWidget);
-      expect(find.text('SIP market value'), findsOneWidget);
-      expect(find.text('SIP gain / loss'), findsOneWidget);
-      await saveShot('issue86_sip_glance_midnight.png');
+      await _tap(tester, find.text('Bank / deposit'));
+      await _enter(tester, 'Name', _deposit);
+      await _openSheet(tester, 'Deposit schedule');
+      for (final String label in <String>[
+        'Deposit amount',
+        'Interest (% p.a.)',
+        'Duration (optional)',
+      ]) {
+        expect(_typed(tester, label), isEmpty, reason: label);
+      }
+      expect(tester.widget<FilledButton>(_apply).onPressed, isNull);
+      await _enter(tester, 'Deposit amount', '500000');
+      await _pickDate(tester, 'Deposit date', depositDay);
+      await _enter(tester, 'Interest (% p.a.)', '7.25');
+      await _enter(tester, 'Duration (optional)', '24');
+      // What a bank prints for 24 months at 7.25%, compounded quarterly.
+      final String atMaturity = _rupees(577269.77);
+      expect(_figures(tester)['At maturity'], atMaturity);
+      await saveShot('schedule_deposit_sheet.png');
+      await _tap(tester, _apply);
+      expect(_typed(tester, 'Deposit amount'), '500000');
+      await save('Save asset');
 
-      // Reconcile broker units via the Glance action
-      await _tap(
-        tester,
-        find.byKey(const ValueKey<String>('reconcile-sip-units-button')),
+      final AssetEntity deposit = await storedAsset(_deposit);
+      expect(deposit.manualValue, 500000);
+      expect(
+        deposit.schedule,
+        HoldingSchedule(
+          type: ScheduleType.fixedDeposit,
+          startDate: formatIsoDate(depositDay),
+          annualRatePercent: 7.25,
+          durationValue: 24,
+        ),
       );
-      expect(find.text('Reconcile actual units'), findsOneWidget);
-      await _tap(
-        tester,
-        find.byKey(const ValueKey<String>('confirm-reconcile-sip-units')),
+      final double reached = deposit.value;
+      expect(reached, greaterThan(500000));
+      final String interest = '+${_rupees(reached - 500000)}';
+      await openDetails('Bank / deposit', _deposit);
+      expect(
+        tester.widget<Text>(_key('holding-glance-headline-value')).data,
+        _rupees(reached),
       );
+      expect(_figures(tester), <String, String>{
+        'Deposit amount': _rupees(500000),
+        'Interest so far': interest,
+        'At maturity': atMaturity,
+      });
+      await saveShot('schedule_deposit_details.png');
+      await _tap(tester, _key('close-holding-details'));
+      expect(find.text('FD · 7.25% p.a. · $interest'), findsOneWidget);
+
+      // 2. Raise the SIP. What was paid before stays as it was.
+      await openDetails('Mutual fund / ETF', _sip);
+      expect(_figures(tester)['Invested'], _rupees(30000));
+      await _tap(tester, find.text('Edit asset'));
+      await _openSheet(tester, 'SIP schedule');
+      expect(_typed(tester, 'SIP amount'), '10000');
+      await _enter(tester, 'SIP amount', '15000');
+      expect(find.text('Use the new amount for'), findsOneWidget);
+      await _tap(tester, find.text('Future installments'));
+      expect(_figures(tester)['Invested'], _rupees(30000));
+      await saveShot('schedule_sip_new_amount.png');
+      await _tap(tester, _apply);
+      await save('Save asset');
+
+      final AssetEntity raised = await storedAsset(_sip);
+      expect(raised.quantity, 100);
+      expect(raised.schedule!.contributionAmount, 15000);
+      expect(raised.schedule!.sipLots, paid);
+
+      // 3. Correct its units. Only the next installment is left to show.
+      await openDetails('Mutual fund / ETF', _sip);
+      await _tap(tester, _key('correct-units-button'));
+      expect(find.text('SIP units (3)'), findsOneWidget);
+      await _enter(tester, 'Total units held', '230.5');
+      await _tap(tester, _key('confirm-correct-units'));
+      await _waitFor(tester, find.text('Updated $_sip to 230.5 units.'));
       ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first))
           .clearSnackBars();
       await tester.pumpAndSettle();
 
-      // 2. Add a Fixed Deposit via AssetEditScreen -> Builder Sheet -> Save!
-      await _tap(tester, find.text('Add holding'));
-      await _tap(tester, find.text('An asset'));
-      await _tap(tester, find.text('Stock'));
-      await _tap(tester, find.text('Bank / deposit'));
-      await _enter(tester, 'Value', '500000');
-      await _enter(tester, 'Name', 'HDFC Term FD');
-      await _tap(
-        tester,
-        find.byKey(const ValueKey<String>('schedule-entry-tile')),
-      );
-      expect(find.text('Deposit schedule'), findsOneWidget);
-      await saveShot('issue86_fd_builder_midnight.png');
-      await _tap(
-        tester,
-        find.byKey(const ValueKey<String>('apply-schedule-button')),
-      );
-      expect(find.text('Deposit principal'), findsOneWidget);
-      await _tap(tester, find.text('Save asset'));
-      await _tap(
-        tester,
-        find.byKey(const ValueKey<String>('back-to-portfolio')),
-      );
+      final AssetEntity corrected = await storedAsset(_sip);
+      expect(corrected.quantity, 230.5);
+      expect(corrected.schedule!.reconciledDate, formatIsoDate(today));
+      expect(corrected.schedule!.sipLots, isEmpty);
+      await openDetails('Mutual fund / ETF', _sip);
+      expect(_figures(tester), <String, String>{
+        'Next SIP': _shown(addCalendarMonths(latestSip, 1)),
+      });
+      await saveShot('schedule_sip_corrected.png');
+      await _tap(tester, _key('close-holding-details'));
 
-      final List<AssetEntity> afterAssets = (await tester.runAsync(
-        () => container.assetRepository.getForPortfolio(portfolioId),
-      ))!;
-      final AssetEntity savedFd = afterAssets.firstWhere(
-        (AssetEntity a) => a.name == 'HDFC Term FD',
-      );
-      expect(savedFd.schedule?.type, ScheduleType.fixedDeposit);
-
-      // 3. Add a Loan with EMI Schedule via LiabilityEditScreen -> Builder Sheet -> Save!
-      await _tap(tester, find.text('Add holding'));
+      // 4. Add a loan with an EMI.
+      await _tap(tester, _key('add-holding'));
       await _tap(tester, find.text('A liability'));
-      await _enter(tester, 'Outstanding amount', '1200000');
-      await _enter(tester, 'Name', 'Home Loan EMI');
-      await _tap(
-        tester,
-        find.byKey(const ValueKey<String>('schedule-entry-tile')),
-      );
-      expect(find.text('Loan EMI schedule'), findsOneWidget);
-      await saveShot('issue86_loan_builder_midnight.png');
-      await _tap(
-        tester,
-        find.byKey(const ValueKey<String>('apply-schedule-button')),
-      );
-      expect(find.text('Outstanding principal'), findsOneWidget);
-      await _tap(tester, find.text('Save liability'));
-      await _tap(
-        tester,
-        find.byKey(const ValueKey<String>('back-to-portfolio')),
-      );
+      await _enter(tester, 'Name', _loan);
+      await _openSheet(tester, 'EMI repayment schedule');
+      await _enter(tester, 'Outstanding principal', '1200000');
+      await _enter(tester, 'Monthly EMI', '15000');
+      await _enter(tester, 'Time left', '120');
+      expect(_figures(tester)['Next EMI'], _shown(addCalendarMonths(today, 1)));
+      await saveShot('schedule_loan_sheet.png');
+      await _tap(tester, _apply);
+      expect(_typed(tester, 'Outstanding principal'), '1200000');
+      await save('Save liability');
 
-      final List<LiabilityEntity> afterLiabs = (await tester.runAsync(
+      final LiabilityEntity loan = (await tester.runAsync(
         () => container.liabilityRepository.getForPortfolio(portfolioId),
-      ))!;
-      final LiabilityEntity savedLoan = afterLiabs.firstWhere(
-        (LiabilityEntity l) => l.name == 'Home Loan EMI',
+      ))!.single;
+      expect(loan.name, _loan);
+      expect(loan.amount, 1200000);
+      expect(
+        loan.schedule,
+        HoldingSchedule(
+          type: ScheduleType.loanEmi,
+          startDate: formatIsoDate(today),
+          durationValue: 120,
+          emiAmount: 15000,
+        ),
       );
-      expect(savedLoan.schedule?.type, ScheduleType.loanEmi);
-      await _tap(tester, find.text('Liabilities').last);
       await _tap(tester, find.text('Loan'));
-      await saveShot('issue86_home_liabilities_midnight.png');
+      expect(find.text('120 months left'), findsOneWidget);
+      await saveShot('schedule_home_loan.png');
+
+      // 5. Stop the deposit. It is worth what it had reached, not what was paid.
+      await _tap(
+        tester,
+        find.descendant(
+          of: _key('home-section-toggle'),
+          matching: find.text('Assets'),
+        ),
+      );
+      await openDetails('Bank / deposit', _deposit);
+      await _tap(tester, find.text('Edit asset'));
+      await _openSheet(tester, 'Deposit schedule');
+      await _tap(tester, find.text('Stop schedule, keep today’s value'));
+      expect(double.parse(_typed(tester, 'Value')), closeTo(reached, 0.005));
+      await saveShot('schedule_deposit_stopped.png');
+      await save('Save asset');
+
+      final AssetEntity stopped = await storedAsset(_deposit);
+      expect(stopped.schedule, isNull);
+      expect(stopped.manualValue, closeTo(reached, 0.005));
+      await _waitFor(tester, find.text(_rupees(reached)).first);
+      expect(find.textContaining('FD · '), findsNothing);
     },
   );
 }
