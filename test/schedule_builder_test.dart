@@ -944,6 +944,24 @@ void main() {
       );
       await _pickDate(tester, 'SIP start date', '04/05/2026');
       expect(_pastIncluded(tester), isTrue);
+      // Nor for a saved one that has yet to start.
+      const HoldingSchedule upcoming = HoldingSchedule(
+        type: ScheduleType.sip,
+        startDate: '2027-01-05',
+        contributionAmount: 15000,
+      );
+      await reopen(upcoming, saved: upcoming);
+      await _pickDate(tester, 'SIP start date', '04/05/2026');
+      expect(_pastIncluded(tester), isTrue);
+      expect(_value(tester), '₹30,000');
+
+      // An answer given on 4 December does not cover the 5th.
+      await reopen(started.copyWith(reconciledDate: '2026-12-04'));
+      expect(
+        find.text('Only installments after Dec 4, 2026 are added.'),
+        findsOneWidget,
+      );
+      expect(_value(tester), '₹45,000');
 
       // Set up again after stopping a SIP that had been corrected in October.
       await reopen(
