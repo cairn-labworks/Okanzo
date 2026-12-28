@@ -31,6 +31,7 @@ class HoldingGlanceDialog extends StatelessWidget {
     this.isConversionApproximate = false,
     this.portfolioSectionTotal,
     this.isSectionTotalApproximate = false,
+    this.asOf,
     this.status,
     this.notice,
     this.canClose = true,
@@ -52,6 +53,10 @@ class HoldingGlanceDialog extends StatelessWidget {
   final bool isConversionApproximate;
   final double? portfolioSectionTotal;
   final bool isSectionTotalApproximate;
+
+  /// The day [convertedValue] and [portfolioSectionTotal] are for, so that the
+  /// holding is evaluated on that day too. Defaults to today.
+  final DateTime? asOf;
   final String? status;
   final Widget? notice;
   final bool canClose;
@@ -66,6 +71,7 @@ class HoldingGlanceDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final AssetEntity? asset = this.asset;
     final LiabilityEntity? liability = this.liability;
+    final DateTime day = asOf ?? DateTime.now();
     final bool isAsset = asset != null;
     final int portfolioId = asset?.portfolioId ?? liability!.portfolioId;
     final String name = asset?.displayName ?? liability!.name;
@@ -84,7 +90,10 @@ class HoldingGlanceDialog extends StatelessWidget {
         ? 'Price pending'.tr(context)
         : hideBalances
         ? CurrencyUtil.masked(currency)
-        : CurrencyUtil.format(asset?.value ?? liability!.value, currency);
+        : CurrencyUtil.format(
+            asset?.valueAt(day) ?? liability!.valueAt(day),
+            currency,
+          );
 
     final List<(String, String)> detailRows = <(String, String)>[
       ('Type'.tr(context), typeLabel),
@@ -97,7 +106,7 @@ class HoldingGlanceDialog extends StatelessWidget {
         ('Ticker'.tr(context), asset.symbol!.trim()),
       if (isAsset && asset.type.isMarketLinked && asset.quantity != null)
         () {
-          final ScheduleValuation? sipEval = asset.evaluateSchedule();
+          final ScheduleValuation? sipEval = asset.evaluateSchedule(asOf: day);
           if (sipEval != null &&
               sipEval.type == ScheduleType.sip &&
               !sipEval.hasError) {
@@ -171,7 +180,8 @@ class HoldingGlanceDialog extends StatelessWidget {
                 !asset.useTotalValue &&
                 !asset.customPrice));
     final ScheduleValuation? scheduleVal =
-        asset?.evaluateSchedule() ?? liability?.evaluateSchedule();
+        asset?.evaluateSchedule(asOf: day) ??
+        liability?.evaluateSchedule(asOf: day);
     final bool hasActiveSchedule = scheduleVal != null && !scheduleVal.hasError;
     final String sourceCore = hasActiveSchedule
         ? switch (scheduleVal.type) {

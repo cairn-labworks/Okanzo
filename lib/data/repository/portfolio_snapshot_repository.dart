@@ -151,6 +151,7 @@ class PortfolioSnapshotRepository {
       liabilities: liabilities,
       baseCurrency: baseCurrency,
       converter: converter,
+      asOf: now,
     );
 
     if (summary.hasApproximateConversions ||

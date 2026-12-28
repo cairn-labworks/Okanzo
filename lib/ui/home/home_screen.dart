@@ -59,6 +59,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   HomeViewModel? _viewModel;
+  late final AppLifecycleListener _lifecycleListener;
   bool _showAssets = true;
   bool _filterOpen = false;
   String _filterQuery = '';
@@ -76,6 +77,14 @@ class _HomeScreenState extends State<HomeScreen> {
       ValueNotifier<Set<String>>(<String>{});
 
   @override
+  void initState() {
+    super.initState();
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () => _viewModel?.onAppResumed(),
+    );
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_viewModel != null) return;
@@ -87,6 +96,7 @@ class _HomeScreenState extends State<HomeScreen> {
       liabilityRepository: container.liabilityRepository,
       fxRepository: container.fxRepository,
       snapshotRepository: container.snapshotRepository,
+      clock: container.clock,
     )..addListener(_onViewModelChanged);
   }
 
@@ -162,6 +172,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _lifecycleListener.dispose();
     _viewModel?.removeListener(_onViewModelChanged);
     _viewModel?.dispose();
     _filterController.dispose();
@@ -305,6 +316,7 @@ class _HomeScreenState extends State<HomeScreen> {
       isConversionApproximate: line.isConversionApproximate,
       portfolioSectionTotal: state.summary.totalAssets,
       isSectionTotalApproximate: state.hasApproximateAssetConversions,
+      asOf: state.asOf,
     );
     if (!mounted) return;
     if (action == HoldingDetailsAction.edit) {
@@ -368,6 +380,7 @@ class _HomeScreenState extends State<HomeScreen> {
       isConversionApproximate: line.isConversionApproximate,
       portfolioSectionTotal: state.summary.totalLiabilities,
       isSectionTotalApproximate: state.hasApproximateLiabilityConversions,
+      asOf: state.asOf,
     );
     if (!mounted) return;
     if (action == HoldingDetailsAction.edit) {
@@ -682,6 +695,7 @@ class _HomeContent extends StatelessWidget {
                 unitsLabel: 'units'.tr(context),
                 hideBalances: state.hideBalances,
                 localize: (label) => label.tr(context),
+                asOf: state.asOf,
               ),
               amount: !line.asset.isPriced
                   ? 'Price pending'.tr(context)
@@ -749,6 +763,7 @@ class _HomeContent extends StatelessWidget {
                 group.baseCurrency,
                 hideBalances: state.hideBalances,
                 localize: (label) => label.tr(context),
+                asOf: state.asOf,
               ),
               amount: state.hideBalances
                   ? CurrencyUtil.maskShort

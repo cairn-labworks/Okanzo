@@ -248,6 +248,9 @@ class _Container extends Fake implements AppContainer {
   final SettingsRepository settingsRepository;
 
   @override
+  DateTime Function() get clock => DateTime.now;
+
+  @override
   final StockSearchService stockSearchService;
 }
 
