@@ -2178,15 +2178,16 @@ const ScheduleEngine = (() => {
     const upcoming=daysDiff(startDate,asOfIso)<0;
     const matured=Boolean(maturityDate&&daysDiff(maturityDate,asOfIso)>=0);
     const elapsed=upcoming?0:matured?months/12:yearsBetween(startDate,asOfIso);
-    const horizon=maturityDate?months/12:elapsed+1; // an open-ended deposit looks one year ahead of today
+    // An open-ended deposit looks one year ahead of today, even before it has started.
+    const horizon=maturityDate?months/12:yearsBetween(startDate,addMonths(asOfIso,12));
     const valueAfter=years=>compound(principal,ratePct,comp,years);
     const currentValue=valueAfter(elapsed);
     return {
       active:true,kind:'fd',principal,currentValue,interestEarned:Math.max(0,currentValue-principal),
       ratePct,compounding:comp,startDate,maturityDate,maturityValue:valueAfter(horizon),durationMonths:months,
       progress:maturityDate?Math.min(1,elapsed/horizon):null,matured,upcoming,
-      curvePoints:Array.from({length:25},(_,i)=>({frac:i/24,val:valueAfter(horizon*i/24)})),
-      curveEndDate:maturityDate,todayFrac:Math.min(1,elapsed/horizon)
+      curvePoints:horizon>0?Array.from({length:25},(_,i)=>({frac:i/24,val:valueAfter(horizon*i/24)})):[],
+      curveEndDate:maturityDate,todayFrac:horizon>0?Math.min(1,elapsed/horizon):0
     };
   }
 
@@ -3970,7 +3971,7 @@ function calculation() {
   const d=draft(),s=draftSched();
   if(draftScheduleActive()){
     const ev=evalDraftSchedule();
-    return ev.error?`<span style="color:var(--danger)">${escapeHTML(ev.message||'Check schedule details')}</span>`:escapeHTML(scheduleCaption(ev,d));
+    return escapeHTML(scheduleCaption(ev,d)); // empty while something is missing or wrong: the tile says what
   }
   if(market()) return !d.symbol?'Choose a listing to get an estimate.':d.price===null?'A quote is needed to calculate the value.':`${escapeHTML(d.quantity||'0')} × ${rawMoney(d.price,d.currency,2)}${guidedTour.active?'':' · simulated quote'}`;
   if(metals()&&d.useTotalValue) return `Your total estimate or appraisal in ${escapeHTML(d.currency)}`;
@@ -4076,12 +4077,12 @@ function scheduleCurve(ev,isLiab) {
 
 function renderScheduleSectionInEditor() {
   if(!draftSupportsSchedule())return '';
-  const d=draft(),meta=scheduleTypeCopy(state.kind,d.type),active=draftScheduleActive();
+  const d=draft(),meta=scheduleTypeCopy(state.kind,d.type),active=draftScheduleActive(),ev=active?evalDraftSchedule():null;
   return `<button type="button" class="sched-entry-tile${active?' is-configured':''}${meta.isLiab?' is-liab':''}" data-action="open-schedule-sheet">
     <span class="tile-icon${meta.isLiab?' is-liab':''}" style="width:36px;height:36px">${icon(meta.icon)}</span>
     <span class="grow">
       <strong>${meta.title}${active?'':' <span class="muted" style="font-weight:400">(optional)</span>'}</strong>
-      <small class="tabular">${escapeHTML(active?scheduleSummary(evalDraftSchedule(),d.currency):meta.subtitle)}</small>
+      <small class="tabular" data-live="sched-summary"${ev?.message?' style="color:var(--danger)"':''}>${escapeHTML(active?scheduleSummary(ev,d.currency):meta.subtitle)}</small>
     </span>
     <span class="sched-tile-trail">${active?'Edit':'Add'}${icon('next','dir-flip')}</span>
   </button>`;
@@ -4161,6 +4162,16 @@ function scheduleInputs(d,s) {
     +`<button type="button" class="inline-button is-liab" style="margin:-6px 0 12px" data-action="set-sched-prop" data-prop="loanInputMode" data-value="${rateMode?'emi':'rate'}">${rateMode?'Enter EMI instead':'Enter rate instead'}</button>`;
 }
 
+// Past prices load by themselves. Only the wait and a failure are mentioned.
+let sipPricesTimer=0;
+function sipPricesLoading() {
+  const s=draftSched(),dates=[draft().symbol,s.startDate,s.frequency,sipIncludedThrough()].join('|');
+  if(state.connection!=='online'||state.sipPricesFor===dates)return false;
+  clearTimeout(sipPricesTimer);
+  sipPricesTimer=setTimeout(()=>{state.sipPricesFor=dates;if(state.scheduleSheetOpen)updateLive();},900);
+  return true;
+}
+
 // Everything that depends on what has been typed so far. Re-rendered on each keystroke.
 function scheduleBelow() {
   const d=draft(),s=draftSched(),ev=evalDraftSchedule(),ready=schedSheetReady(),isLiab=s.mode==='loanEmi';
@@ -4176,6 +4187,7 @@ function scheduleBelow() {
     html+=`<div class="field"><span>Use the new amount for</span><div class="sched-mode-strip" role="group" aria-label="Use the new amount for">
       ${[['next','Future installments'],['all','All installments']].map(([k,label])=>`<button type="button" data-action="set-sched-prop" data-prop="amountFrom" data-value="${k}" aria-pressed="${s.amountFrom===k}">${label}</button>`).join('')}</div></div>`;
   }
+  if(ready&&s.mode==='sip'&&ev.pendingCount&&d.symbol&&sipPricesLoading())html+='<p class="subtle" style="margin:0 0 10px">Getting past prices…</p>';
   if(ready&&s.mode==='sip'&&ev.pendingCount&&d.symbol&&state.connection!=='online'){
     html+=`<div class="banner warning" style="margin:0 0 12px">${icon('info')}<span>Past prices unavailable. Using the latest price for now. <button type="button" class="inline-button" style="min-height:0" data-action="retry-sip-prices">Retry</button></span></div>`;
   }
@@ -4406,7 +4418,7 @@ function holdingGlanceContent(holding,{status,notice='',action,lesserActions}) {
   const secTotal=state.holdings.filter(h=>h.portfolio===holding.portfolio&&h.kind===holding.kind&&h.priced).reduce((s,h)=>s+convertTo(effectiveHoldingAmount(h),h.currency),0);
   const shareRatio=holding.priced&&secTotal>0?convertTo(effAmt,holding.currency)/secTotal:null;
   const provenance=ev.active&&!ev.error
-    ?(ev.kind==='sip'?(holding.priced?'Market quote + SIP':'SIP · Quote pending'):'Calculated from schedule')
+    ?(ev.kind==='sip'?`Market quote + SIP${holding.priced?'':' · Price pending'}`:'Calculated from schedule')
     :(type.mode==='market'?(holding.priced?'Market quote · 18m ago':'Quote pending'):(type.mode==='metal'&&!holding.useTotalValue&&!holding.customPrice?'Market quote · 18m ago':'Manual valuation · Saved'));
   const rows=[['Portfolio',holding.portfolio],['Type',type.label],['Currency',holding.currency]];
   if(holding.quoteName&&holding.customName?.trim()) rows.push(['Market listing',holding.quoteName]);
@@ -4837,6 +4849,8 @@ function render(keepScroll=false) {
 function updateLive() {
   document.querySelectorAll('[data-live="amount"]').forEach(n=>{n.textContent=estimateValue();});
   document.querySelectorAll('[data-live="calculation"]').forEach(n=>{n.innerHTML=calculation();});
+  const summary=draftScheduleActive()&&document.querySelector('[data-live="sched-summary"]');
+  if(summary){const ev=evalDraftSchedule();summary.textContent=scheduleSummary(ev,draft().currency);summary.style.color=ev.message?'var(--danger)':'';}
   if(state.scheduleSheetOpen){
     const ready=schedSheetReady(),errors=schedSheetErrors(),live=key=>document.querySelector(`[data-live="${key}"]`);
     live('sched-below').innerHTML=scheduleBelow();
