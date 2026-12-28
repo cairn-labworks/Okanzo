@@ -186,7 +186,7 @@ List<ScheduleFigure> scheduleFigures(
           ScheduleTone.positive,
         ),
         figure(
-          valuation.maturityOrPayoffDate == null ? 'In 1 year' : 'At maturity',
+          valuation.endDate == null ? 'In 1 year' : 'At maturity',
           money(valuation.maturityValue ?? valuation.currentValue),
         ),
       ];

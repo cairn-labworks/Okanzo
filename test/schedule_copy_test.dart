@@ -24,6 +24,7 @@ ScheduleValuation _fixedDeposit({
   asOf: asOf,
 );
 
+/// ₹10,000 a month for 36 months at 6.7% compounded quarterly, from 1 Oct 2025.
 const HoldingSchedule _recurringTerms = HoldingSchedule(
   type: ScheduleType.recurringDeposit,
   startDate: '2025-10-01',
@@ -31,30 +32,20 @@ const HoldingSchedule _recurringTerms = HoldingSchedule(
   durationValue: 36,
 );
 
-const ScheduleValuation _runningRecurringDeposit = ScheduleValuation(
-  type: ScheduleType.recurringDeposit,
-  currentValue: 156512,
-  principalOrInvested: 150000,
-  interestOrGain: 6512,
-  annualRatePercent: 6.7,
-  maturityOrPayoffDate: '2028-10-01',
-  maturityValue: 399760,
-  nextEventDate: '2027-01-01',
-  completedCount: 15,
-  totalCount: 36,
+ScheduleValuation _recurringDeposit({required DateTime asOf}) =>
+    ScheduleCalculator.evaluateRecurringDeposit(
+      installmentAmount: 10000,
+      schedule: _recurringTerms,
+      asOf: asOf,
+    );
+
+/// After fifteen installments.
+final ScheduleValuation _runningRecurringDeposit = _recurringDeposit(
+  asOf: DateTime.utc(2026, 12),
 );
 
-const ScheduleValuation _maturedRecurringDeposit = ScheduleValuation(
-  type: ScheduleType.recurringDeposit,
-  currentValue: 399760,
-  principalOrInvested: 360000,
-  interestOrGain: 39760,
-  annualRatePercent: 6.7,
-  maturityOrPayoffDate: '2028-10-01',
-  maturityValue: 399760,
-  completedCount: 36,
-  totalCount: 36,
-  isCompleted: true,
+final ScheduleValuation _maturedRecurringDeposit = _recurringDeposit(
+  asOf: DateTime.utc(2029),
 );
 
 /// ₹15,000 a month from 5 Apr 2026, each past installment bought at ₹250.
@@ -217,7 +208,7 @@ void main() {
           'INR',
           _english,
         ),
-        'RD · 15 of 36 paid · +₹6,512',
+        'RD · 15 of 36 paid · +₹5,973',
       );
     });
 
@@ -238,7 +229,7 @@ void main() {
           'INR',
           _english,
         ),
-        'RD · Matured · +₹39,760',
+        'RD · Matured · +₹39,492',
       );
     });
 
@@ -318,7 +309,7 @@ void main() {
         caption(_fixedDeposit(asOf: DateTime.utc(2026, 12, 9))),
         '₹500,000 + ₹37,248 interest',
       );
-      expect(caption(_runningRecurringDeposit), '₹150,000 + ₹6,512 interest');
+      expect(caption(_runningRecurringDeposit), '₹150,000 + ₹5,973 interest');
     });
 
     test('a SIP shows all its units and the price they are valued at', () {
@@ -390,17 +381,17 @@ void main() {
         _figures(_runningRecurringDeposit, _recurringTerms, details: true),
         <String>[
           'Deposited so far: ₹150,000',
-          'Interest so far: +₹6,512 (positive)',
+          'Interest so far: +₹5,973 (positive)',
           'Next deposit: on 2027-01-01',
-          'At maturity: ₹399,760',
+          'At maturity: ₹399,492',
         ],
       );
       expect(
         _figures(_maturedRecurringDeposit, _recurringTerms, details: true),
         <String>[
           'Deposited so far: ₹360,000',
-          'Interest so far: +₹39,760 (positive)',
-          'At maturity: ₹399,760',
+          'Interest so far: +₹39,492 (positive)',
+          'At maturity: ₹399,492',
         ],
       );
     });
@@ -567,7 +558,7 @@ void main() {
         'INR',
         japanese,
       ),
-      '積立預金 · 36回中15回積立済み · +₹6,512',
+      '積立預金 · 36回中15回積立済み · +₹5,973',
     );
     expect(
       scheduleCaption(
