@@ -143,8 +143,6 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
     FocusScope.of(context).unfocus();
     final ScheduleBuilderResult? result = await showScheduleBuilderSheet(
       context,
-      isAsset: false,
-      liabilityType: form.type,
       currency: form.currency,
       baseAmountText: form.amount,
       initialSchedule: form.schedule,

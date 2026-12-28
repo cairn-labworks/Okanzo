@@ -130,15 +130,20 @@ Future<bool> confirmHoldingDeletion(
       false;
 }
 
+/// Asks before leaving a page while it is [dirty], whichever way back is used.
 class HoldingEditorGuard extends StatefulWidget {
   const HoldingEditorGuard({
     required this.dirty,
     required this.onDiscard,
     required this.child,
+    this.message = 'This holding has not been saved.',
     super.key,
   });
 
   final bool dirty;
+
+  /// What would be lost, in English; it is translated here.
+  final String message;
   final VoidCallback onDiscard;
   final Widget child;
 
@@ -151,7 +156,11 @@ class HoldingEditorGuardState extends State<HoldingEditorGuard> {
   bool _confirming = false;
   DialogRoute<bool>? _confirmationRoute;
 
-  Future<void> close({DialogRoute<void>? confirmationAfterClose}) async {
+  /// Leaves without asking, handing [result] to whoever opened the page.
+  Future<void> close({
+    DialogRoute<void>? confirmationAfterClose,
+    Object? result,
+  }) async {
     if (_leaving) return;
     final DialogRoute<bool>? confirmation = _confirmationRoute;
     if (confirmation != null && confirmation.isActive) {
@@ -171,7 +180,7 @@ class HoldingEditorGuardState extends State<HoldingEditorGuard> {
       // Remove the editor before the translucent confirmation is painted.
       navigator.removeRoute(editor);
     } else {
-      navigator.pop();
+      navigator.pop(result);
     }
   }
 
@@ -182,7 +191,7 @@ class HoldingEditorGuardState extends State<HoldingEditorGuard> {
       context: context,
       builder: (BuildContext context) => AlertDialog(
         title: Text('Discard changes?'.tr(context)),
-        content: Text('This holding has not been saved.'.tr(context)),
+        content: Text(widget.message.tr(context)),
         actions: <Widget>[
           TextButton(
             autofocus: true,

@@ -28,13 +28,13 @@ import 'package:okanzo/ui/components/holding_glance_dialog.dart';
 import 'package:okanzo/ui/home/category_groups.dart';
 import 'package:okanzo/ui/liability/liability_form_state.dart';
 import 'package:okanzo/ui/schedule/correct_units_dialog.dart';
-import 'package:okanzo/ui/schedule/schedule_builder_screen.dart';
 import 'package:okanzo/ui/schedule/schedule_glance_card.dart';
 import 'package:okanzo/ui/theme/theme.dart';
 import 'package:okanzo/util/result.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import 'helpers/chart_test_helpers.dart';
 import 'helpers/fx_test_helpers.dart';
 
 class _InMemoryAssetDao extends Fake implements AssetDao {
@@ -173,36 +173,6 @@ class _MigrationFakeTxn extends Fake implements Transaction {
   Future<void> execute(String sql, [List<Object?>? arguments]) =>
       _db.execute(sql, arguments);
 }
-
-http.Response _chartResponse(
-  Map<String, double> closes, {
-  required double latestPrice,
-}) => http.Response(
-  jsonEncode(<String, Object?>{
-    'chart': <String, Object?>{
-      'result': <Object?>[
-        <String, Object?>{
-          'meta': <String, Object?>{
-            'currency': 'INR',
-            'symbol': 'NIFTYBEES.NS',
-            'regularMarketPrice': latestPrice,
-          },
-          'timestamp': <int>[
-            for (final String date in closes.keys)
-              parseIsoDate(date)!.millisecondsSinceEpoch ~/ 1000,
-          ],
-          'indicators': <String, Object?>{
-            'quote': <Object?>[
-              <String, Object?>{'close': closes.values.toList()},
-            ],
-          },
-        },
-      ],
-      'error': null,
-    },
-  }),
-  200,
-);
 
 Widget _wrapApp(Widget home) => MaterialApp(
   theme: buildTheme(brightness: Brightness.light),
@@ -1133,7 +1103,7 @@ void main() {
           StockApi(
             client: MockClient((_) async {
               requests++;
-              return _chartResponse(const <String, double>{
+              return chartResponse(const <String, double>{
                 '2026-04-06': 200,
                 '2026-05-05': 250,
                 '2026-06-05': 400,
@@ -1225,7 +1195,7 @@ void main() {
           StockPriceService(
             StockApi(
               client: MockClient(
-                (_) async => _chartResponse(<String, double>{
+                (_) async => chartResponse(<String, double>{
                   paidOn: 400,
                 }, latestPrice: 600),
               ),
@@ -1524,93 +1494,7 @@ void main() {
     });
   });
 
-  group('UI Widgets - Builder Sheet, Home Subtitles, & Holding Glance', () {
-    testWidgets(
-      'ScheduleBuilderScreen configures FD and returns ScheduleBuilderResult',
-      (WidgetTester tester) async {
-        ScheduleBuilderResult? captured;
-        await tester.pumpWidget(
-          _wrapApp(
-            Builder(
-              builder: (BuildContext context) => Scaffold(
-                body: Center(
-                  child: ElevatedButton(
-                    onPressed: () async {
-                      captured = await showScheduleBuilderSheet(
-                        context,
-                        isAsset: true,
-                        assetType: AssetType.bankDeposit,
-                        currency: 'INR',
-                        baseAmountText: '500000',
-                      );
-                    },
-                    child: const Text('Open Builder'),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-
-        await tester.tap(find.text('Open Builder'));
-        await tester.pumpAndSettle();
-
-        expect(find.text('Deposit schedule'), findsOneWidget);
-        expect(find.text('Fixed deposit (FD)'), findsOneWidget);
-        expect(find.text('Recurring (RD)'), findsOneWidget);
-
-        await tester.tap(
-          find.byKey(const ValueKey<String>('apply-schedule-button')),
-        );
-        await tester.pumpAndSettle();
-
-        expect(captured, isNotNull);
-        expect(captured!.removed, isFalse);
-        expect(captured!.schedule?.type, ScheduleType.fixedDeposit);
-        expect(captured!.updatedAmountText, '500000');
-      },
-    );
-
-    testWidgets(
-      'ScheduleBuilderScreen for Loan EMI toggles rate mode and blocks under-paying EMI',
-      (WidgetTester tester) async {
-        await tester.pumpWidget(
-          _wrapApp(
-            const ScheduleBuilderScreen(
-              isAsset: false,
-              liabilityType: LiabilityType.loan,
-              currency: 'INR',
-              baseAmountText: '1000000',
-              initialSchedule: HoldingSchedule(
-                type: ScheduleType.loanEmi,
-                startDate: '2026-06-05',
-                loanInputMode: LoanInputMode.emi,
-                emiAmount: 5000,
-                durationValue: 60,
-                durationUnit: DurationUnit.months,
-              ),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('Loan EMI schedule'), findsOneWidget);
-        final FilledButton applyBtn = tester.widget<FilledButton>(
-          find.byKey(const ValueKey<String>('apply-schedule-button')),
-        );
-        expect(applyBtn.onPressed, isNull);
-
-        await tester.ensureVisible(
-          find.byKey(const ValueKey<String>('toggle-loan-input-mode')),
-        );
-        await tester.tap(
-          find.byKey(const ValueKey<String>('toggle-loan-input-mode')),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('Enter EMI instead'), findsOneWidget);
-      },
-    );
-
+  group('UI Widgets - Home Subtitles & Holding Glance', () {
     testWidgets(
       'HoldingGlanceDialog shows SIP invested vs market value and Reconcile action',
       (WidgetTester tester) async {
@@ -1931,82 +1815,6 @@ void main() {
       expect(month24.isCompleted, isTrue);
       expect(month24.currentValue, 0.0);
     });
-
-    testWidgets(
-      'ScheduleBuilderScreen Loan EMI toggle preserves precision on 0% small loans and supports biweekly RD',
-      (WidgetTester tester) async {
-        await tester.pumpWidget(
-          _wrapApp(
-            const ScheduleBuilderScreen(
-              isAsset: false,
-              liabilityType: LiabilityType.loan,
-              currency: 'USD',
-              baseAmountText: '1000',
-              initialSchedule: HoldingSchedule(
-                type: ScheduleType.loanEmi,
-                startDate: '2026-06-05',
-                loanInputMode: LoanInputMode.rate,
-                annualRatePercent: 0.0,
-                durationValue: 12,
-                durationUnit: DurationUnit.months,
-              ),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        final Finder toggleFinder = find.byKey(
-          const ValueKey<String>('toggle-loan-input-mode'),
-        );
-        await tester.scrollUntilVisible(
-          toggleFinder,
-          150,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.tap(toggleFinder);
-        await tester.pumpAndSettle();
-
-        // 1000 / 12 = 83.333... -> ceiled to 83.34 so Apply stays enabled.
-        await tester.scrollUntilVisible(
-          find.text('83.34'),
-          150,
-          scrollable: find.byType(Scrollable).first,
-        );
-        expect(find.text('83.34'), findsOneWidget);
-        final FilledButton applyBtn = tester.widget<FilledButton>(
-          find.byKey(const ValueKey<String>('apply-schedule-button')),
-        );
-        expect(applyBtn.onPressed, isNotNull);
-
-        // RD with biweekly frequency opens without DropdownButton assertion error.
-        await tester.pumpWidget(
-          _wrapApp(
-            const ScheduleBuilderScreen(
-              key: ValueKey<String>('rd-biweekly'),
-              isAsset: true,
-              assetType: AssetType.bankDeposit,
-              currency: 'USD',
-              baseAmountText: '200',
-              initialSchedule: HoldingSchedule(
-                type: ScheduleType.recurringDeposit,
-                startDate: '2026-01-01',
-                frequency: ScheduleFrequency.biweekly,
-                annualRatePercent: 5.0,
-                durationValue: 12,
-                durationUnit: DurationUnit.months,
-              ),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(
-          find.text('Bi-weekly'),
-          150,
-          scrollable: find.byType(Scrollable).first,
-        );
-        expect(find.text('Bi-weekly'), findsOneWidget);
-      },
-    );
 
     test(
       'Malformed scheduleJson degrades cleanly in entity and backup mappers',

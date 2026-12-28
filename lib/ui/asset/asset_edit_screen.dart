@@ -300,7 +300,6 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
     FocusScope.of(context).unfocus();
     final ScheduleBuilderResult? result = await showScheduleBuilderSheet(
       context,
-      isAsset: true,
       assetType: form.type,
       currency: form.currency,
       baseAmountText: form.manualValue,
@@ -308,6 +307,7 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
       symbol: form.quoteSymbol,
       currentPrice: form.lastPrice,
       initialSchedule: form.schedule,
+      savedSchedule: viewModel.savedSchedule,
       assetRepository: AppScope.of(context).assetRepository,
     );
     if (!mounted || result == null) return;

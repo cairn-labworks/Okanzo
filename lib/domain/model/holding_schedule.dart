@@ -75,13 +75,13 @@ enum CompoundingFrequency {
 
 /// Unit for deposit duration, SIP duration, or loan tenure.
 enum DurationUnit {
-  months('MONTHS', 'Mo'),
-  years('YEARS', 'Yr');
+  months('MONTHS', 'months'),
+  years('YEARS', 'years');
 
-  const DurationUnit(this.storageName, this.shortLabel);
+  const DurationUnit(this.storageName, this.label);
 
   final String storageName;
-  final String shortLabel;
+  final String label;
 
   static DurationUnit fromName(Object? raw) {
     if (raw is String) {

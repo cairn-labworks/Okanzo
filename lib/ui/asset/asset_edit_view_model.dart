@@ -64,6 +64,19 @@ class AssetEditViewModel extends ChangeNotifier {
 
   AssetEditEvent? get event => _event;
 
+  /// The schedule in the database, or null without one. The prices it recorded
+  /// belong to the ticker and currency it was saved with, so they are left out
+  /// once either has changed.
+  HoldingSchedule? get savedSchedule {
+    final AssetEntity? stored = _loadedEntity;
+    if (stored == null) return null;
+    final AssetFormState saved = AssetFormState.fromEntity(stored);
+    return saved.quoteSymbol == _form.quoteSymbol &&
+            saved.currency == _form.currency
+        ? saved.schedule
+        : saved.schedule?.copyWith(sipLots: const <SipLot>[]);
+  }
+
   List<StockExchange> get preferredExchanges =>
       _settingsRepository.current.preferredExchanges;
 

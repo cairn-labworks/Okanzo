@@ -182,9 +182,11 @@ class _HoldingPortfolioLabelState extends State<HoldingPortfolioLabel> {
   );
 }
 
+/// The live value of a holding and the action that keeps it. The editors and
+/// the schedule sheet share it, so that the value never moves between them.
 class HoldingEditorFooter extends StatelessWidget {
   const HoldingEditorFooter({
-    required this.portfolioId,
+    this.portfolioId,
     required this.asset,
     required this.amount,
     required this.currency,
@@ -194,25 +196,61 @@ class HoldingEditorFooter extends StatelessWidget {
     this.priced = true,
     this.calculation,
     this.amountError,
+    this.actionLabel,
+    this.actionKey,
+    this.compact = false,
     super.key,
   });
 
   final bool asset;
-  final int portfolioId;
-  final double amount;
+  final int? portfolioId;
+
+  /// Null while there is nothing to calculate yet, which shows as a dash.
+  final double? amount;
   final String currency;
   final bool ready;
   final bool saving;
   final bool priced;
   final String? calculation;
   final String? amountError;
+
+  /// Replaces "Save asset" or "Save liability".
+  final String? actionLabel;
+  final Key? actionKey;
+
+  /// Keeps the value on one line. On a screen too short for the keyboard, this
+  /// footer and a field together, also leaves out the hint, and with large text
+  /// the calculation.
+  final bool compact;
   final VoidCallback onSave;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
-    final String? effectiveCalculation = amountError == null
+    final double? knownAmount = amountError == null ? amount : null;
+    final double textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final bool tight =
+        compact &&
+        MediaQuery.viewInsetsOf(context).bottom > 0 &&
+        MediaQuery.sizeOf(context).height < 720 * textScale;
+    final Widget value = Text(
+      knownAmount == null ? '—' : CurrencyUtil.format(knownAmount, currency),
+      key: ValueKey<String>(
+        asset ? 'asset-estimated-value' : 'liability-outstanding-amount',
+      ),
+      textAlign: TextAlign.end,
+      style: theme.textTheme.headlineSmall?.copyWith(
+        fontSize: 26,
+        height: 1.1,
+        letterSpacing: -0.65,
+        fontWeight: FontWeight.w600,
+        color: asset ? colors.primary : FinanceColors.of(context).negative,
+        fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+      ),
+    );
+    final String? effectiveCalculation =
+        knownAmount != null && !(tight && textScale > 1.3)
         ? (calculation ??
               (asset
                   ? (priced
@@ -236,18 +274,24 @@ class HoldingEditorFooter extends StatelessWidget {
           ),
           child: SafeArea(
             top: false,
-            minimum: const EdgeInsets.fromLTRB(24, 14, 24, 14),
+            minimum: tight
+                ? const EdgeInsets.fromLTRB(24, 8, 24, 10)
+                : const EdgeInsets.fromLTRB(24, 14, 24, 14),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 Container(
-                  padding: const EdgeInsets.only(top: 2, bottom: 13),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(color: colors.outlineVariant),
-                    ),
-                  ),
+                  padding: tight
+                      ? EdgeInsets.zero
+                      : const EdgeInsets.only(top: 2, bottom: 13),
+                  decoration: tight
+                      ? null
+                      : BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: colors.outlineVariant),
+                          ),
+                        ),
                   child: LayoutBuilder(
                     builder:
                         (
@@ -301,43 +345,27 @@ class HoldingEditorFooter extends StatelessWidget {
                               ),
                               child: BalanceVeilSwitch(
                                 valueKey:
-                                    '$asset|$currency|${amountError != null}',
+                                    '$asset|$currency|${knownAmount == null}',
                                 masked: false,
                                 alignment: AlignmentDirectional.centerEnd,
                                 travel: 0,
-                                child: Text(
-                                  amountError == null
-                                      ? CurrencyUtil.format(amount, currency)
-                                      : '—',
-                                  key: ValueKey<String>(
-                                    asset
-                                        ? 'asset-estimated-value'
-                                        : 'liability-outstanding-amount',
-                                  ),
-                                  textAlign: TextAlign.end,
-                                  style: theme.textTheme.headlineSmall
-                                      ?.copyWith(
-                                        fontSize: 26,
-                                        height: 1.1,
-                                        letterSpacing: -0.65,
-                                        fontWeight: FontWeight.w600,
-                                        color: asset
-                                            ? colors.primary
-                                            : FinanceColors.of(context)
-                                                  .negative,
-                                        fontFeatures: const <FontFeature>[
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                ),
+                                child: compact
+                                    ? FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment:
+                                            AlignmentDirectional.centerEnd,
+                                        child: value,
+                                      )
+                                    : value,
                               ),
                             ),
                           ],
                         ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: tight ? 8 : 12),
                 FilledButton(
+                  key: actionKey,
                   onPressed: !ready || saving ? null : onSave,
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(48, 50),
@@ -352,26 +380,31 @@ class HoldingEditorFooter extends StatelessWidget {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : Text(
-                          (asset ? 'Save asset' : 'Save liability').tr(context),
+                          actionLabel ??
+                              (asset ? 'Save asset' : 'Save liability').tr(
+                                context,
+                              ),
                         ),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  (amountError ??
-                          (!ready
-                              ? 'Complete the required fields with valid values.'
-                              : !priced
-                              ? 'Ready to save without a price; refresh when available.'
-                              : 'All required details are ready.'))
-                      .tr(context),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 10,
-                    height: 1.5,
-                    color: amountError == null
-                        ? colors.onSurfaceVariant
-                        : colors.error,
+                if (!tight) ...<Widget>[
+                  const SizedBox(height: 8),
+                  Text(
+                    (amountError ??
+                            (!ready
+                                ? 'Complete the required fields with valid values.'
+                                : !priced
+                                ? 'Ready to save without a price; refresh when available.'
+                                : 'All required details are ready.'))
+                        .tr(context),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 10,
+                      height: 1.5,
+                      color: amountError == null
+                          ? colors.onSurfaceVariant
+                          : colors.error,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
