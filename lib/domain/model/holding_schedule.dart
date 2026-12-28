@@ -611,8 +611,14 @@ class ScheduleCalculator {
     final bool matured = maturity != null && !today.isBefore(maturity);
     final DateTime effective = upcoming ? start : (matured ? maturity : today);
     final double elapsedMonths = _monthsBetween(start, effective);
-    final double horizonMonths = months?.toDouble() ?? elapsedMonths + 12;
-    final double elapsedShare = (elapsedMonths / horizonMonths).clamp(0.0, 1.0);
+    // Up to maturity or, without one, to this day next year. That leaves nothing
+    // for a deposit that starts even later.
+    final double horizonMonths =
+        months?.toDouble() ??
+        _monthsBetween(start, addCalendarMonths(today, 12));
+    final double elapsedShare = horizonMonths == 0
+        ? 0.0
+        : (elapsedMonths / horizonMonths).clamp(0.0, 1.0);
     double valueAfter(double elapsed) =>
         _compound(principal, ratePct, schedule.compounding, elapsed);
 
@@ -633,7 +639,7 @@ class ScheduleCalculator {
       isCompleted: matured,
       isUpcoming: upcoming,
       curvePoints: <CurvePoint>[
-        if (includeCurve)
+        if (includeCurve && horizonMonths > 0)
           for (int i = 0; i <= _curveSegments; i++)
             CurvePoint(
               fraction: i / _curveSegments,

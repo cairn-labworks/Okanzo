@@ -500,29 +500,56 @@ void main() {
     });
   });
 
-  test('an open-ended deposit looks one year ahead of today', () {
-    ScheduleValuation at(DateTime day) =>
+  test('an open-ended deposit looks one calendar year ahead of today', () {
+    ScheduleValuation evaluate(String start, DateTime day) =>
         ScheduleCalculator.evaluateFixedDeposit(
           principal: 500000,
-          schedule: const HoldingSchedule(
+          schedule: HoldingSchedule(
             type: ScheduleType.fixedDeposit,
-            startDate: '2023-12-28',
+            startDate: start,
             annualRatePercent: 7.25,
           ),
           asOf: day,
           includeCurve: true,
         );
-    final ScheduleValuation afterThreeYears = at(DateTime.utc(2026, 12, 28));
-
-    expect(
-      afterThreeYears.maturityValue,
-      closeTo(at(DateTime.utc(2027, 12, 28)).currentValue, 1e-6),
-    );
-    expect(
-      afterThreeYears.curvePoints.last.value,
-      afterThreeYears.maturityValue,
-    );
-    expect(afterThreeYears.todayFraction, closeTo(36 / 48, 1e-9));
+    for (final (String start, String day, double today, double inAYear)
+        in <(String, String, double, double)>[
+          // Three years old, and half a month old with a leap day ahead.
+          ('2023-12-28', '2026-12-28', 36 / 48, 666480.78),
+          ('2023-01-31', '2023-02-14', 0.5 / (12 + 14 / 29), 538802.70),
+          // Six months of interest once it has started.
+          ('2027-06-09', '2026-12-09', 0, 518289.26),
+        ]) {
+      final DateTime date = parseIsoDate(day)!;
+      final ScheduleValuation valuation = evaluate(start, date);
+      expect(valuation.maturityValue, closeTo(inAYear, 0.01), reason: start);
+      expect(
+        valuation.maturityValue,
+        closeTo(
+          evaluate(start, addCalendarMonths(date, 12)).currentValue,
+          1e-6,
+        ),
+        reason: start,
+      );
+      expect(valuation.todayFraction, closeTo(today, 1e-9), reason: start);
+      expect(valuation.curvePoints.first.value, 500000, reason: start);
+      expect(
+        valuation.curvePoints.last.value,
+        valuation.maturityValue,
+        reason: start,
+      );
+    }
+    // It is still the bare deposit in a year.
+    for (final String start in <String>['2027-12-09', '2028-03-01']) {
+      final ScheduleValuation valuation = evaluate(
+        start,
+        DateTime.utc(2026, 12, 9),
+      );
+      expect(valuation.currentValue, 500000, reason: start);
+      expect(valuation.maturityValue, 500000, reason: start);
+      expect(valuation.curvePoints, isEmpty, reason: start);
+      expect(valuation.todayFraction, 0, reason: start);
+    }
   });
 
   group('ScheduleCalculator - Recurring Deposit (RD)', () {
