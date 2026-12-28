@@ -510,7 +510,7 @@ class ScheduleValuation {
   /// SIP, in `YYYY-MM-DD`. Null while the schedule has no end.
   final String? endDate;
 
-  /// Projected value at maturity (FD/RD) or 1-year projection for open-ended FD.
+  /// Projected value at maturity, or one year from today for an open-ended FD.
   final double? maturityValue;
 
   /// Next installment / SIP / EMI date (`YYYY-MM-DD`), or null if completed.
@@ -545,7 +545,7 @@ class ScheduleValuation {
   final double nextPrincipal;
   final double nextInterest;
 
-  /// Values from the start to [endDate] (a year ahead for an open-ended
+  /// Values from the start to [endDate] (one year from today for an open-ended
   /// deposit), or to today for a SIP. Empty unless the caller asked for a curve,
   /// because Home evaluates every row. A SIP also needs a price and at least two
   /// counted installments.
@@ -609,14 +609,14 @@ class ScheduleCalculator {
     final bool matured = maturity != null && !today.isBefore(maturity);
     final DateTime effective = upcoming ? start : (matured ? maturity : today);
     final double elapsedMonths = _monthsBetween(start, effective);
-    final int horizonMonths = months ?? 12;
+    final double horizonMonths = months?.toDouble() ?? elapsedMonths + 12;
     final double elapsedShare = (elapsedMonths / horizonMonths).clamp(0.0, 1.0);
     double valueAfter(double elapsed) =>
         _compound(principal, ratePct, schedule.compounding, elapsed);
 
     final double currentValue = valueAfter(elapsedMonths);
     final double interestEarned = math.max(0.0, currentValue - principal);
-    final double maturityValue = valueAfter(horizonMonths.toDouble());
+    final double maturityValue = valueAfter(horizonMonths);
 
     return ScheduleValuation(
       type: ScheduleType.fixedDeposit,

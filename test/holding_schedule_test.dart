@@ -551,6 +551,31 @@ void main() {
     });
   });
 
+  test('an open-ended deposit looks one year ahead of today', () {
+    ScheduleValuation at(DateTime day) =>
+        ScheduleCalculator.evaluateFixedDeposit(
+          principal: 500000,
+          schedule: const HoldingSchedule(
+            type: ScheduleType.fixedDeposit,
+            startDate: '2023-12-28',
+            annualRatePercent: 7.25,
+          ),
+          asOf: day,
+          includeCurve: true,
+        );
+    final ScheduleValuation afterThreeYears = at(DateTime.utc(2026, 12, 28));
+
+    expect(
+      afterThreeYears.maturityValue,
+      closeTo(at(DateTime.utc(2027, 12, 28)).currentValue, 1e-6),
+    );
+    expect(
+      afterThreeYears.curvePoints.last.value,
+      afterThreeYears.maturityValue,
+    );
+    expect(afterThreeYears.todayFraction, closeTo(36 / 48, 1e-9));
+  });
+
   group('ScheduleCalculator - Recurring Deposit (RD)', () {
     test('accumulates monthly installments with quarterly compounding', () {
       const HoldingSchedule schedule = HoldingSchedule(

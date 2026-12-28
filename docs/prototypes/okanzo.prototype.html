@@ -2170,10 +2170,10 @@ const ScheduleEngine = (() => {
     const months=toMonths(cfg.durationValue,cfg.durationUnit||'months');
     const comp=cfg.compounding||'quarterly';
     const maturityDate=months>0?addMonths(startDate,months):null;
-    const horizon=maturityDate?months/12:1;
     const upcoming=daysDiff(startDate,asOfIso)<0;
     const matured=Boolean(maturityDate&&daysDiff(maturityDate,asOfIso)>=0);
-    const elapsed=upcoming?0:matured?horizon:yearsBetween(startDate,asOfIso);
+    const elapsed=upcoming?0:matured?months/12:yearsBetween(startDate,asOfIso);
+    const horizon=maturityDate?months/12:elapsed+1; // an open-ended deposit looks one year ahead of today
     const valueAfter=years=>compound(principal,ratePct,comp,years);
     const currentValue=valueAfter(elapsed);
     return {
@@ -2181,7 +2181,7 @@ const ScheduleEngine = (() => {
       ratePct,compounding:comp,startDate,maturityDate,maturityValue:valueAfter(horizon),durationMonths:months,
       progress:maturityDate?Math.min(1,elapsed/horizon):null,matured,upcoming,
       curvePoints:Array.from({length:25},(_,i)=>({frac:i/24,val:valueAfter(horizon*i/24)})),
-      curveEndDate:maturityDate||addMonths(startDate,12),todayFrac:Math.min(1,elapsed/horizon)
+      curveEndDate:maturityDate,todayFrac:Math.min(1,elapsed/horizon)
     };
   }
 
@@ -4065,7 +4065,7 @@ function scheduleCurve(ev,isLiab) {
     <circle cx="${today.x.toFixed(1)}" cy="${today.y.toFixed(1)}" r="7" fill="${stroke}" opacity="0.20"/>
     <circle cx="${today.x.toFixed(1)}" cy="${today.y.toFixed(1)}" r="3.6" fill="${stroke}" stroke="var(--surface)" stroke-width="1.8"/>
   </svg>
-  <div class="sched-ends tabular"><span class="num-ltr">${escapeHTML(longDate(ev.startDate))}</span><span class="num-ltr">${escapeHTML(ev.kind==='sip'?'Today':longDate(ev.curveEndDate))}</span></div>`;
+  <div class="sched-ends tabular"><span class="num-ltr">${escapeHTML(longDate(ev.startDate))}</span><span class="num-ltr">${escapeHTML(ev.kind==='sip'?'Today':ev.curveEndDate?longDate(ev.curveEndDate):'In 1 year')}</span></div>`;
 }
 
 function renderScheduleSectionInEditor() {
