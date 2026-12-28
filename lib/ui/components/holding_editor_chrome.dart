@@ -186,7 +186,6 @@ class _HoldingPortfolioLabelState extends State<HoldingPortfolioLabel> {
 /// the schedule sheet share it, so that the value never moves between them.
 class HoldingEditorFooter extends StatelessWidget {
   const HoldingEditorFooter({
-    this.portfolioId,
     required this.asset,
     required this.amount,
     required this.currency,
@@ -203,7 +202,6 @@ class HoldingEditorFooter extends StatelessWidget {
   });
 
   final bool asset;
-  final int? portfolioId;
 
   /// Null while there is nothing to calculate yet, which shows as a dash.
   final double? amount;

@@ -474,12 +474,12 @@ class PickerChip extends StatelessWidget {
     required this.label,
     required String this.fieldLabel,
     this.onPressed,
-    this.focusNode,
     this.supportingText,
     this.trailingIcon = Icons.expand_more,
     this.showLabel = true,
     super.key,
   }) : icon = null,
+       focusNode = null,
        _besideTextField = true;
 
   final String label;
@@ -671,7 +671,6 @@ class PickerChip extends StatelessWidget {
                   side: BorderSide(color: colors.outline),
                 ),
                 child: InkWell(
-                  focusNode: focusNode,
                   borderRadius: BorderRadius.circular(10),
                   onTap: onPressed,
                   child: ConstrainedBox(

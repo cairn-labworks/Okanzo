@@ -150,8 +150,8 @@ class AssetRepository {
       );
 
   /// Fetches Yahoo Finance daily closing prices for [symbol] covering every
-  /// due SIP cycle in [schedule] that does not yet have a cached historical
-  /// [SipLot], and resolves cycle-date unit purchases in [currency].
+  /// past installment of [schedule] that does not have its final price yet, and
+  /// records the units each of them bought, in [currency].
   Future<Result<SipPriceResolution>> resolveSipSchedule({
     required String symbol,
     required String currency,
@@ -271,27 +271,25 @@ class AssetRepository {
     );
   }
 
-  /// Locks in actual broker-statement total units for a SIP holding and sets
-  /// `reconciledDate` to [asOf] (today) so future SIP cycles accrue cleanly
-  /// without double-counting past installments.
-  Future<AssetEntity> reconcileSipUnits(
+  /// Saves [units] as all that a SIP holding contains on the day [asOf], or
+  /// today. Only installments after that day are added to them.
+  Future<void> correctSipUnits(
     AssetEntity asset,
-    double actualUnits, {
+    double units, {
     DateTime? asOf,
   }) async {
     final HoldingSchedule? schedule = asset.schedule;
-    final DateTime reconcileDay = asOf ?? DateTime.now();
-    final AssetEntity updated = asset.copyWith(
-      quantity: actualUnits,
-      schedule: schedule?.type == ScheduleType.sip
-          ? schedule!.copyWith(
-              reconciledDate: formatIsoDate(reconcileDay),
-              sipLots: const <SipLot>[],
-            )
-          : schedule,
+    await save(
+      asset.copyWith(
+        quantity: units,
+        schedule: schedule?.type == ScheduleType.sip
+            ? schedule!.copyWith(
+                reconciledDate: formatIsoDate(asOf ?? DateTime.now()),
+                sipLots: const <SipLot>[],
+              )
+            : schedule,
+      ),
     );
-    await save(updated);
-    return updated;
   }
 
   Future<Result<double>> fetchMetalPrice(

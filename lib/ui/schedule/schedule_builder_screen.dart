@@ -15,7 +15,7 @@ import '../theme/theme.dart';
 import 'schedule_copy.dart';
 import 'schedule_curve.dart';
 import 'schedule_draft.dart';
-import 'schedule_figure_grid.dart';
+import 'schedule_figures.dart';
 import 'sip_price_loader.dart';
 
 /// What the user decided in the Builder Sheet. Leaving without deciding

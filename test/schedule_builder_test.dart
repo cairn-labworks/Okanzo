@@ -29,7 +29,7 @@ import 'package:okanzo/ui/components/holding_editor_chrome.dart';
 import 'package:okanzo/ui/schedule/schedule_builder_screen.dart';
 import 'package:okanzo/ui/schedule/schedule_copy.dart';
 import 'package:okanzo/ui/schedule/schedule_curve.dart';
-import 'package:okanzo/ui/schedule/schedule_figure_grid.dart';
+import 'package:okanzo/ui/schedule/schedule_figures.dart';
 import 'package:okanzo/ui/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -876,7 +876,11 @@ void main() {
         type: AssetType.mutualFund,
         units: 712.7,
         price: 250,
-        applied: corrected.copyWith(clearReconciledDate: true),
+        applied: const HoldingSchedule(
+          type: ScheduleType.sip,
+          startDate: '2026-04-05',
+          contributionAmount: 15000,
+        ),
         saved: corrected,
       );
       expect(_pastIncluded(tester), isFalse);
@@ -926,7 +930,13 @@ void main() {
       expect(emptied.result!.schedule, started);
 
       // The question never came up while it was to start today.
-      await reopen(started.copyWith(startDate: '2026-12-09'));
+      await reopen(
+        const HoldingSchedule(
+          type: ScheduleType.sip,
+          startDate: '2026-12-09',
+          contributionAmount: 15000,
+        ),
+      );
       await _pickDate(tester, 'SIP start date', '04/05/2026');
       expect(_pastIncluded(tester), isTrue);
 
@@ -1442,7 +1452,15 @@ void main() {
     expect(find.textContaining('Renew from'), findsNothing);
 
     await _tap(tester, _applyButton);
-    expect(sheet.result!.schedule, deposit.copyWith(startDate: '2026-06-09'));
+    expect(
+      sheet.result!.schedule,
+      const HoldingSchedule(
+        type: ScheduleType.fixedDeposit,
+        startDate: '2026-06-09',
+        annualRatePercent: 7.25,
+        durationValue: 24,
+      ),
+    );
     expect(sheet.result!.updatedAmountText, '577269.77');
   });
   group('the curve', () {
@@ -1479,7 +1497,11 @@ void main() {
       expect(
         await ends(
           AssetType.bankDeposit,
-          deposit.copyWith(clearDuration: true),
+          const HoldingSchedule(
+            type: ScheduleType.fixedDeposit,
+            startDate: '2026-03-09',
+            annualRatePercent: 7.1,
+          ),
         ),
         <String>['Mar 9, 2026', 'In 1 year'],
       );
@@ -1516,7 +1538,14 @@ void main() {
       );
       // One installment makes no curve.
       expect(
-        await ends(AssetType.stock, sip.copyWith(startDate: '2026-12-05')),
+        await ends(
+          AssetType.stock,
+          const HoldingSchedule(
+            type: ScheduleType.sip,
+            startDate: '2026-12-05',
+            contributionAmount: 15000,
+          ),
+        ),
         isEmpty,
       );
     });

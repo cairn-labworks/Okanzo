@@ -15,6 +15,13 @@ const HoldingSchedule _fixedTerms = HoldingSchedule(
   durationValue: 24,
 );
 
+/// The same deposit without an end.
+const HoldingSchedule _openEndedTerms = HoldingSchedule(
+  type: ScheduleType.fixedDeposit,
+  startDate: '2025-12-09',
+  annualRatePercent: 7.25,
+);
+
 ScheduleValuation _fixedDeposit({
   HoldingSchedule terms = _fixedTerms,
   required DateTime asOf,
@@ -64,6 +71,15 @@ final HoldingSchedule _sipTerms = HoldingSchedule(
   ],
 );
 
+/// The same SIP, planned to end with its ninth installment.
+final HoldingSchedule _completedSipTerms = HoldingSchedule(
+  type: ScheduleType.sip,
+  startDate: '2026-04-05',
+  durationValue: 9,
+  contributionAmount: 15000,
+  sipLots: _sipTerms.sipLots,
+);
+
 /// The SIP as of 9 Dec 2026, after nine installments.
 ScheduleValuation _sip({HoldingSchedule? terms, required double? price}) =>
     ScheduleCalculator.evaluateSip(
@@ -104,6 +120,13 @@ const HoldingSchedule _loanTermsByRate = HoldingSchedule(
   durationValue: 12,
   loanInputMode: LoanInputMode.rate,
   annualRatePercent: 12,
+);
+
+/// The same loan while its EMI is not known.
+const HoldingSchedule _incompleteLoanTerms = HoldingSchedule(
+  type: ScheduleType.loanEmi,
+  startDate: '2026-11-09',
+  durationValue: 12,
 );
 
 ScheduleValuation _loan({
@@ -336,10 +359,7 @@ void main() {
     test('an incomplete schedule has no caption', () {
       expect(
         caption(
-          _loan(
-            terms: _loanTerms.copyWith(clearEmiAmount: true),
-            asOf: DateTime.utc(2026, 12, 9),
-          ),
+          _loan(terms: _incompleteLoanTerms, asOf: DateTime.utc(2026, 12, 9)),
         ),
         isEmpty,
       );
@@ -364,12 +384,13 @@ void main() {
     });
 
     test('an open-ended Fixed Deposit looks one year ahead', () {
-      final HoldingSchedule terms = _fixedTerms.copyWith(clearDuration: true);
-
       expect(
         _figures(
-          _fixedDeposit(terms: terms, asOf: DateTime.utc(2025, 12, 9)),
-          terms,
+          _fixedDeposit(
+            terms: _openEndedTerms,
+            asOf: DateTime.utc(2025, 12, 9),
+          ),
+          _openEndedTerms,
           details: false,
         ),
         <String>['Interest so far: +₹0 (positive)', 'In 1 year: ₹537,248'],
@@ -433,10 +454,12 @@ void main() {
     });
 
     test('a completed SIP has no next date', () {
-      final HoldingSchedule completed = _sipTerms.copyWith(durationValue: 9);
-
       expect(
-        _figures(_sip(terms: completed, price: 275), completed, details: true),
+        _figures(
+          _sip(terms: _completedSipTerms, price: 275),
+          _completedSipTerms,
+          details: true,
+        ),
         <String>[
           'Invested: ₹135,000',
           'Worth now: ₹148,500',
@@ -497,14 +520,10 @@ void main() {
     });
 
     test('an incomplete schedule has no figures', () {
-      final HoldingSchedule incomplete = _loanTerms.copyWith(
-        clearEmiAmount: true,
-      );
-
       expect(
         _figures(
-          _loan(terms: incomplete, asOf: DateTime.utc(2026, 12, 9)),
-          incomplete,
+          _loan(terms: _incompleteLoanTerms, asOf: DateTime.utc(2026, 12, 9)),
+          _incompleteLoanTerms,
           details: true,
         ),
         isEmpty,
@@ -549,7 +568,6 @@ void main() {
       Locale('ja'),
     ).text;
     final DateTime asOf = DateTime.utc(2026, 12, 9);
-    final HoldingSchedule openEnded = _fixedTerms.copyWith(clearDuration: true);
 
     expect(
       scheduleSummary(
@@ -573,7 +591,7 @@ void main() {
         in <(ScheduleValuation, HoldingSchedule)>[
           (_fixedDeposit(asOf: asOf), _fixedTerms),
           (_fixedDeposit(asOf: DateTime.utc(2028)), _fixedTerms),
-          (_fixedDeposit(terms: openEnded, asOf: asOf), openEnded),
+          (_fixedDeposit(terms: _openEndedTerms, asOf: asOf), _openEndedTerms),
           (_runningRecurringDeposit, _recurringTerms),
           (_maturedRecurringDeposit, _recurringTerms),
           (_sip(price: 275), _sipTerms),

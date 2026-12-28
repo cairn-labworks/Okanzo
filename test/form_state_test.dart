@@ -668,6 +668,7 @@ void main() {
       required String amount,
       String startDate = '2023-06-15',
       String currency = 'INR',
+      int? months,
     }) => AssetFormState(
       type: AssetType.bankDeposit,
       name: 'Deposit',
@@ -677,7 +678,7 @@ void main() {
         type: type,
         startDate: startDate,
         annualRatePercent: type == ScheduleType.fixedDeposit ? 7.25 : 6.7,
-        durationValue: type == ScheduleType.fixedDeposit ? 24 : 36,
+        durationValue: months ?? (type == ScheduleType.fixedDeposit ? 24 : 36),
       ),
       loading: false,
     );
@@ -812,14 +813,9 @@ void main() {
       final AssetFormState tooLong = deposit(
         ScheduleType.fixedDeposit,
         amount: '500000.5',
+        months: 1201,
       );
-      expect(
-        tooLong
-            .copyWith(schedule: tooLong.schedule!.copyWith(durationValue: 1201))
-            .stopSchedule(asOf: lateMay)
-            .manualValue,
-        '500000.5',
-      );
+      expect(tooLong.stopSchedule(asOf: lateMay).manualValue, '500000.5');
     });
 
     test('a loan keeps the balance its EMIs have reached', () {

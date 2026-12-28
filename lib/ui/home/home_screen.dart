@@ -340,7 +340,7 @@ class _HomeScreenState extends State<HomeScreen> {
     bool saved = true;
     try {
       await AppScope.of(context).assetRepository
-          .reconcileSipUnits(asset, units, asOf: asOf);
+          .correctSipUnits(asset, units, asOf: asOf);
     } on Object {
       saved = false;
     }

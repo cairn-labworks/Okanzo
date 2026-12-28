@@ -744,7 +744,6 @@ void main() {
       expect(march.principalOrInvested, closeTo(50000, 1e-6));
       expect(march.sipUnits, closeTo(375, 1e-6));
       expect(march.currentValue, closeTo(75000, 1e-6));
-      expect(march.historicalCycleCount, 1);
       expect(march.estimatedCycleCount, 2);
     });
 
@@ -977,13 +976,17 @@ void main() {
       expect(corrected.sipLots.single.date, '2026-03-05');
 
       final HoldingSchedule upcoming = raise(
-        monthly.copyWith(startDate: '2026-04-05'),
+        const HoldingSchedule(
+          type: ScheduleType.sip,
+          startDate: '2026-04-05',
+          contributionAmount: 15000,
+        ),
       );
       expect(upcoming.contributionAmount, 20000);
       expect(upcoming.sipLots, isEmpty);
     });
 
-    test('reconciledDate excludes already absorbed past cycles', () {
+    test('installments up to reconciledDate are not counted again', () {
       const HoldingSchedule schedule = HoldingSchedule(
         type: ScheduleType.sip,
         startDate: '2026-01-05',
@@ -998,7 +1001,7 @@ void main() {
       expect(due, <String>['2026-04-05', '2026-05-05']);
     });
 
-    test('AssetRepository fetches Yahoo historical daily closes, persists SIP lots, and reconciles units', () async {
+    test('AssetRepository fetches Yahoo historical daily closes, persists SIP lots, and corrects units', () async {
       final int apr6 =
           DateTime.utc(2026, 4, 6, 10).millisecondsSinceEpoch ~/ 1000;
       final int may5 =
@@ -1088,15 +1091,16 @@ void main() {
       expect(val.currentValue, closeTo((50 + 40 + (10000 / 260)) * 280, 0.5));
       expect(val.interestOrGain, greaterThan(5900));
 
-      // Reconcile actual units from broker statement:
-      final AssetEntity reconciled = await repo.reconcileSipUnits(
+      // The user corrects the units to what the statement says:
+      await repo.correctSipUnits(
         updatedAsset,
         129.5,
         asOf: DateTime.utc(2026, 6, 15),
       );
-      expect(reconciled.quantity, 129.5);
-      expect(reconciled.schedule?.reconciledDate, '2026-06-15');
-      expect(reconciled.schedule?.sipLots, isEmpty);
+      final AssetEntity corrected = dao.assets.single;
+      expect(corrected.quantity, 129.5);
+      expect(corrected.schedule?.reconciledDate, '2026-06-15');
+      expect(corrected.schedule?.sipLots, isEmpty);
     });
   });
 
@@ -1252,6 +1256,8 @@ void main() {
         expect(after6m.completedCount, 6);
         expect(after6m.remainingCount, 138);
         expect(after6m.principalPaid, closeTo(81600, 150));
+        // The bar runs between two dates: 6 of 144 months, not 2.6% repaid.
+        expect(after6m.progress, closeTo(6 / 144, 1e-9));
         expect(after6m.currentValue, closeTo(3118400, 150));
         expect(after6m.isCompleted, isFalse);
 
@@ -1657,7 +1663,10 @@ void main() {
             tenureMonths: 2000,
           );
       expect(overBound.isValid, isFalse);
-      expect(overBound.errorCode, 'tenure');
+      expect(
+        overBound.errorMessage,
+        'Tenure cannot exceed 100 years (1,200 months).',
+      );
 
       // Small $10 24-month 0% loan: at month 23, true balance is ~$0.4167 (< 0.5).
       const HoldingSchedule smallLoan = HoldingSchedule(
@@ -1850,7 +1859,7 @@ void main() {
       expect(ila.value.closesByIsoDate['2026-01-15'], closeTo(72.5, 1e-6));
     });
 
-    test('refreshAllPrices deduplicates SIP history fetches and does not clobber concurrent reconciliation', () async {
+    test('refreshAllPrices deduplicates SIP history fetches and keeps units corrected meanwhile', () async {
       final DateTime now = DateTime.now();
       final DateTime todayUtc = DateTime.utc(now.year, now.month, now.day);
       final DateTime pastMonth = addCalendarMonths(todayUtc, -1);
@@ -1866,7 +1875,7 @@ void main() {
 
       int historyCalls = 0;
       late _InMemoryAssetDao dao;
-      bool simulatedConcurrentReconcile = false;
+      bool unitsCorrected = false;
 
       final MockClient client = MockClient((http.Request request) async {
         final bool isHistory = request.url.queryParameters.containsKey(
@@ -1874,9 +1883,9 @@ void main() {
         );
         if (isHistory) {
           historyCalls++;
-          if (!simulatedConcurrentReconcile) {
-            simulatedConcurrentReconcile = true;
-            // Simulate user reconciling asset 1 while refreshAllPrices is in flight.
+          if (!unitsCorrected) {
+            unitsCorrected = true;
+            // The user corrects asset 1 while refreshAllPrices is in flight.
             dao.assets[0] = dao.assets[0].copyWith(
               quantity: 999,
               schedule: dao.assets[0].schedule!.copyWith(
@@ -1963,7 +1972,7 @@ void main() {
       expect(result.updated, 2);
       // Two SIP holdings with the same symbol share one deduplicated history lookup.
       expect(historyCalls, 1);
-      // Asset 1's concurrent reconciliation was preserved (not clobbered).
+      // The corrected units of asset 1 are still there.
       expect(dao.assets[0].schedule?.reconciledDate, formatIsoDate(todayUtc));
       expect(dao.assets[0].schedule?.sipLots, isEmpty);
       // Asset 2 received its resolved historical lot.

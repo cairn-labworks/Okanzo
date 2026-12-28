@@ -94,10 +94,10 @@ enum DurationUnit {
 
 /// How the user defines a Loan / Mortgage EMI schedule.
 enum LoanInputMode {
-  /// User enters Monthly EMI + Outstanding tenure; effective annual rate is implied.
+  /// The user enters the EMI and the time left. The interest rate follows.
   emi('EMI'),
 
-  /// User enters Interest rate (% p.a.) + Outstanding tenure; monthly EMI is computed.
+  /// The user enters the interest rate and the time left. The EMI follows.
   rate('RATE');
 
   const LoanInputMode(this.storageName);
@@ -312,9 +312,8 @@ class HoldingSchedule {
   /// `AssetEntity.manualValue` to avoid double-counting.
   final double? contributionAmount;
 
-  /// Local ISO date (`YYYY-MM-DD`) when SIP units were last reconciled with a
-  /// broker statement. Cycles on or before this date are included in
-  /// `AssetEntity.quantity`.
+  /// `AssetEntity.quantity` already includes the SIP installments up to this
+  /// date (`YYYY-MM-DD`), because the user said so or corrected the units.
   final String? reconciledDate;
 
   /// What each past [ScheduleType.sip] installment paid and the price it bought
@@ -353,43 +352,24 @@ class HoldingSchedule {
 
   String toJsonString() => jsonEncode(toJson());
 
+  /// Other terms only change in the Builder Sheet, which makes a new schedule.
   HoldingSchedule copyWith({
-    ScheduleType? type,
-    String? startDate,
-    double? annualRatePercent,
-    bool clearAnnualRate = false,
-    int? durationValue,
-    bool clearDuration = false,
-    DurationUnit? durationUnit,
-    CompoundingFrequency? compounding,
-    ScheduleFrequency? frequency,
     double? contributionAmount,
-    bool clearContributionAmount = false,
     String? reconciledDate,
-    bool clearReconciledDate = false,
     List<SipLot>? sipLots,
-    LoanInputMode? loanInputMode,
-    double? emiAmount,
-    bool clearEmiAmount = false,
   }) => HoldingSchedule(
-    type: type ?? this.type,
-    startDate: startDate ?? this.startDate,
-    annualRatePercent: clearAnnualRate
-        ? null
-        : (annualRatePercent ?? this.annualRatePercent),
-    durationValue: clearDuration ? null : (durationValue ?? this.durationValue),
-    durationUnit: durationUnit ?? this.durationUnit,
-    compounding: compounding ?? this.compounding,
-    frequency: frequency ?? this.frequency,
-    contributionAmount: clearContributionAmount
-        ? null
-        : (contributionAmount ?? this.contributionAmount),
-    reconciledDate: clearReconciledDate
-        ? null
-        : (reconciledDate ?? this.reconciledDate),
+    type: type,
+    startDate: startDate,
+    annualRatePercent: annualRatePercent,
+    durationValue: durationValue,
+    durationUnit: durationUnit,
+    compounding: compounding,
+    frequency: frequency,
+    contributionAmount: contributionAmount ?? this.contributionAmount,
+    reconciledDate: reconciledDate ?? this.reconciledDate,
     sipLots: sipLots ?? this.sipLots,
-    loanInputMode: loanInputMode ?? this.loanInputMode,
-    emiAmount: clearEmiAmount ? null : (emiAmount ?? this.emiAmount),
+    loanInputMode: loanInputMode,
+    emiAmount: emiAmount,
   );
 
   /// This schedule without the prices its installments were bought at, which
@@ -447,7 +427,7 @@ class HoldingSchedule {
   }
 }
 
-/// Normalized trajectory sample for the Builder Sheet preview curve.
+/// One point of the curve in the Builder Sheet.
 class CurvePoint {
   const CurvePoint({required this.fraction, required this.value});
 
@@ -461,16 +441,14 @@ class LoanRateSolution {
   const LoanRateSolution({
     this.annualRatePercent,
     this.monthlyRate,
-    this.errorCode,
     this.errorMessage,
   });
 
   final double? annualRatePercent;
   final double? monthlyRate;
-  final String? errorCode;
   final String? errorMessage;
 
-  bool get isValid => errorCode == null && annualRatePercent != null;
+  bool get isValid => errorMessage == null;
 }
 
 /// Complete computed valuation for a scheduled holding as of a given date.
@@ -494,15 +472,11 @@ class ScheduleValuation {
     this.isUpcoming = false,
     this.baseUnits = 0.0,
     this.sipUnits = 0.0,
-    this.historicalCycleCount = 0,
     this.estimatedCycleCount = 0,
     this.sipMarketValue,
     this.averageBuyPrice,
     this.monthlyEmi,
     this.principalPaid = 0.0,
-    this.interestPaid = 0.0,
-    this.nextPrincipal = 0.0,
-    this.nextInterest = 0.0,
     this.curvePoints = const <CurvePoint>[],
     this.errorMessage,
   });
@@ -515,7 +489,7 @@ class ScheduleValuation {
   /// FD principal, RD total deposited, SIP total invested, or Loan starting principal.
   final double principalOrInvested;
 
-  /// FD/RD accrued interest, SIP unrealized gain/loss, or Loan principal paid down.
+  /// FD/RD interest so far, SIP gain or loss, or Loan principal repaid.
   final double interestOrGain;
 
   /// Unrealized gain/loss percentage for SIP (e.g. `9.8` for +9.8%).
@@ -538,7 +512,8 @@ class ScheduleValuation {
   final int? totalCount;
   final int? remainingCount;
 
-  /// Progress in `[0.0, 1.0]`, or null for ongoing open-ended schedules.
+  /// How far a schedule is on its way to [endDate], in `[0.0, 1.0]`, or null
+  /// when it has no end. An RD or SIP counts installments, an FD or loan time.
   final double? progress;
 
   /// Horizontal fraction `[0.0, 1.0]` for placing the Today marker on the curve.
@@ -551,7 +526,6 @@ class ScheduleValuation {
   // SIP-specific metrics
   final double baseUnits;
   final double sipUnits;
-  final int historicalCycleCount;
   final int estimatedCycleCount;
   final double? sipMarketValue;
   final double? averageBuyPrice;
@@ -559,9 +533,6 @@ class ScheduleValuation {
   // Loan EMI-specific metrics
   final double? monthlyEmi;
   final double principalPaid;
-  final double interestPaid;
-  final double nextPrincipal;
-  final double nextInterest;
 
   /// Values from the start to [endDate] (one year from today for an open-ended
   /// deposit), or to today for a SIP. Empty unless the caller asked for a curve,
@@ -575,8 +546,8 @@ class ScheduleValuation {
   bool get hasEstimatedSipCycles => estimatedCycleCount > 0;
 }
 
-/// Pure financial schedule calculator for Fixed Deposits, Recurring Deposits,
-/// Market SIPs (with historical cycle-date prices), and Loan EMI amortization.
+/// Works out what a Fixed Deposit, a Recurring Deposit, a SIP or a loan repaid
+/// by EMI is worth on a given day.
 class ScheduleCalculator {
   const ScheduleCalculator._();
 
@@ -792,7 +763,7 @@ class ScheduleCalculator {
     final DateTime today = _dateOnly(asOf ?? DateTime.now());
     final DateTime? start = parseIsoDate(schedule.startDate);
     if (start == null || today.isBefore(start)) return const <String>[];
-    final DateTime? reconciled = parseIsoDate(schedule.reconciledDate);
+    final DateTime? includedThrough = parseIsoDate(schedule.reconciledDate);
     final int? totalCount = plannedInstallmentCount(
       schedule.durationMonths,
       schedule.frequency,
@@ -804,7 +775,7 @@ class ScheduleCalculator {
     for (int i = 0; i < cap; i++) {
       final DateTime cycleDate = stepScheduleDate(start, schedule.frequency, i);
       if (cycleDate.isAfter(today)) break;
-      if (reconciled == null || cycleDate.isAfter(reconciled)) {
+      if (includedThrough == null || cycleDate.isAfter(includedThrough)) {
         dates.add(formatIsoDate(cycleDate));
       }
     }
@@ -853,7 +824,7 @@ class ScheduleCalculator {
       );
     }
 
-    final DateTime? reconciled = parseIsoDate(schedule.reconciledDate);
+    final DateTime? includedThrough = parseIsoDate(schedule.reconciledDate);
     final int? rawTotalCount = plannedInstallmentCount(
       schedule.durationMonths,
       schedule.frequency,
@@ -879,7 +850,7 @@ class ScheduleCalculator {
           break;
         }
         totalDueSinceStart++;
-        if (reconciled == null || cycleDate.isAfter(reconciled)) {
+        if (includedThrough == null || cycleDate.isAfter(includedThrough)) {
           activeCycles.add(formatIsoDate(cycleDate));
         }
       }
@@ -901,7 +872,6 @@ class ScheduleCalculator {
 
     double sipInvested = 0.0;
     double sipUnits = 0.0;
-    int historicalCycles = 0;
     int estimatedCycles = 0;
     final List<double> curveValues = <double>[];
 
@@ -910,11 +880,7 @@ class ScheduleCalculator {
       if (recorded != null && recorded.isPriced) {
         sipInvested += recorded.investedAmount;
         sipUnits += recorded.units;
-        if (recorded.isHistorical) {
-          historicalCycles++;
-        } else {
-          estimatedCycles++;
-        }
+        if (!recorded.isHistorical) estimatedCycles++;
       } else {
         final double paid = recorded?.investedAmount ?? sipAmount;
         sipInvested += paid;
@@ -969,7 +935,6 @@ class ScheduleCalculator {
       isUpcoming: upcoming,
       baseUnits: safeBaseUnits,
       sipUnits: sipUnits,
-      historicalCycleCount: historicalCycles,
       estimatedCycleCount: estimatedCycles,
       sipMarketValue: sipMarketValue,
       averageBuyPrice: avgBuyPrice,
@@ -985,32 +950,22 @@ class ScheduleCalculator {
   }
 
   /// Solves the effective annual interest rate (% p.a.) implied by a
-  /// reducing-balance loan's [principal], [monthlyEmi], and [tenureMonths].
+  /// reducing-balance loan's [principal], [monthlyEmi], and [tenureMonths], all
+  /// of which must be positive.
   static LoanRateSolution solveImpliedLoanRate({
     required double principal,
     required double monthlyEmi,
     required int tenureMonths,
   }) {
-    if (!principal.isFinite ||
-        principal <= 0 ||
-        !monthlyEmi.isFinite ||
-        monthlyEmi <= 0 ||
-        tenureMonths <= 0) {
-      return const LoanRateSolution(
-        errorCode: 'incomplete',
-        errorMessage: 'Enter principal, monthly EMI, and remaining tenure.',
-      );
-    }
+    assert(principal > 0 && monthlyEmi > 0 && tenureMonths > 0);
     if (tenureMonths > maxDurationMonths) {
       return const LoanRateSolution(
-        errorCode: 'tenure',
         errorMessage: 'Tenure cannot exceed 100 years (1,200 months).',
       );
     }
     final double totalPaid = monthlyEmi * tenureMonths;
     if (totalPaid < principal - 0.01) {
       return const LoanRateSolution(
-        errorCode: 'underpaying',
         errorMessage: 'This EMI is too low to repay the loan in that time.',
       );
     }
@@ -1030,7 +985,6 @@ class ScheduleCalculator {
     double hi = 0.5; // 600% p.a. upper bound
     if (emiAt(hi) < monthlyEmi) {
       return const LoanRateSolution(
-        errorCode: 'extreme',
         errorMessage: 'This EMI is too high for that time. Check both.',
       );
     }
@@ -1175,7 +1129,6 @@ class ScheduleCalculator {
 
     double balance = principal;
     double principalPaid = 0.0;
-    double interestPaid = 0.0;
     final Set<int> sampleMonths = <int>{
       if (includeCurve)
         for (int i = 1; i < _curveSegments; i++)
@@ -1194,7 +1147,6 @@ class ScheduleCalculator {
       );
       simBal = math.max(0.0, simBal - mPrincipal);
       if (m <= elapsedMonths) {
-        interestPaid += mInterest;
         principalPaid += mPrincipal;
         balance = simBal;
       }
@@ -1213,15 +1165,11 @@ class ScheduleCalculator {
     final int remainingMonths = paidOff
         ? 0
         : math.max(0, tenureMonths - elapsedMonths);
-    final double nextInterest = paidOff ? 0.0 : balance * monthlyRate;
-    final double nextPrincipal = paidOff
-        ? 0.0
-        : math.min(balance, math.max(0.0, monthlyEmi - nextInterest));
     final DateTime payoffDate = addCalendarMonths(start, tenureMonths);
     final DateTime? nextEmiDate = paidOff
         ? null
         : addCalendarMonths(start, elapsedMonths + 1);
-    final double progress = (principalPaid / principal).clamp(0.0, 1.0);
+    final double elapsedShare = (elapsedMonths / tenureMonths).clamp(0.0, 1.0);
 
     return ScheduleValuation(
       type: ScheduleType.loanEmi,
@@ -1234,15 +1182,12 @@ class ScheduleCalculator {
       completedCount: elapsedMonths,
       totalCount: tenureMonths,
       remainingCount: remainingMonths,
-      progress: progress,
-      todayFraction: (elapsedMonths / tenureMonths).clamp(0.0, 1.0),
+      progress: elapsedShare,
+      todayFraction: elapsedShare,
       isCompleted: paidOff,
       isUpcoming: upcoming,
       monthlyEmi: monthlyEmi,
       principalPaid: principalPaid,
-      interestPaid: interestPaid,
-      nextPrincipal: nextPrincipal,
-      nextInterest: nextInterest,
       curvePoints: curve,
     );
   }

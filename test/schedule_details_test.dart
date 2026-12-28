@@ -110,11 +110,17 @@ final AssetEntity _sip = AssetEntity(
 
 /// The same SIP, planned to end with its ninth installment.
 final AssetEntity _completedSip = _sip.copyWith(
-  schedule: _sip.schedule!.copyWith(durationValue: 9),
+  schedule: HoldingSchedule(
+    type: ScheduleType.sip,
+    startDate: '2026-04-05',
+    durationValue: 9,
+    contributionAmount: 15000,
+    sipLots: _sip.schedule!.sipLots,
+  ),
 );
 
-/// ₹3,200,000 owed on 5 Jun 2026, repaid at ₹34,500 a month over 12 years.
-const LiabilityEntity _loan = LiabilityEntity(
+/// ₹3,200,000 owed on [startDate], repaid at ₹34,500 a month over 12 years.
+LiabilityEntity _loanFrom(String startDate) => LiabilityEntity(
   id: 1,
   portfolioId: 1,
   type: LiabilityType.mortgage,
@@ -123,13 +129,15 @@ const LiabilityEntity _loan = LiabilityEntity(
   amount: 3200000,
   schedule: HoldingSchedule(
     type: ScheduleType.loanEmi,
-    startDate: '2026-06-05',
+    startDate: startDate,
     emiAmount: 34500,
     durationValue: 144,
   ),
   createdAt: 0,
   updatedAt: 0,
 );
+
+final LiabilityEntity _loan = _loanFrom('2026-06-05');
 
 /// One year into [_fixedDeposit], nine installments into [_sip] and six EMIs
 /// into [_loan].
@@ -637,7 +645,11 @@ void main() {
       expect(_card(tester).take(2), <String>['Fixed deposit', 'Upcoming']);
 
       final AssetEntity openEnded = _fixedDeposit.copyWith(
-        schedule: _fixedDeposit.schedule!.copyWith(clearDuration: true),
+        schedule: const HoldingSchedule(
+          type: ScheduleType.fixedDeposit,
+          startDate: '2025-12-09',
+          annualRatePercent: 7.25,
+        ),
       );
       await tester.pumpWidget(_app(_details(asset: openEnded, asOf: _day)));
       expect(_card(tester), <String>[
@@ -880,6 +892,16 @@ void main() {
     testWidgets('keep Edit above Delete when there is no schedule', (
       WidgetTester tester,
     ) async {
+      const AssetEntity savings = AssetEntity(
+        id: 1,
+        portfolioId: 1,
+        type: AssetType.bankDeposit,
+        name: 'Savings',
+        currency: 'INR',
+        manualValue: 500000,
+        createdAt: 0,
+        updatedAt: 0,
+      );
       _useScreen(tester, const Size(360, 740));
       await tester.pumpWidget(
         _app(
@@ -887,7 +909,7 @@ void main() {
             builder: (BuildContext context) => TextButton(
               onPressed: () => showHoldingDetails(
                 context,
-                asset: _fixedDeposit.copyWith(clearSchedule: true),
+                asset: savings,
                 portfolioName: 'Personal',
                 hideBalances: false,
               ),
@@ -1151,18 +1173,10 @@ void main() {
 
   group('Editors', () {
     /// Editors value a holding today, so these schedules ended long ago.
-    HoldingSchedule ended(HoldingSchedule schedule) => schedule.copyWith(
-      startDate: schedule.startDate.replaceFirst('202', '201'),
-      sipLots: <SipLot>[
-        for (final SipLot lot in schedule.sipLots)
-          SipLot(
-            date: lot.date.replaceFirst('202', '201'),
-            investedAmount: lot.investedAmount,
-            executionPrice: lot.executionPrice,
-            units: lot.units,
-          ),
-      ],
-    );
+    HoldingSchedule ended(HoldingSchedule schedule) =>
+        HoldingSchedule.tryFromJsonString(
+          schedule.toJsonString().replaceAll('"202', '"201'),
+        )!;
 
     Future<void> open(
       WidgetTester tester, {
@@ -1263,12 +1277,7 @@ void main() {
       final String start = formatIsoDate(
         addCalendarMonths(DateTime.utc(now.year, now.month, now.day), -6),
       );
-      await open(
-        tester,
-        liability: _loan.copyWith(
-          schedule: _loan.schedule!.copyWith(startDate: start),
-        ),
-      );
+      await open(tester, liability: _loanFrom(start));
       expect(find.text('Outstanding principal'), findsOne);
       expect(
         find.text(
@@ -1279,12 +1288,7 @@ void main() {
       );
       expect(find.text('₹81,600 principal repaid'), findsOne);
 
-      await open(
-        tester,
-        liability: _loan.copyWith(
-          schedule: _loan.schedule!.copyWith(startDate: '2000-06-05'),
-        ),
-      );
+      await open(tester, liability: _loanFrom('2000-06-05'));
       expect(
         find.text('Paid off'),
         findsNWidgets(2),

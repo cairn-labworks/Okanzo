@@ -121,8 +121,9 @@ class ChartMeta {
       value is String && value.trim().isNotEmpty ? value.trim() : null;
 }
 
-/// Public Yahoo Finance chart endpoint. Only the ticker symbol is ever sent;
-/// no personal or portfolio data leaves the device.
+/// Public Yahoo Finance chart endpoint. Only the ticker symbol, and for past SIP
+/// prices a date range, is ever sent; no personal or portfolio data leaves the
+/// device.
 class StockApi {
   StockApi({http.Client? client}) : _client = client ?? http.Client();
 

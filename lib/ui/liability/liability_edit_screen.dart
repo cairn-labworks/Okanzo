@@ -207,7 +207,6 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
             bottomNavigationBar: form.loading
                 ? null
                 : HoldingEditorFooter(
-                    portfolioId: widget.portfolioId,
                     asset: false,
                     amount: form.estimatedValue,
                     currency: form.currency,

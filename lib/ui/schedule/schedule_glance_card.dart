@@ -4,7 +4,7 @@ import '../../domain/model/holding_schedule.dart';
 import '../../l10n/app_localizations.dart';
 import '../theme/theme.dart';
 import 'schedule_copy.dart';
-import 'schedule_figure_grid.dart';
+import 'schedule_figures.dart';
 
 /// Where the schedule of a holding stands, inside the holding's details.
 class ScheduleGlanceCard extends StatelessWidget {
@@ -47,11 +47,7 @@ class ScheduleGlanceCard extends StatelessWidget {
       ScheduleType.loanEmi => 'EMI repayment schedule',
     });
     final String? endDate = valuation.endDate;
-    // The bar sits between two dates, so it shows time passed. For a loan
-    // [ScheduleValuation.progress] is the principal repaid, which lags behind.
-    final double? progress = isLoan
-        ? valuation.todayFraction
-        : valuation.progress;
+    final double? progress = valuation.progress;
     final String? note = _note(localize, formatDate);
     final bool canCorrectUnits =
         valuation.type == ScheduleType.sip &&

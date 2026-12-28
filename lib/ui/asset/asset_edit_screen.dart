@@ -349,7 +349,6 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
             bottomNavigationBar: form.loading
                 ? null
                 : HoldingEditorFooter(
-                    portfolioId: widget.portfolioId,
                     asset: true,
                     amount: form.estimatedValue,
                     currency: form.currency,
