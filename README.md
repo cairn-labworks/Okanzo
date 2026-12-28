@@ -547,7 +547,7 @@ the default portfolio or preferences. They also support an empty debug installat
 For deposit, SIP and loan schedules, use them with
 `--target integration_test/holding_schedule_test.dart`. It needs no internet
 access, removes its temporary portfolio afterward, and leaves screenshots named
-`schedule_*.png` in the app's cache directory.
+`schedule_*.png` in the app's `code_cache` directory.
 
 For creation-time amount focus, blinking cursor, numeric keyboard and
 amount-to-name-to-Done progression checks
