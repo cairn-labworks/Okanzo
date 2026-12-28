@@ -688,7 +688,11 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
               spacing: 10,
               children: <Widget>[
                 if (valuation.curvePoints.isNotEmpty) ...<Widget>[
-                  _curve(schedule, valuation),
+                  ScheduleCurve(
+                    schedule: schedule,
+                    valuation: valuation,
+                    today: _draft.today,
+                  ),
                   Divider(height: 1, color: colors.outlineVariant),
                 ],
                 ScheduleFigures(figures),
@@ -713,33 +717,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
           ),
         ),
     ];
-  }
-
-  Widget _curve(HoldingSchedule schedule, ScheduleValuation valuation) {
-    final FinanceColors finance = FinanceColors.of(context);
-    final bool sip = schedule.type == ScheduleType.sip;
-    final String? end = valuation.endDate;
-    return ScheduleCurve(
-      points: valuation.curvePoints,
-      todayFraction: valuation.todayFraction,
-      color: schedule.type == ScheduleType.loanEmi
-          ? finance.negative
-          : finance.trendLine,
-      // A SIP is drawn from its first counted installment up to today.
-      startLabel: _formatDate(
-        sip
-            ? ScheduleCalculator.dueSipCycleDates(
-                schedule,
-                asOf: _draft.today,
-              ).first
-            : schedule.startDate,
-      ),
-      endLabel: sip
-          ? 'Today'.tr(context)
-          : end == null
-          ? 'In 1 year'.tr(context)
-          : _formatDate(end),
-    );
   }
 }
 
@@ -810,6 +787,12 @@ class _PricesUnavailable extends StatelessWidget {
     );
     final Widget retry = TextButton(
       onPressed: onRetry,
+      style: largeText
+          ? TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              alignment: AlignmentDirectional.centerStart,
+            )
+          : null,
       child: Text('Retry'.tr(context)),
     );
     return Semantics(

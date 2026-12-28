@@ -2,33 +2,47 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../domain/model/holding_schedule.dart' show CurvePoint;
+import '../../domain/model/holding_schedule.dart';
 import '../../domain/model/net_worth_trend.dart';
+import '../../l10n/app_localizations.dart';
+import '../theme/theme.dart';
+import 'schedule_copy.dart' show scheduleDate;
 
-/// How a value grows or shrinks from start to end, with today marked. The facts
+/// How a schedule grows or shrinks its value, with [today] marked. The facts
 /// are in the figures beside it, so screen readers only hear the two ends.
 class ScheduleCurve extends StatelessWidget {
   const ScheduleCurve({
-    required this.points,
-    required this.todayFraction,
-    required this.color,
-    required this.startLabel,
-    required this.endLabel,
+    required this.schedule,
+    required this.valuation,
+    required this.today,
     super.key,
   });
 
-  final List<CurvePoint> points;
-  final double todayFraction;
-  final Color color;
-  final String startLabel;
-  final String endLabel;
+  final HoldingSchedule schedule;
+
+  /// Evaluated as of [today], including its curve.
+  final ScheduleValuation valuation;
+  final DateTime today;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final FinanceColors finance = FinanceColors.of(context);
+    final Locale locale = Localizations.localeOf(context);
     final TextStyle? style = theme.textTheme.labelSmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
+    final bool sip = schedule.type == ScheduleType.sip;
+    // A SIP is drawn from its first counted installment up to today.
+    final String start = sip
+        ? ScheduleCalculator.dueSipCycleDates(schedule, asOf: today).first
+        : schedule.startDate;
+    final String? end = valuation.endDate;
+    final String endLabel = sip
+        ? 'Today'.tr(context)
+        : end == null
+        ? 'In 1 year'.tr(context)
+        : scheduleDate(end, locale);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -36,9 +50,11 @@ class ScheduleCurve extends StatelessWidget {
           height: 74,
           child: CustomPaint(
             painter: _CurvePainter(
-              points: points,
-              todayFraction: todayFraction,
-              color: color,
+              points: valuation.curvePoints,
+              todayFraction: valuation.todayFraction,
+              color: schedule.type == ScheduleType.loanEmi
+                  ? finance.negative
+                  : finance.trendLine,
               background: theme.colorScheme.surfaceContainerLow,
               mirrored: Directionality.of(context) == TextDirection.rtl,
             ),
@@ -49,7 +65,7 @@ class ScheduleCurve extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
-              Flexible(child: Text(startLabel, style: style)),
+              Flexible(child: Text(scheduleDate(start, locale), style: style)),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(endLabel, textAlign: TextAlign.end, style: style),
