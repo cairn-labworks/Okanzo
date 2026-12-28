@@ -4,7 +4,6 @@ import '../../data/repository/currency_converter.dart';
 import '../../domain/model/asset_type.dart';
 import '../../domain/model/holding_schedule.dart';
 import '../../domain/model/liability_type.dart';
-import '../../util/currency_util.dart';
 import '../schedule/schedule_copy.dart';
 
 /// A single asset within a category, paired with its value already converted to
@@ -157,7 +156,7 @@ String assetSubtitle(
   final ScheduleValuation? valuation = asset.evaluateSchedule(asOf: asOf);
   final String core;
   if (valuation != null && !valuation.hasError) {
-    core = _scheduleStatus(
+    core = scheduleSubtitle(
       valuation,
       currency: asset.currency,
       units: valuation.type == ScheduleType.sip
@@ -205,52 +204,13 @@ String liabilitySubtitle(
   final ScheduleValuation? valuation = liability.evaluateSchedule(asOf: asOf);
   final String core = valuation == null || valuation.hasError
       ? ''
-      : _scheduleStatus(
+      : scheduleSubtitle(
           valuation,
           currency: liability.currency,
           hideBalances: hideBalances,
           localize: localize,
         );
   return (core + currencyNote(liability.currency, baseCurrency)).trim();
-}
-
-/// Where a schedule stands, short enough for a phone. [units] says what a SIP
-/// holding consists of.
-String _scheduleStatus(
-  ScheduleValuation valuation, {
-  required String currency,
-  String units = '',
-  required bool hideBalances,
-  required String Function(String) localize,
-}) {
-  final bool finished = valuation.isCompleted;
-  switch (valuation.type) {
-    case ScheduleType.fixedDeposit:
-      final double interest = valuation.interestOrGain;
-      return joinFacts(<String>[
-        localize('FD'),
-        scheduleRate(valuation.annualRatePercent ?? 0, localize),
-        if (finished)
-          localize('Matured')
-        else if (!hideBalances && interest >= 0.5)
-          '+${CurrencyUtil.format(interest, currency)}',
-      ]);
-    case ScheduleType.recurringDeposit:
-      return joinFacts(<String>[
-        localize('RD'),
-        finished ? localize('Matured') : installmentsPaid(valuation, localize),
-      ]);
-    case ScheduleType.sip:
-      return joinFacts(<String>[
-        if (units.isNotEmpty) units,
-        localize('SIP'),
-        if (finished) localize('Completed'),
-      ]);
-    case ScheduleType.loanEmi:
-      return finished
-          ? localize('Paid off')
-          : monthsLeft(valuation.remainingCount ?? 0, localize);
-  }
 }
 
 String _identityLabel(String label) => label;

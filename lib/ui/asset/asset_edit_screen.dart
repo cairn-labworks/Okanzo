@@ -17,7 +17,8 @@ import '../components/holding_editor_chrome.dart';
 import '../components/holding_saved_summary_screen.dart';
 import '../components/type_icons.dart';
 import '../schedule/schedule_builder_screen.dart';
-import '../schedule/schedule_copy.dart' show scheduleCaption, scheduleDate;
+import '../schedule/schedule_copy.dart'
+    show existingUnitsHint, scheduleCaption, scheduleDate;
 import '../schedule/schedule_entry_tile.dart';
 import 'asset_edit_view_model.dart';
 import 'asset_form_state.dart';
@@ -158,21 +159,6 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
             .tr(context)
             .replaceAll('{currency}', form.currency);
     }
-  }
-
-  /// What the units entered for a SIP already contain.
-  String _existingUnitsHint(BuildContext context, HoldingSchedule sip) {
-    final DateTime? start = parseIsoDate(sip.startDate);
-    final DateTime? included = parseIsoDate(sip.reconciledDate);
-    if (start == null || included == null || included.isBefore(start)) {
-      return 'Units from before this SIP. Use 0 if you had none.'.tr(context);
-    }
-    return 'Includes SIP installments up to {date}.'
-        .tr(context)
-        .replaceAll(
-          '{date}',
-          scheduleDate(sip.reconciledDate!, Localizations.localeOf(context)),
-        );
   }
 
   @override
@@ -548,7 +534,12 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
                 _ => 'e.g. {symbol}'.tr(context).replaceAll('{symbol}', '10'),
               };
         final String quantityHint = form.hasActiveSip
-            ? _existingUnitsHint(context, form.schedule!)
+            ? existingUnitsHint(
+                form.schedule!,
+                formatDate: (String iso) =>
+                    scheduleDate(iso, Localizations.localeOf(context)),
+                localize: (String text) => text.tr(context),
+              )
             : switch (form.type) {
                 AssetType.crypto => 'Fractional coins supported (e.g. 0.25)'.tr(
                   context,

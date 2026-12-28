@@ -48,7 +48,11 @@ class ScheduleGlanceCard extends StatelessWidget {
     });
     final String? endDate = valuation.endDate;
     final double? progress = valuation.progress;
-    final String? note = _note(localize, formatDate);
+    final String? note = scheduleNote(
+      valuation,
+      formatDate: formatDate,
+      localize: localize,
+    );
     final bool canCorrectUnits =
         valuation.type == ScheduleType.sip &&
         onCorrectUnits != null &&
@@ -95,7 +99,13 @@ class ScheduleGlanceCard extends StatelessWidget {
                       vertical: 3,
                     ),
                     child: Text(
-                      _status(localize),
+                      scheduleStatus(
+                        valuation,
+                        schedule,
+                        currency: currency,
+                        hideBalances: hideBalances,
+                        localize: localize,
+                      ),
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                         color: statusTone,
@@ -180,55 +190,5 @@ class ScheduleGlanceCard extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  String _status(String Function(String) localize) {
-    if (valuation.isCompleted) {
-      return localize(switch (valuation.type) {
-        ScheduleType.fixedDeposit || ScheduleType.recurringDeposit => 'Matured',
-        ScheduleType.sip => 'Completed',
-        ScheduleType.loanEmi => 'Paid off',
-      });
-    }
-    if (valuation.isUpcoming) return localize('Upcoming');
-    return switch (valuation.type) {
-      ScheduleType.fixedDeposit => scheduleRate(
-        valuation.annualRatePercent ?? 0,
-        localize,
-      ),
-      ScheduleType.recurringDeposit => installmentsPaid(valuation, localize),
-      ScheduleType.sip when hideBalances => localize(schedule.frequency.label),
-      ScheduleType.sip => amountPer(
-        schedule.contributionAmount ?? 0,
-        currency,
-        schedule.frequency,
-        localize,
-      ),
-      ScheduleType.loanEmi => monthsLeft(
-        valuation.remainingCount ?? 0,
-        localize,
-      ),
-    };
-  }
-
-  String? _note(
-    String Function(String) localize,
-    String Function(String iso) formatDate,
-  ) {
-    if (valuation.type == ScheduleType.sip) {
-      return valuation.hasEstimatedInstallments &&
-              valuation.sipMarketValue != null
-          ? localize(
-              'Some installments use the latest price until their closing price is available.',
-            )
-          : null;
-    }
-    final String? endDate = valuation.endDate;
-    if (!valuation.isCompleted || endDate == null) return null;
-    return localize(
-      valuation.type == ScheduleType.loanEmi
-          ? 'Loan balance reached zero on {date}.'
-          : 'Matured on {date}. Edit to renew or record withdrawal.',
-    ).replaceAll('{date}', formatDate(endDate));
   }
 }

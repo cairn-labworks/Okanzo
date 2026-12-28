@@ -76,6 +76,18 @@ String scheduleDate(String iso, Locale locale) {
 String scheduleUnits(double units) =>
     formatPlainDecimal(double.parse(units.toStringAsFixed(2)));
 
+/// The word for a schedule that has run its course, or null until then.
+String? finishedWord(
+  ScheduleValuation valuation,
+  String Function(String) localize,
+) => valuation.isCompleted
+    ? localize(switch (valuation.type) {
+        ScheduleType.fixedDeposit || ScheduleType.recurringDeposit => 'Matured',
+        ScheduleType.sip => 'Completed',
+        ScheduleType.loanEmi => 'Paid off',
+      })
+    : null;
+
 /// One line for the entry tile in the asset and liability editors.
 String scheduleSummary(
   ScheduleValuation valuation,
@@ -85,6 +97,7 @@ String scheduleSummary(
 ) {
   final String? error = valuation.errorMessage;
   if (error != null) return localize(error);
+  final String? finished = finishedWord(valuation, localize);
   final String earned =
       '+${CurrencyUtil.format(valuation.interestOrGain, currency)}';
   switch (valuation.type) {
@@ -92,14 +105,12 @@ String scheduleSummary(
       return joinFacts(<String>[
         localize('FD'),
         scheduleRate(valuation.annualRatePercent ?? 0, localize),
-        valuation.isCompleted ? localize('Matured') : earned,
+        finished ?? earned,
       ]);
     case ScheduleType.recurringDeposit:
       return joinFacts(<String>[
         localize('RD'),
-        valuation.isCompleted
-            ? localize('Matured')
-            : installmentsPaid(valuation, localize),
+        finished ?? installmentsPaid(valuation, localize),
         earned,
       ]);
     case ScheduleType.sip:
@@ -113,7 +124,7 @@ String scheduleSummary(
         if (valuation.gainPercent != null) _gainPercent(valuation),
       ]);
     case ScheduleType.loanEmi:
-      if (valuation.isCompleted) return localize('Paid off');
+      if (finished != null) return finished;
       return joinFacts(<String>[
         amountPer(
           valuation.monthlyEmi ?? 0,
@@ -124,6 +135,109 @@ String scheduleSummary(
         monthsLeft(valuation.remainingCount ?? 0, localize),
       ]);
   }
+}
+
+/// The line under a holding on Home, short enough for a phone, e.g.
+/// "RD · 15 of 36 paid". [units] says what a SIP holding consists of.
+String scheduleSubtitle(
+  ScheduleValuation valuation, {
+  required String currency,
+  String units = '',
+  required bool hideBalances,
+  required String Function(String) localize,
+}) {
+  final String? finished = finishedWord(valuation, localize);
+  switch (valuation.type) {
+    case ScheduleType.fixedDeposit:
+      final double interest = valuation.interestOrGain;
+      return joinFacts(<String>[
+        localize('FD'),
+        scheduleRate(valuation.annualRatePercent ?? 0, localize),
+        if (finished != null)
+          finished
+        else if (!hideBalances && interest >= 0.5)
+          '+${CurrencyUtil.format(interest, currency)}',
+      ]);
+    case ScheduleType.recurringDeposit:
+      return joinFacts(<String>[
+        localize('RD'),
+        finished ?? installmentsPaid(valuation, localize),
+      ]);
+    case ScheduleType.sip:
+      return joinFacts(<String>[
+        if (units.isNotEmpty) units,
+        localize('SIP'),
+        ?finished,
+      ]);
+    case ScheduleType.loanEmi:
+      return finished ?? monthsLeft(valuation.remainingCount ?? 0, localize);
+  }
+}
+
+/// The chip on the details card.
+String scheduleStatus(
+  ScheduleValuation valuation,
+  HoldingSchedule schedule, {
+  required String currency,
+  required bool hideBalances,
+  required String Function(String) localize,
+}) {
+  final String? finished = finishedWord(valuation, localize);
+  if (finished != null) return finished;
+  if (valuation.isUpcoming) return localize('Upcoming');
+  return switch (valuation.type) {
+    ScheduleType.fixedDeposit => scheduleRate(
+      valuation.annualRatePercent ?? 0,
+      localize,
+    ),
+    ScheduleType.recurringDeposit => installmentsPaid(valuation, localize),
+    ScheduleType.sip when hideBalances => localize(schedule.frequency.label),
+    ScheduleType.sip => amountPer(
+      schedule.contributionAmount ?? 0,
+      currency,
+      schedule.frequency,
+      localize,
+    ),
+    ScheduleType.loanEmi => monthsLeft(valuation.remainingCount ?? 0, localize),
+  };
+}
+
+/// What the figures on the details card leave open, if anything.
+String? scheduleNote(
+  ScheduleValuation valuation, {
+  required String Function(String iso) formatDate,
+  required String Function(String) localize,
+}) {
+  if (valuation.type == ScheduleType.sip) {
+    return valuation.hasEstimatedInstallments &&
+            valuation.sipMarketValue != null
+        ? localize(
+            'Some installments use the latest price until their closing price is available.',
+          )
+        : null;
+  }
+  final String? endDate = valuation.endDate;
+  if (!valuation.isCompleted || endDate == null) return null;
+  return localize(
+    valuation.type == ScheduleType.loanEmi
+        ? 'Loan balance reached zero on {date}.'
+        : 'Matured on {date}. Edit to renew or record withdrawal.',
+  ).replaceAll('{date}', formatDate(endDate));
+}
+
+/// What the units entered for a [sip] already contain.
+String existingUnitsHint(
+  HoldingSchedule sip, {
+  required String Function(String iso) formatDate,
+  required String Function(String) localize,
+}) {
+  final DateTime? start = parseIsoDate(sip.startDate);
+  final DateTime? included = parseIsoDate(sip.reconciledDate);
+  if (start == null || included == null || included.isBefore(start)) {
+    return localize('Units from before this SIP. Use 0 if you had none.');
+  }
+  return localize('Includes SIP installments up to {date}.')
+      .replaceAll('{date}', formatDate(sip.reconciledDate!));
 }
 
 /// How the value above it was reached, in the editor and sheet footers. Empty
@@ -148,10 +262,9 @@ String scheduleCaption(
           : money(unitPrice);
       return '${scheduleUnits(valuation.totalUnits)} × $price';
     case ScheduleType.loanEmi:
-      return valuation.isCompleted
-          ? localize('Paid off')
-          : localize('{amount} principal repaid')
-                .replaceAll('{amount}', money(valuation.principalPaid));
+      return finishedWord(valuation, localize) ??
+          localize('{amount} principal repaid')
+              .replaceAll('{amount}', money(valuation.principalPaid));
   }
 }
 
