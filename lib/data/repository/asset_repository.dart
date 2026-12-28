@@ -13,11 +13,16 @@ class SipPriceResolution {
     required this.schedule,
     this.latestPrice,
     this.name,
+    this.history,
   });
 
   final HoldingSchedule schedule;
   final double? latestPrice;
   final String? name;
+
+  /// The closing prices that were fetched or handed in. Pass them back as
+  /// `prefetchedHistory` to price the same dates again without a request.
+  final HistoricalPriceSeries? history;
 }
 
 /// Outcome of refreshing every market-linked price in a portfolio.
@@ -175,6 +180,7 @@ class AssetRepository {
         SipPriceResolution(
           schedule: schedule.copyWith(sipLots: const <SipLot>[]),
           latestPrice: fallbackPrice,
+          history: prefetchedHistory,
         ),
       );
     }
@@ -195,6 +201,7 @@ class AssetRepository {
         SipPriceResolution(
           schedule: schedule.copyWith(sipLots: trimmedLots),
           latestPrice: fallbackPrice,
+          history: prefetchedHistory,
         ),
       );
     }
@@ -259,6 +266,7 @@ class AssetRepository {
         schedule: schedule.copyWith(sipLots: lots),
         latestPrice: latestConverted,
         name: series.name,
+        history: series,
       ),
     );
   }
@@ -672,7 +680,6 @@ class AssetRepository {
         if (!ScheduleCalculator.isFinalizedHistoricalLot(
           cachedByDate[cycleIso],
           cycleIso: cycleIso,
-          sipAmount: sipAmount,
           todayIso: todayIso,
         ))
           cycleIso,

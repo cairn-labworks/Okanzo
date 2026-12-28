@@ -447,20 +447,24 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
       ScheduleType.fixedDeposit => ScheduleCalculator.evaluateFixedDeposit(
         principal: baseAmt,
         schedule: schedule,
+        includeCurve: true,
       ),
       ScheduleType.recurringDeposit =>
         ScheduleCalculator.evaluateRecurringDeposit(
           installmentAmount: baseAmt,
           schedule: schedule,
+          includeCurve: true,
         ),
       ScheduleType.sip => ScheduleCalculator.evaluateSip(
         baseUnits: widget.baseUnits,
         currentPrice: _latestPrice,
         schedule: schedule,
+        includeCurve: true,
       ),
       ScheduleType.loanEmi => ScheduleCalculator.evaluateLoanEmi(
         principal: baseAmt,
         schedule: schedule,
+        includeCurve: true,
       ),
     };
   }
