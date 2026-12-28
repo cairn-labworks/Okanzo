@@ -857,12 +857,11 @@ void main() {
         sipLots: <SipLot>[january],
       );
 
-      final HoldingSchedule raised = ScheduleCalculator.raiseSipAmount(
+      final HoldingSchedule raised = ScheduleCalculator.recordSipInstallments(
         original,
-        20000,
         latestPrice: 125,
         asOf: DateTime.utc(2026, 3, 5),
-      );
+      ).copyWith(contributionAmount: 20000);
       expect(
         raised,
         original.copyWith(
@@ -890,12 +889,12 @@ void main() {
       expect(investedBy(raised, DateTime.utc(2026, 3, 5)), 45000);
       expect(investedBy(raised, DateTime.utc(2026, 5, 20)), 85000);
 
-      final HoldingSchedule raisedAgain = ScheduleCalculator.raiseSipAmount(
-        raised,
-        25000,
-        latestPrice: 160,
-        asOf: DateTime.utc(2026, 5, 20),
-      );
+      final HoldingSchedule raisedAgain =
+          ScheduleCalculator.recordSipInstallments(
+            raised,
+            latestPrice: 160,
+            asOf: DateTime.utc(2026, 5, 20),
+          ).copyWith(contributionAmount: 25000);
       expect(raisedAgain.sipLots.take(3), raised.sipLots);
       expect(raisedAgain.sipLots.skip(3), const <SipLot>[
         SipLot(
@@ -926,12 +925,11 @@ void main() {
       HoldingSchedule raise(
         HoldingSchedule schedule, {
         double? latestPrice = 125,
-      }) => ScheduleCalculator.raiseSipAmount(
+      }) => ScheduleCalculator.recordSipInstallments(
         schedule,
-        20000,
         latestPrice: latestPrice,
         asOf: DateTime.utc(2026, 3, 20),
-      );
+      ).copyWith(contributionAmount: 20000);
       // Without a price the amounts are kept, and the units follow later.
       for (final double? unusable in <double?>[null, 0, double.nan]) {
         final HoldingSchedule unpriced = HoldingSchedule.fromJson(
@@ -1170,6 +1168,89 @@ void main() {
       expect(requests, 1);
     });
 
+    test('what was paid outlives a refresh under wrong terms', () async {
+      final AssetRepository repo = AssetRepository(
+        _InMemoryAssetDao(),
+        StockPriceService(
+          StockApi(
+            client: MockClient(
+              (_) async => chartResponse(const <String, double>{
+                '2026-01-12': 110,
+                '2026-02-10': 130,
+                '2026-03-10': 140,
+              }, latestPrice: 150),
+            ),
+          ),
+        ),
+        fxRepositoryForTest(),
+      );
+      final List<SipLot> paid = <SipLot>[
+        for (final String date in <String>[
+          '2026-01-05',
+          '2026-02-05',
+          '2026-03-05',
+        ])
+          SipLot(
+            date: date,
+            investedAmount: 15000,
+            executionPrice: 100,
+            units: 150,
+            priceDate: date,
+          ),
+      ];
+      for (final (HoldingSchedule wrong, int counted)
+          in <(HoldingSchedule, int)>[
+            // Another day, a day still to come, too seldom, and not at all.
+            (
+              const HoldingSchedule(
+                type: ScheduleType.sip,
+                startDate: '2026-01-10',
+              ),
+              3,
+            ),
+            (
+              const HoldingSchedule(
+                type: ScheduleType.sip,
+                startDate: '2027-01-05',
+              ),
+              0,
+            ),
+            (
+              const HoldingSchedule(
+                type: ScheduleType.sip,
+                startDate: '2026-01-05',
+                frequency: ScheduleFrequency.quarterly,
+              ),
+              1,
+            ),
+            (
+              const HoldingSchedule(
+                type: ScheduleType.sip,
+                startDate: '2026-01-05',
+                reconciledDate: '2026-03-20',
+              ),
+              0,
+            ),
+          ]) {
+        final HoldingSchedule refreshed = (await repo.resolveSipSchedule(
+          symbol: 'NIFTYBEES.NS',
+          currency: 'INR',
+          schedule: wrong.copyWith(contributionAmount: 20000, sipLots: paid),
+          asOf: DateTime.utc(2026, 3, 20),
+        )).value.schedule;
+        expect(refreshed.sipLots, containsAll(paid));
+        expect(
+          ScheduleCalculator.evaluateSip(
+            baseUnits: 0,
+            currentPrice: 150,
+            schedule: refreshed,
+            asOf: DateTime.utc(2026, 3, 20),
+          ).completedCount,
+          counted,
+        );
+      }
+    });
+
     test(
       'a refresh after a raise keeps what the past installment cost',
       () async {
@@ -1187,15 +1268,14 @@ void main() {
             symbol: 'NIFTYBEES.NS',
             quantity: 0,
             lastPrice: 500,
-            schedule: ScheduleCalculator.raiseSipAmount(
+            schedule: ScheduleCalculator.recordSipInstallments(
               HoldingSchedule(
                 type: ScheduleType.sip,
                 startDate: paidOn,
                 contributionAmount: 15000,
               ),
-              20000,
               latestPrice: 500,
-            ),
+            ).copyWith(contributionAmount: 20000),
             createdAt: 1,
             updatedAt: 1,
           ),

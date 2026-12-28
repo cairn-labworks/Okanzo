@@ -31,6 +31,7 @@ class ScheduleDraft {
     double? latestPrice,
     HoldingSchedule? applied,
     HoldingSchedule? saved,
+    this.newAmountForAll = false,
   }) : type = switch (assetType) {
          null => ScheduleType.loanEmi,
          AssetType.bankDeposit =>
@@ -46,10 +47,7 @@ class ScheduleDraft {
        loanInputMode = applied?.loanInputMode ?? LoanInputMode.emi,
        _latestPrice = latestPrice,
        _applied = applied,
-       _saved =
-           applied?.type == ScheduleType.sip && saved?.type == ScheduleType.sip
-           ? saved
-           : null {
+       _saved = _started(saved, today) {
     String input(num? value) => value == null ? '' : formatInput(value * 1.0);
     // Zero is a fine value for a holding, but not an amount to repay or invest.
     final String usable = isPositiveDecimal(amount.trim()) ? amount.trim() : '';
@@ -62,6 +60,8 @@ class ScheduleDraft {
       ScheduleField.rate: input(applied?.annualRatePercent),
       ScheduleField.duration: input(applied?.durationValue),
     };
+    _learnPrices(_saved);
+    _learnPrices(applied);
     _opened = _entries;
   }
 
@@ -88,21 +88,42 @@ class ScheduleDraft {
       _saved == null && (_applied == null || !asksAboutPastInstallments);
 
   /// Whether a new SIP amount also replaces what past installments paid.
-  late bool newAmountForAll = _appliedToAll;
+  bool newAmountForAll;
 
   final HoldingSchedule? _applied;
 
-  /// The SIP in the database, as long as the draft still describes that SIP.
+  /// The SIP in the database, with every installment it has counted on record.
+  /// Null for a new SIP, and for one that has not started: nothing was paid yet.
   final HoldingSchedule? _saved;
 
-  /// Whether "All installments" was chosen when the editor's schedule was
-  /// applied. Its records then no longer say what was paid.
-  late final bool _appliedToAll =
-      _saved != null &&
-      _applied!.contributionAmount != _saved.contributionAmount &&
-      _applied.sipLots.every(
-        (SipLot lot) => lot.investedAmount == _applied.contributionAmount,
+  static HoldingSchedule? _started(HoldingSchedule? saved, DateTime today) {
+    if (saved?.type != ScheduleType.sip) return null;
+    final HoldingSchedule sip = ScheduleCalculator.recordSipInstallments(
+      saved!,
+      asOf: today,
+    );
+    return sip.sipLots.isEmpty && sip.reconciledDate == null ? null : sip;
+  }
+
+  /// What is known about the price on each installment date. That holds for any
+  /// amount and any terms, so nothing has to be looked up twice.
+  final Map<String, SipLot> _prices = <String, SipLot>{};
+  SipPriceResolution? _lookup;
+
+  void _learnPrices(HoldingSchedule? sip) {
+    for (final SipLot lot in sip?.sipLots ?? const <SipLot>[]) {
+      // Newer is better, but a closing price is final.
+      if (lot.isPriced && !_hasClosingPrice(lot.date)) _prices[lot.date] = lot;
+    }
+  }
+
+  bool _hasClosingPrice(String date) =>
+      ScheduleCalculator.isFinalizedHistoricalLot(
+        _prices[date],
+        cycleIso: date,
+        todayIso: _todayIso,
       );
+
   late final Map<ScheduleField, String> _text;
   bool _typing = false;
 
@@ -281,28 +302,24 @@ class ScheduleDraft {
 
   /// Installments up to this date are part of the units already held.
   String? get includedThrough {
-    if (!pastIncluded) return null;
-    final String? saved = _saved?.reconciledDate;
-    final String? applied = _applied?.reconciledDate;
-    // The day the saved units were made to match a statement stays put, unless
-    // the SIP was set up again since.
-    if (saved != null && (applied == null || applied == saved)) return saved;
-    return asksAboutPastInstallments ? _todayIso : null;
+    final String? corrected = _saved?.reconciledDate;
+    if (!pastIncluded || corrected == null && !asksAboutPastInstallments) {
+      return null;
+    }
+    // The day the units were made to match a statement, or were first said to
+    // include the past, stays put.
+    return _applied?.reconciledDate ?? corrected ?? _todayIso;
   }
-
-  bool _hasStarted(String startDate) => startDate.compareTo(_todayIso) <= 0;
 
   /// Whether installments that are counted were paid at another amount than the
   /// one entered.
-  bool get asksAboutNewAmount =>
-      _isNewAmount && includedThrough == null && _hasStarted(startDate);
-
-  bool get _isNewAmount {
+  bool get asksAboutNewAmount {
     final double? amount = _number(ScheduleField.sipAmount);
     return _saved != null &&
         amount != null &&
         amount != _saved.contributionAmount &&
-        _hasStarted(_saved.startDate);
+        includedThrough == null &&
+        startDate.compareTo(_todayIso) <= 0;
   }
 
   /// The amount to keep on the holding itself. A SIP adds to its units instead.
@@ -337,16 +354,7 @@ class ScheduleDraft {
           frequency: frequency,
         );
       case ScheduleType.sip:
-        final double amount = _number(ScheduleField.sipAmount)!;
-        final HoldingSchedule paid = _withPrices(_paidSip(amount));
-        return paid.contributionAmount == amount
-            ? paid
-            : ScheduleCalculator.raiseSipAmount(
-                paid,
-                amount,
-                latestPrice: latestPrice,
-                asOf: today,
-              );
+        return _sip(_number(ScheduleField.sipAmount)!);
       case ScheduleType.loanEmi:
         final bool rateMode = loanInputMode == LoanInputMode.rate;
         return HoldingSchedule(
@@ -361,78 +369,73 @@ class ScheduleDraft {
     }
   }
 
-  /// The SIP at the amount its past installments were paid at: the saved one
-  /// if [amount] is only for future installments, otherwise [amount] itself.
+  /// The SIP as entered, with a record of what its past installments cost and
+  /// bought. Only the saved SIP, the known prices and the entries decide that,
+  /// not how the user got here.
   ///
-  /// Records outrank the schedule's amount, so they are only kept where they
-  /// say what was really paid.
-  HoldingSchedule _paidSip(double amount) {
-    final HoldingSchedule? saved = _saved;
-    final bool keepsHistory =
-        saved != null &&
-        (amount == saved.contributionAmount ||
-            _isNewAmount && !(asksAboutNewAmount && newAmountForAll));
-    final List<SipLot> records;
-    if (keepsHistory) {
-      records = _appliedToAll ? saved.sipLots : _applied!.sipLots;
-    } else if (amount == _applied?.contributionAmount &&
-        (saved == null || _appliedToAll)) {
-      records = _applied!.sipLots;
-    } else {
-      records = const <SipLot>[];
-    }
-    return HoldingSchedule(
+  /// Whatever the saved SIP counted stays on record, also when it is not due any
+  /// more: putting a wrong date, frequency or answer right brings it back.
+  HoldingSchedule _sip(double amount) {
+    final HoldingSchedule sip = HoldingSchedule(
       type: ScheduleType.sip,
       startDate: startDate,
       durationValue: _duration,
       durationUnit: durationUnit,
       frequency: frequency,
-      contributionAmount: keepsHistory ? saved.contributionAmount : amount,
+      contributionAmount: amount,
       reconciledDate: includedThrough,
-      sipLots: records,
+    );
+    final Set<String> due = ScheduleCalculator.dueSipCycleDates(
+      sip,
+      asOf: today,
+    ).toSet();
+    final Map<String, double> paid = <String, double>{
+      for (final SipLot lot in _saved?.sipLots ?? const <SipLot>[])
+        lot.date: lot.investedAmount,
+    };
+    final bool forAll = asksAboutNewAmount && newAmountForAll;
+    double costOf(String date) =>
+        forAll ? amount : paid[date] ?? _saved?.contributionAmount ?? amount;
+    return sip.copyWith(
+      sipLots: <SipLot>[
+        for (final String date in <String>{
+          ...due,
+          ...paid.keys,
+        }.toList()..sort())
+          if (_prices[date] case final SipLot bought)
+            bought.withAmount(costOf(date))
+          // Without a price, only a cost the terms do not tell is worth noting.
+          else if (!due.contains(date) || costOf(date) != amount)
+            SipLot.unpriced(date: date, investedAmount: costOf(date)),
+      ],
     );
   }
 
-  ({HoldingSchedule sip, SipPriceResolution prices})? _priced;
+  /// The last prices that were looked up, if any.
+  SipPriceResolution? get prices => _lookup;
 
-  HoldingSchedule _withPrices(HoldingSchedule sip) =>
-      _priced?.sip == sip ? _priced!.prices.schedule : sip;
+  double? get latestPrice => _lookup?.latestPrice ?? _latestPrice;
 
-  /// The last prices that were taken in, if any.
-  SipPriceResolution? get prices => _priced?.prices;
-
-  double? get latestPrice => _priced?.prices.latestPrice ?? _latestPrice;
-
-  /// A SIP with past installments that still need their closing price, and the
-  /// first of their dates. Null when there is nothing to look up.
-  ({HoldingSchedule sip, String from})? get pricesNeeded {
-    if (type != ScheduleType.sip || !_isComplete) return null;
-    final HoldingSchedule sip = _paidSip(_number(ScheduleField.sipAmount)!);
-    if (_priced?.sip == sip) return null;
-    final Map<String, SipLot> records = <String, SipLot>{
-      for (final SipLot lot in sip.sipLots) lot.date: lot,
-    };
-    for (final String date in ScheduleCalculator.dueSipCycleDates(
-      sip,
-      asOf: today,
-    )) {
-      // Today has no closing price yet, so the latest one is as good as any.
-      if (date == _todayIso && latestPrice != null) continue;
-      if (!ScheduleCalculator.isFinalizedHistoricalLot(
-        records[date],
-        cycleIso: date,
-        todayIso: _todayIso,
-      )) {
-        return (sip: sip, from: date);
-      }
-    }
-    return null;
+  /// Takes in [prices], whatever was changed while they were looked up.
+  void addPrices(SipPriceResolution prices) {
+    _lookup = prices;
+    _learnPrices(prices.schedule);
   }
 
-  /// Takes in [prices] for [sip], unless that is no longer what is entered.
-  void addPrices(HoldingSchedule sip, SipPriceResolution prices) {
-    if (pricesNeeded?.sip == sip) _priced = (sip: sip, prices: prices);
-  }
+  /// The past installments whose closing price is not known, earliest first.
+  List<String> get datesWithoutPrice => type == ScheduleType.sip && _isComplete
+      ? <String>[
+          for (final String date in ScheduleCalculator.dueSipCycleDates(
+            schedule!,
+            asOf: today,
+          ))
+            // Today has no closing price yet, so the latest one is as good as
+            // any.
+            if (!_hasClosingPrice(date) &&
+                (date != _todayIso || latestPrice == null))
+              date,
+        ]
+      : const <String>[];
 
   /// What the schedule makes of the holding today, or null until it is
   /// complete.

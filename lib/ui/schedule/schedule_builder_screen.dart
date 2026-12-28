@@ -26,6 +26,7 @@ class ScheduleBuilderResult {
     this.updatedAmountText,
     this.resolvedLatestPrice,
     this.resolvedAssetName,
+    this.newAmountForAll = false,
   }) : removed = false;
 
   const ScheduleBuilderResult.removed()
@@ -33,12 +34,17 @@ class ScheduleBuilderResult {
       updatedAmountText = null,
       resolvedLatestPrice = null,
       resolvedAssetName = null,
+      newAmountForAll = false,
       removed = true;
 
   final HoldingSchedule? schedule;
   final String? updatedAmountText;
   final double? resolvedLatestPrice;
   final String? resolvedAssetName;
+
+  /// Whether a new SIP amount is also what past installments cost. Hand it back
+  /// when the sheet opens again before the holding is saved.
+  final bool newAmountForAll;
   final bool removed;
 }
 
@@ -46,7 +52,7 @@ class ScheduleBuilderResult {
 /// mortgage when that is null.
 ///
 /// [initialSchedule] is the one in the editor. [savedSchedule] is the one in
-/// the database, which tells a SIP that was really paid from one being set up.
+/// the database that it continues, which says what was really paid.
 Future<ScheduleBuilderResult?> showScheduleBuilderSheet(
   BuildContext context, {
   AssetType? assetType,
@@ -57,6 +63,7 @@ Future<ScheduleBuilderResult?> showScheduleBuilderSheet(
   double? currentPrice,
   HoldingSchedule? initialSchedule,
   HoldingSchedule? savedSchedule,
+  bool newAmountForAll = false,
   AssetRepository? assetRepository,
   DateTime? asOf,
 }) => Navigator.of(context).push<ScheduleBuilderResult>(
@@ -70,6 +77,7 @@ Future<ScheduleBuilderResult?> showScheduleBuilderSheet(
       currentPrice: currentPrice,
       initialSchedule: initialSchedule,
       savedSchedule: savedSchedule,
+      newAmountForAll: newAmountForAll,
       assetRepository: assetRepository,
       asOf: asOf,
     ),
@@ -89,6 +97,7 @@ class ScheduleBuilderScreen extends StatefulWidget {
     this.currentPrice,
     this.initialSchedule,
     this.savedSchedule,
+    this.newAmountForAll = false,
     this.assetRepository,
     this.asOf,
     super.key,
@@ -102,6 +111,7 @@ class ScheduleBuilderScreen extends StatefulWidget {
   final double? currentPrice;
   final HoldingSchedule? initialSchedule;
   final HoldingSchedule? savedSchedule;
+  final bool newAmountForAll;
   final AssetRepository? assetRepository;
   final DateTime? asOf;
 
@@ -126,6 +136,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
     latestPrice: widget.currentPrice,
     applied: widget.initialSchedule,
     saved: widget.savedSchedule,
+    newAmountForAll: widget.newAmountForAll,
   );
   late final Map<ScheduleField, TextEditingController> _inputs =
       <ScheduleField, TextEditingController>{
@@ -243,6 +254,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
         updatedAmountText: _draft.holdingAmount,
         resolvedLatestPrice: _draft.prices?.latestPrice,
         resolvedAssetName: _draft.prices?.name,
+        newAmountForAll: _draft.newAmountForAll,
       ),
     );
   }

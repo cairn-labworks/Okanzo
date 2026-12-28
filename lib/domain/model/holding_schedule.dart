@@ -173,6 +173,18 @@ class SipLot {
 
   bool get isPriced => executionPrice > 0 && units > 0;
 
+  /// This installment had it cost [amount], bought at the same price.
+  SipLot withAmount(double amount) => amount == investedAmount
+      ? this
+      : SipLot(
+          date: date,
+          investedAmount: amount,
+          executionPrice: executionPrice,
+          units: executionPrice > 0 ? amount / executionPrice : 0,
+          priceDate: priceDate,
+          isHistorical: isHistorical,
+        );
+
   Map<String, Object?> toJson() => <String, Object?>{
     'date': date,
     'investedAmount': investedAmount,
@@ -317,8 +329,9 @@ class HoldingSchedule {
   final String? reconciledDate;
 
   /// What each past [ScheduleType.sip] installment paid and the price it bought
-  /// at, keyed by cycle date. A record outranks [contributionAmount], so raising
-  /// a SIP leaves its history alone.
+  /// at, keyed by its date. A record outranks [contributionAmount], so raising a
+  /// SIP leaves its history alone. One whose date is not due under the current
+  /// terms does not count, but is kept in case those terms are a mistake.
   final List<SipLot> sipLots;
 
   final LoanInputMode loanInputMode;
@@ -1223,6 +1236,8 @@ class ScheduleCalculator {
   /// `priceDate < today`) are marked `isHistorical: true` so weekend fallbacks
   /// and intraday same-day quotes automatically upgrade once the next trading
   /// day closes. Only the price of a record is ever replaced, never the amount.
+  /// Records of dates that are not due stay as they are: when a wrong term is
+  /// put right they count again.
   static List<SipLot> resolveSipLotsFromCloses({
     required HoldingSchedule schedule,
     required Map<String, double> dailyClosesByIsoDate,
@@ -1231,28 +1246,21 @@ class ScheduleCalculator {
   }) {
     final double sipAmount = schedule.contributionAmount ?? 0.0;
     if (schedule.type != ScheduleType.sip || sipAmount <= 0) {
-      return const <SipLot>[];
+      return schedule.sipLots;
     }
     final DateTime today = _dateOnly(asOf ?? DateTime.now());
     final String todayIso = formatIsoDate(today);
-    final List<String> cycleDates = dueSipCycleDates(schedule, asOf: today);
-    if (cycleDates.isEmpty) return const <SipLot>[];
-
     final List<String> sortedTradingDays = dailyClosesByIsoDate.keys.toList()
       ..sort();
-    final Map<String, SipLot> existingByDate = <String, SipLot>{
-      for (final SipLot lot in schedule.sipLots) lot.date: lot,
-    };
+    final Map<String, SipLot> records = _recordsOf(schedule);
 
-    final List<SipLot> resolved = <SipLot>[];
-    for (final String cycleIso in cycleDates) {
-      final SipLot? existing = existingByDate[cycleIso];
+    for (final String cycleIso in dueSipCycleDates(schedule, asOf: today)) {
+      final SipLot? existing = records[cycleIso];
       if (isFinalizedHistoricalLot(
         existing,
         cycleIso: cycleIso,
         todayIso: todayIso,
       )) {
-        resolved.add(existing!);
         continue;
       }
       final double amount = existing?.investedAmount ?? sipAmount;
@@ -1265,72 +1273,64 @@ class ScheduleCalculator {
         final bool isFinalized =
             matched.date.compareTo(cycleIso) >= 0 &&
             matched.date.compareTo(todayIso) < 0;
-        resolved.add(
-          SipLot(
-            date: cycleIso,
-            investedAmount: amount,
-            executionPrice: matched.price,
-            units: amount / matched.price,
-            priceDate: matched.date,
-            isHistorical: isFinalized,
-          ),
+        records[cycleIso] = SipLot(
+          date: cycleIso,
+          investedAmount: amount,
+          executionPrice: matched.price,
+          units: amount / matched.price,
+          priceDate: matched.date,
+          isHistorical: isFinalized,
         );
       } else if (fallbackCurrentPrice != null &&
           fallbackCurrentPrice.isFinite &&
           fallbackCurrentPrice > 0) {
-        resolved.add(
-          SipLot(
-            date: cycleIso,
-            investedAmount: amount,
-            executionPrice: fallbackCurrentPrice,
-            units: amount / fallbackCurrentPrice,
-            isHistorical: false,
-          ),
+        records[cycleIso] = SipLot(
+          date: cycleIso,
+          investedAmount: amount,
+          executionPrice: fallbackCurrentPrice,
+          units: amount / fallbackCurrentPrice,
+          isHistorical: false,
         );
-      } else if (existing != null) {
-        resolved.add(existing);
       }
     }
-    return resolved;
+    return _byDate(records);
   }
 
-  /// Returns [schedule] with [newAmount] for every installment still to come.
-  ///
-  /// The schedule's amount applies to past installments that have no record, so
-  /// each of those is recorded first at the amount it was paid, with
-  /// [latestPrice], if there is one, standing in until its closing price is
-  /// known.
-  static HoldingSchedule raiseSipAmount(
-    HoldingSchedule schedule,
-    double newAmount, {
+  /// Puts every installment [schedule] has counted on record. One without a
+  /// record cost the schedule's amount, and one without a price was bought at
+  /// [latestPrice], if that is known. Do this before either of them changes.
+  static HoldingSchedule recordSipInstallments(
+    HoldingSchedule schedule, {
     double? latestPrice,
     DateTime? asOf,
   }) {
-    final double paid = schedule.contributionAmount ?? 0.0;
+    final double amount = schedule.contributionAmount ?? 0.0;
     final bool hasPrice =
         latestPrice != null && latestPrice.isFinite && latestPrice > 0;
-    final Set<String> recorded = <String>{
-      for (final SipLot lot in schedule.sipLots) lot.date,
-    };
-    return schedule.copyWith(
-      contributionAmount: newAmount,
-      sipLots: <SipLot>[
-        ...schedule.sipLots,
-        if (paid > 0)
-          for (final String date in dueSipCycleDates(schedule, asOf: asOf))
-            if (!recorded.contains(date))
-              hasPrice
-                  ? SipLot(
-                      date: date,
-                      investedAmount: paid,
-                      executionPrice: latestPrice,
-                      units: paid / latestPrice,
-                      isHistorical: false,
-                    )
-                  : SipLot.unpriced(date: date, investedAmount: paid),
-      ]..sort((SipLot a, SipLot b) => a.date.compareTo(b.date)),
-    );
+    final Map<String, SipLot> records = _recordsOf(schedule);
+    for (final String date in dueSipCycleDates(schedule, asOf: asOf)) {
+      final SipLot record =
+          records[date] ?? SipLot.unpriced(date: date, investedAmount: amount);
+      if (record.investedAmount <= 0) continue;
+      records[date] = record.isPriced || !hasPrice
+          ? record
+          : SipLot(
+              date: date,
+              investedAmount: record.investedAmount,
+              executionPrice: latestPrice,
+              units: record.investedAmount / latestPrice,
+              isHistorical: false,
+            );
+    }
+    return schedule.copyWith(sipLots: _byDate(records));
   }
+
+  static Map<String, SipLot> _recordsOf(HoldingSchedule sip) =>
+      <String, SipLot>{for (final SipLot lot in sip.sipLots) lot.date: lot};
+
+  static List<SipLot> _byDate(Map<String, SipLot> records) =>
+      records.values.toList()
+        ..sort((SipLot a, SipLot b) => a.date.compareTo(b.date));
 
   static ({String date, double price})? _matchTradingClose(
     String targetIso,

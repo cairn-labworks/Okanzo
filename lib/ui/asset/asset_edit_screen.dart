@@ -283,6 +283,7 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
       currentPrice: form.lastPrice,
       initialSchedule: form.schedule,
       savedSchedule: viewModel.savedSchedule,
+      newAmountForAll: viewModel.newAmountForAll,
       assetRepository: AppScope.of(context).assetRepository,
     );
     if (!mounted || result == null) return;
@@ -297,6 +298,7 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
       updatedManualValue: result.updatedAmountText,
       resolvedLatestPrice: result.resolvedLatestPrice,
       resolvedAssetName: result.resolvedAssetName,
+      newAmountForAll: result.newAmountForAll,
     );
     if (result.updatedAmountText != null &&
         _manualValue.text != viewModel.form.manualValue) {

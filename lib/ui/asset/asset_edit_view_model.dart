@@ -59,22 +59,29 @@ class AssetEditViewModel extends ChangeNotifier {
   bool _disposed = false;
   Result<StockQuote>? _quoteAttempt;
   bool _metalOffline = false;
+  bool _scheduleStopped = false;
+  bool _newAmountForAll = false;
 
   AssetFormState get form => _form;
 
   AssetEditEvent? get event => _event;
 
-  /// The schedule in the database, or null without one. Its prices are left out
-  /// once the ticker or currency they belong to has changed.
+  /// The schedule in the database that the one in the editor continues, or null
+  /// once that was stopped: one set up afterwards is new. Its prices are left
+  /// out once the ticker or currency they belong to has changed.
   HoldingSchedule? get savedSchedule {
     final AssetEntity? stored = _loadedEntity;
-    if (stored == null) return null;
+    if (stored == null || _scheduleStopped) return null;
     final AssetFormState saved = AssetFormState.fromEntity(stored);
     return saved.quoteSymbol == _form.quoteSymbol &&
             saved.currency == _form.currency
         ? saved.schedule
         : saved.schedule?.withoutSipPrices();
   }
+
+  /// What the user last chose in the Builder Sheet: whether a new SIP amount is
+  /// also what past installments cost.
+  bool get newAmountForAll => _newAmountForAll;
 
   List<StockExchange> get preferredExchanges =>
       _settingsRepository.current.preferredExchanges;
@@ -143,7 +150,7 @@ class AssetEditViewModel extends ChangeNotifier {
                     _form.schedule!.type == ScheduleType.recurringDeposit) &&
                 type == AssetType.bankDeposit));
     // Stop first: the value depends on the type and quote cleared below.
-    final AssetFormState current = keepSchedule ? _form : _form.stopSchedule();
+    final AssetFormState current = keepSchedule ? _form : _stopSchedule();
     _updateQuoteInput(
       current.copyWith(
         type: type,
@@ -364,17 +371,23 @@ class AssetEditViewModel extends ChangeNotifier {
     ),
   );
 
+  AssetFormState _stopSchedule() {
+    _scheduleStopped = true;
+    _newAmountForAll = false;
+    return _form.stopSchedule();
+  }
+
   /// Applies [schedule], or stops the current one when it is null.
   void onScheduleChange(
     HoldingSchedule? schedule, {
     String? updatedManualValue,
     double? resolvedLatestPrice,
     String? resolvedAssetName,
+    bool newAmountForAll = false,
   }) {
+    _newAmountForAll = newAmountForAll;
     final String? cleanName = resolvedAssetName?.trim();
-    final AssetFormState current = schedule == null
-        ? _form.stopSchedule()
-        : _form;
+    final AssetFormState current = schedule == null ? _stopSchedule() : _form;
     _update(
       current.copyWith(
         schedule: schedule,

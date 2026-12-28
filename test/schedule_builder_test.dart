@@ -144,6 +144,7 @@ Future<_Sheet> _open(
   String? symbol,
   HoldingSchedule? applied,
   HoldingSchedule? saved,
+  bool newAmountForAll = false,
   AssetRepository? repository,
   DateTime? asOf,
   Size size = const Size(411, 914),
@@ -187,6 +188,7 @@ Future<_Sheet> _open(
                 symbol: symbol,
                 initialSchedule: applied,
                 savedSchedule: saved,
+                newAmountForAll: newAmountForAll,
                 assetRepository: repository,
                 asOf: asOf ?? _today,
               );
@@ -1003,6 +1005,7 @@ void main() {
       WidgetTester tester, {
       HoldingSchedule applied = paid,
       HoldingSchedule? saved = paid,
+      bool newAmountForAll = false,
       double units = 0,
       DateTime? asOf,
     }) => _open(
@@ -1012,6 +1015,7 @@ void main() {
       price: 300,
       applied: applied,
       saved: saved,
+      newAmountForAll: newAmountForAll,
       asOf: asOf,
     );
     List<double> amounts(HoldingSchedule schedule) => <double>[
@@ -1064,15 +1068,23 @@ void main() {
       await _enter(tester, 'SIP amount', '20000');
       await _tap(tester, find.text('All installments'));
       expect(_figures(tester)['Invested'], '₹60,000');
+      expect(_value(tester), '₹74,000');
       await _tap(tester, _applyButton);
       final HoldingSchedule replaced = sheet.result!.schedule!;
+      expect(replaced.contributionAmount, 20000);
       expect(
-        replaced,
-        paid.copyWith(contributionAmount: 20000, sipLots: const <SipLot>[]),
+        replaced.sipLots.map(
+          (SipLot lot) => (lot.investedAmount, lot.executionPrice, lot.units),
+        ),
+        <(double, double, double)>[(20000, 200, 100), (20000, 250, 80)],
       );
 
       // The editor has not been saved yet, so the answer can still change.
-      await openSip(tester, applied: replaced);
+      await openSip(
+        tester,
+        applied: replaced,
+        newAmountForAll: sheet.result!.newAmountForAll,
+      );
       expect(_newAmountFor(tester), 'All installments');
       expect(_figures(tester)['Invested'], '₹60,000');
       await _tap(tester, find.text('Future installments'));
@@ -1128,6 +1140,144 @@ void main() {
       expect(_newAmountFor(tester), isNull);
       expect(_figures(tester)['Invested'], '₹60,000');
     });
+  });
+  testWidgets('what was paid does not depend on the way through the sheet', (
+    WidgetTester tester,
+  ) async {
+    // Paid at 15,000 before it was raised, and bought at closing prices.
+    final HoldingSchedule paid = HoldingSchedule(
+      type: ScheduleType.sip,
+      startDate: '2026-09-05',
+      contributionAmount: 20000,
+      sipLots: <SipLot>[
+        for (final (String date, double price) in <(String, double)>[
+          ('2026-09-05', 100),
+          ('2026-10-05', 125),
+          ('2026-11-05', 150),
+          ('2026-12-05', 250),
+        ])
+          SipLot(
+            date: date,
+            investedAmount: 15000,
+            executionPrice: price,
+            units: 15000 / price,
+            priceDate: date,
+          ),
+      ],
+    );
+    Future<void> start(String date) =>
+        _pickDate(tester, 'SIP start date', date);
+    Future<void> every(String frequency) =>
+        _pick(tester, 'Frequency', frequency);
+    Future<void> amount(String text) => _enter(tester, 'SIP amount', text);
+    Future<void> flip() => _tap(tester, find.byType(SwitchListTile));
+    Future<void> forAll() => _tap(tester, find.text('All installments'));
+    const String unchanged = '₹60,000, now ₹265,000';
+    const String allAt25000 = '₹100,000, now ₹408,333';
+
+    for (final (
+          String way,
+          List<Future<void> Function()> visits,
+          String invested,
+        )
+        in <(String, List<Future<void> Function()>, String)>[
+          (
+            'a wrong date and amount',
+            <Future<void> Function()>[
+              () async {
+                await start('09/10/2026');
+                await amount('25000');
+              },
+              () async {
+                await start('09/05/2026');
+                await amount('20000');
+              },
+            ],
+            unchanged,
+          ),
+          (
+            'a wrong year',
+            <Future<void> Function()>[
+              () => start('09/05/2027'),
+              () => start('09/05/2026'),
+            ],
+            unchanged,
+          ),
+          (
+            'a wrong frequency',
+            <Future<void> Function()>[
+              () => every('Quarterly'),
+              () => every('Monthly'),
+            ],
+            unchanged,
+          ),
+          ('a wrong switch', <Future<void> Function()>[flip, flip], unchanged),
+          (
+            'two amounts for the future',
+            <Future<void> Function()>[
+              () => amount('25000'),
+              () => amount('30000'),
+            ],
+            unchanged,
+          ),
+          (
+            'an amount for all, looked at again',
+            <Future<void> Function()>[
+              () async {
+                await amount('25000');
+                await forAll();
+              },
+              () async {},
+              flip,
+              flip,
+            ],
+            allAt25000,
+          ),
+          (
+            'an amount for all with a wrong date',
+            <Future<void> Function()>[
+              () async {
+                await start('09/10/2026');
+                await amount('25000');
+                await forAll();
+              },
+              () => start('09/05/2026'),
+            ],
+            allAt25000,
+          ),
+        ]) {
+      for (final bool everyVisitSaved in <bool>[false, true]) {
+        final String reason = '$way, saved each time: $everyVisitSaved';
+        HoldingSchedule saved = paid;
+        HoldingSchedule applied = paid;
+        bool newAmountForAll = false;
+        String shown = '';
+        for (final Future<void> Function() edit in visits) {
+          final _Sheet sheet = await _open(
+            tester,
+            type: AssetType.mutualFund,
+            units: 100,
+            price: 500,
+            applied: applied,
+            saved: saved,
+            newAmountForAll: newAmountForAll,
+          );
+          await edit();
+          shown = '${_figures(tester)['Invested']}, now ${_value(tester)}';
+          await _tap(tester, _applyButton);
+          applied = sheet.result!.schedule!;
+          newAmountForAll = sheet.result!.newAmountForAll;
+          if (everyVisitSaved) {
+            saved = applied;
+            newAmountForAll = false;
+          }
+        }
+        expect(shown, invested, reason: reason);
+        if (!everyVisitSaved && applied.contributionAmount == 20000) {
+          expect(applied, paid, reason: reason);
+        }
+      }
+    }
   });
   group('past prices', () {
     const HoldingSchedule sip = HoldingSchedule(
@@ -1203,7 +1353,7 @@ void main() {
       expect(sheet.result!.resolvedAssetName, 'Nifty 50 BeES');
     });
 
-    testWidgets('that arrive late never count for what was typed since', (
+    testWidgets('that arrive late still serve what was typed since', (
       WidgetTester tester,
     ) async {
       final _Sheet sheet = await openSip(tester);
@@ -1909,6 +2059,11 @@ void main() {
     final DateTime now = DateTime.now();
     final String first = formatIsoDate(DateTime(now.year, now.month - 1, 1));
     final String second = formatIsoDate(DateTime(now.year, now.month, 1));
+    String typedDate(String iso) {
+      final DateTime date = parseIsoDate(iso)!;
+      return '${date.month}/${date.day}/${date.year}';
+    }
+
     AssetEntity fund({required double amount, List<SipLot>? lots}) =>
         AssetEntity(
           id: 1,
@@ -1969,11 +2124,7 @@ void main() {
       await openEditor(tester, id: 1);
       await openSchedule(tester);
       await _enter(tester, 'SIP amount', '15000');
-      await _pickDate(
-        tester,
-        'SIP start date',
-        '${parseIsoDate(first)!.month}/1/${parseIsoDate(first)!.year}',
-      );
+      await _pickDate(tester, 'SIP start date', typedDate(first));
       await _tap(tester, find.byType(SwitchListTile));
       await _tap(tester, _applyButton);
 
@@ -1986,6 +2137,80 @@ void main() {
       await save(tester);
       expect(server.assets.stored!.value, 90000);
     });
+
+    testWidgets('a SIP added after stopping one is a new one', (
+      WidgetTester tester,
+    ) async {
+      server.online = false;
+      Future<void> chooseType(String type) async {
+        await _tap(tester, find.byType(DropdownSelector<AssetType>));
+        await _tap(tester, find.widgetWithText(ListTile, type));
+      }
+
+      for (final (String how, Future<void> Function() stop)
+          in <(String, Future<void> Function())>[
+            (
+              'the button',
+              () async {
+                await openSchedule(tester);
+                await _tap(
+                  tester,
+                  find.text('Stop schedule, keep today’s value'),
+                );
+              },
+            ),
+            (
+              'a type without SIPs',
+              () async {
+                await chooseType('Cash');
+                await chooseType('Mutual fund / ETF');
+              },
+            ),
+          ]) {
+        server.assets.stored = fund(amount: 15000);
+        await openEditor(tester, id: 1);
+        await stop();
+        await openSchedule(tester);
+        await _enter(tester, 'SIP amount', '10000');
+        await _tap(tester, _applyButton);
+
+        await openSchedule(tester);
+        await _pickDate(tester, 'SIP start date', typedDate(first));
+        expect(_pastIncluded(tester), isTrue, reason: how);
+        expect(_newAmountFor(tester), isNull, reason: how);
+      }
+    });
+
+    testWidgets(
+      'a new amount is for the future until the user says otherwise',
+      (WidgetTester tester) async {
+        server.online = false;
+        final AssetEntity bought = fund(amount: 15000);
+        server.assets.stored = bought.copyWith(
+          quantity: 185,
+          schedule: bought.schedule!.copyWith(
+            reconciledDate: formatIsoDate(now),
+          ),
+        );
+        await openEditor(tester, id: 1);
+        await openSchedule(tester);
+        await _enter(tester, 'SIP amount', '20000');
+        expect(_newAmountFor(tester), isNull);
+        await _tap(tester, _applyButton);
+
+        await openSchedule(tester);
+        await _tap(tester, find.byType(SwitchListTile));
+        expect(_newAmountFor(tester), 'Future installments');
+        // 185 units and two more installments of 50 units each.
+        expect(_value(tester), '₹85,500');
+        await _tap(tester, find.text('All installments'));
+        await _tap(tester, _applyButton);
+
+        await openSchedule(tester);
+        expect(_newAmountFor(tester), 'All installments');
+        expect(_value(tester), '₹95,500');
+      },
+    );
 
     testWidgets('the amount asked for in the sheet replaces the one there', (
       WidgetTester tester,

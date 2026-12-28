@@ -170,36 +170,15 @@ class AssetRepository {
     final String todayIso = formatIsoDate(
       DateTime.utc(today.year, today.month, today.day),
     );
-    final double sipAmount = schedule.contributionAmount ?? 0.0;
-    final List<String> dueDates = ScheduleCalculator.dueSipCycleDates(
-      schedule,
-      asOf: today,
-    );
-    if (dueDates.isEmpty || sipAmount <= 0) {
-      return Result<SipPriceResolution>.success(
-        SipPriceResolution(
-          schedule: schedule.copyWith(sipLots: const <SipLot>[]),
-          latestPrice: fallbackPrice,
-          history: prefetchedHistory,
-        ),
-      );
-    }
-
-    final Map<String, SipLot> cachedByDate = <String, SipLot>{
-      for (final SipLot lot in schedule.sipLots) lot.date: lot,
-    };
     final List<String> missingDates = _missingSipCycleDates(
       schedule,
-      dueDates: dueDates,
+      dueDates: ScheduleCalculator.dueSipCycleDates(schedule, asOf: today),
       todayIso: todayIso,
     );
     if (missingDates.isEmpty) {
-      final List<SipLot> trimmedLots = <SipLot>[
-        for (final String cycleIso in dueDates) cachedByDate[cycleIso]!,
-      ];
       return Result<SipPriceResolution>.success(
         SipPriceResolution(
-          schedule: schedule.copyWith(sipLots: trimmedLots),
+          schedule: schedule,
           latestPrice: fallbackPrice,
           history: prefetchedHistory,
         ),
