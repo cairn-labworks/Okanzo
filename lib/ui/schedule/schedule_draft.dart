@@ -22,16 +22,20 @@ enum ScheduleField { principal, installment, sipAmount, emi, rate, duration }
 class ScheduleDraft {
   /// A loan or mortgage has no [assetType]. [amount] is what the editor holds:
   /// the deposit amount, one installment or the outstanding principal.
+  ///
+  /// [applied] is the schedule in the editor. [saved] is the one in the database
+  /// that it continues, which says what was really paid. [newAmountForAll] is
+  /// what the sheet returned when it was last open.
   ScheduleDraft({
-    required AssetType? assetType,
+    AssetType? assetType,
     required this.currency,
     required String amount,
-    required this.today,
     this.existingUnits = 0,
     double? latestPrice,
     HoldingSchedule? applied,
     HoldingSchedule? saved,
     this.newAmountForAll = false,
+    required this.today,
   }) : type = switch (assetType) {
          null => ScheduleType.loanEmi,
          AssetType.bankDeposit =>
@@ -91,6 +95,13 @@ class ScheduleDraft {
   bool newAmountForAll;
 
   final HoldingSchedule? _applied;
+
+  /// Whether the holding has a schedule already.
+  bool get canBeStopped => _applied != null;
+
+  bool get isDeposit =>
+      type == ScheduleType.fixedDeposit ||
+      type == ScheduleType.recurringDeposit;
 
   /// The SIP in the database, with every installment it has counted on record.
   /// Null for a new SIP, and for one that has not started: nothing was paid yet.

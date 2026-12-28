@@ -29,6 +29,7 @@ import 'package:okanzo/ui/components/holding_editor_chrome.dart';
 import 'package:okanzo/ui/schedule/schedule_builder_screen.dart';
 import 'package:okanzo/ui/schedule/schedule_copy.dart';
 import 'package:okanzo/ui/schedule/schedule_curve.dart';
+import 'package:okanzo/ui/schedule/schedule_draft.dart';
 import 'package:okanzo/ui/schedule/schedule_figures.dart';
 import 'package:okanzo/ui/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -180,17 +181,19 @@ Future<_Sheet> _open(
             onPressed: () async {
               sheet.result = await showScheduleBuilderSheet(
                 context,
-                assetType: type,
-                currency: currency,
-                baseAmountText: amount,
-                existingUnits: units,
-                currentPrice: price,
+                ScheduleDraft(
+                  assetType: type,
+                  currency: currency,
+                  amount: amount,
+                  existingUnits: units,
+                  latestPrice: price,
+                  applied: applied,
+                  saved: saved,
+                  newAmountForAll: newAmountForAll,
+                  today: asOf ?? _today,
+                ),
                 symbol: symbol,
-                initialSchedule: applied,
-                savedSchedule: saved,
-                newAmountForAll: newAmountForAll,
                 assetRepository: repository,
-                asOf: asOf ?? _today,
               );
               sheet.closed = true;
             },

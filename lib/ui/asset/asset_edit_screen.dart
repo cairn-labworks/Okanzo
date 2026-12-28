@@ -19,6 +19,7 @@ import '../components/type_icons.dart';
 import '../schedule/schedule_builder_screen.dart';
 import '../schedule/schedule_copy.dart'
     show existingUnitsHint, scheduleCaption, scheduleDate;
+import '../schedule/schedule_draft.dart';
 import '../schedule/schedule_entry_tile.dart';
 import 'asset_edit_view_model.dart';
 import 'asset_form_state.dart';
@@ -261,15 +262,18 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
     final ScheduleBuilderResult? result = await showScheduleBuilderSheet(
       context,
-      assetType: form.type,
-      currency: form.currency,
-      baseAmountText: form.manualValue,
-      existingUnits: double.tryParse(form.quantity.trim()) ?? 0.0,
+      ScheduleDraft(
+        assetType: form.type,
+        currency: form.currency,
+        amount: form.manualValue,
+        existingUnits: double.tryParse(form.quantity.trim()) ?? 0.0,
+        latestPrice: form.lastPrice,
+        applied: form.schedule,
+        saved: viewModel.savedSchedule,
+        newAmountForAll: viewModel.newAmountForAll,
+        today: DateTime.now(),
+      ),
       symbol: form.quoteSymbol,
-      currentPrice: form.lastPrice,
-      initialSchedule: form.schedule,
-      savedSchedule: viewModel.savedSchedule,
-      newAmountForAll: viewModel.newAmountForAll,
       assetRepository: AppScope.of(context).assetRepository,
     );
     if (!mounted || result == null) return;

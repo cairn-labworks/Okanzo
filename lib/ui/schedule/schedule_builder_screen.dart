@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/repository/asset_repository.dart';
-import '../../domain/model/asset_type.dart';
 import '../../domain/model/holding_schedule.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/currency_util.dart';
@@ -48,38 +47,19 @@ class ScheduleBuilderResult {
   final bool stopped;
 }
 
-/// Opens the Builder Sheet for an asset of [assetType], or for a loan or
-/// mortgage when that is null.
-///
-/// [initialSchedule] is the one in the editor. [savedSchedule] is the one in
-/// the database that it continues, which says what was really paid.
+/// Opens the Builder Sheet to fill in [draft]. The past prices of a SIP in
+/// [symbol] are looked up in [assetRepository].
 Future<ScheduleBuilderResult?> showScheduleBuilderSheet(
-  BuildContext context, {
-  AssetType? assetType,
-  required String currency,
-  required String baseAmountText,
-  double existingUnits = 0.0,
+  BuildContext context,
+  ScheduleDraft draft, {
   String? symbol,
-  double? currentPrice,
-  HoldingSchedule? initialSchedule,
-  HoldingSchedule? savedSchedule,
-  bool newAmountForAll = false,
   AssetRepository? assetRepository,
-  DateTime? asOf,
 }) => Navigator.of(context).push<ScheduleBuilderResult>(
   MaterialPageRoute<ScheduleBuilderResult>(
     builder: (_) => ScheduleBuilderScreen(
-      assetType: assetType,
-      currency: currency,
-      baseAmountText: baseAmountText,
-      existingUnits: existingUnits,
+      draft: draft,
       symbol: symbol,
-      currentPrice: currentPrice,
-      initialSchedule: initialSchedule,
-      savedSchedule: savedSchedule,
-      newAmountForAll: newAmountForAll,
       assetRepository: assetRepository,
-      asOf: asOf,
     ),
   ),
 );
@@ -89,31 +69,15 @@ Future<ScheduleBuilderResult?> showScheduleBuilderSheet(
 /// [showScheduleBuilderSheet].
 class ScheduleBuilderScreen extends StatefulWidget {
   const ScheduleBuilderScreen({
-    this.assetType,
-    required this.currency,
-    required this.baseAmountText,
-    this.existingUnits = 0.0,
+    required this.draft,
     this.symbol,
-    this.currentPrice,
-    this.initialSchedule,
-    this.savedSchedule,
-    this.newAmountForAll = false,
     this.assetRepository,
-    this.asOf,
     super.key,
   });
 
-  final AssetType? assetType;
-  final String currency;
-  final String baseAmountText;
-  final double existingUnits;
+  final ScheduleDraft draft;
   final String? symbol;
-  final double? currentPrice;
-  final HoldingSchedule? initialSchedule;
-  final HoldingSchedule? savedSchedule;
-  final bool newAmountForAll;
   final AssetRepository? assetRepository;
-  final DateTime? asOf;
 
   @override
   State<ScheduleBuilderScreen> createState() => _ScheduleBuilderScreenState();
@@ -127,17 +91,7 @@ void _hideKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
 typedef _Field = ({String label, Widget box});
 
 class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
-  late final ScheduleDraft _draft = ScheduleDraft(
-    assetType: widget.assetType,
-    currency: widget.currency,
-    amount: widget.baseAmountText,
-    today: widget.asOf ?? DateTime.now(),
-    existingUnits: widget.existingUnits,
-    latestPrice: widget.currentPrice,
-    applied: widget.initialSchedule,
-    saved: widget.savedSchedule,
-    newAmountForAll: widget.newAmountForAll,
-  );
+  late final ScheduleDraft _draft = widget.draft;
   late final Map<ScheduleField, TextEditingController> _inputs =
       <ScheduleField, TextEditingController>{
         for (final ScheduleField field in ScheduleField.values)
@@ -298,11 +252,11 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
               ? null
               : scheduleCaption(
                   valuation,
-                  currency: widget.currency,
+                  currency: _draft.currency,
                   unitPrice: _draft.latestPrice,
                   localize: _localize,
                 ),
-          currency: widget.currency,
+          currency: _draft.currency,
           ready: valuation != null,
           saving: _applying,
           actionLabel: 'Apply schedule'.tr(context),
@@ -326,7 +280,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 16,
                 children: <Widget>[
-                  if (widget.assetType == AssetType.bankDeposit)
+                  if (_draft.isDeposit)
                     SegmentedChoice<ScheduleType>(
                       options: <ScheduleType, String>{
                         ScheduleType.fixedDeposit: 'Fixed deposit (FD)'.tr(
@@ -354,7 +308,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
                     else if (prices.hasFailed)
                       _PricesUnavailable(onRetry: prices.load),
                   if (valuation != null) ..._explanation(valuation),
-                  if (widget.initialSchedule != null)
+                  if (_draft.canBeStopped)
                     TextButton(
                       key: const ValueKey<String>('stop-schedule-button'),
                       onPressed: () =>
@@ -460,7 +414,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
     field,
     label,
     placeholder: '0.00',
-    prefix: CurrencyUtil.symbol(widget.currency),
+    prefix: CurrencyUtil.symbol(_draft.currency),
   );
 
   _Field _rate({required String example}) => _number(
@@ -671,7 +625,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
     final List<ScheduleFigure> figures = scheduleFigures(
       valuation,
       schedule,
-      currency: widget.currency,
+      currency: _draft.currency,
       details: false,
       formatDate: _formatDate,
       localize: _localize,

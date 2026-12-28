@@ -17,6 +17,7 @@ import '../components/holding_saved_summary_screen.dart';
 import '../components/type_icons.dart';
 import '../schedule/schedule_builder_screen.dart';
 import '../schedule/schedule_copy.dart' show scheduleCaption, scheduleDate;
+import '../schedule/schedule_draft.dart';
 import '../schedule/schedule_entry_tile.dart';
 import '../theme/theme.dart';
 import 'liability_edit_view_model.dart';
@@ -145,9 +146,12 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
     final ScheduleBuilderResult? result = await showScheduleBuilderSheet(
       context,
-      currency: form.currency,
-      baseAmountText: form.amount,
-      initialSchedule: form.schedule,
+      ScheduleDraft(
+        currency: form.currency,
+        amount: form.amount,
+        applied: form.schedule,
+        today: DateTime.now(),
+      ),
     );
     if (!mounted || result == null) return;
     if (result.stopped) {
