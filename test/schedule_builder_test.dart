@@ -1113,6 +1113,39 @@ void main() {
       expect(_value(tester), '₹55,500');
     });
 
+    testWidgets('applies to days that a wrong clock left on record', (
+      WidgetTester tester,
+    ) async {
+      final HoldingSchedule tooEarly = paid.copyWith(
+        sipLots: <SipLot>[
+          ...paid.sipLots,
+          const SipLot(
+            date: '2027-01-05',
+            investedAmount: 15000,
+            executionPrice: 300,
+            units: 50,
+            isHistorical: false,
+          ),
+        ],
+      );
+      final _Sheet sheet = await openSip(
+        tester,
+        applied: tooEarly,
+        saved: tooEarly,
+      );
+      await _enter(tester, 'SIP amount', '20000');
+      await _tap(tester, _applyButton);
+      expect(
+        ScheduleCalculator.evaluateSip(
+          existingUnits: 0,
+          currentPrice: 300,
+          schedule: sheet.result!.schedule!,
+          asOf: DateTime.utc(2027, 1, 5),
+        ).principalOrInvested,
+        3 * 15000 + 20000,
+      );
+    });
+
     testWidgets('of a SIP that was never saved is simply the amount', (
       WidgetTester tester,
     ) async {

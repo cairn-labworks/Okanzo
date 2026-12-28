@@ -106,7 +106,14 @@ class ScheduleDraft {
       saved!,
       asOf: today,
     );
-    return sip.sipLots.isEmpty && sip.reconciledDate == null ? null : sip;
+    final List<SipLot> paid = <SipLot>[
+      for (final SipLot lot in sip.sipLots)
+        // A clock that was wrong can leave records of days still to come.
+        if (lot.date.compareTo(formatIsoDate(today)) <= 0) lot,
+    ];
+    return paid.isEmpty && sip.reconciledDate == null
+        ? null
+        : sip.copyWith(sipLots: paid);
   }
 
   /// What is known about the price on each installment date. That holds for any
