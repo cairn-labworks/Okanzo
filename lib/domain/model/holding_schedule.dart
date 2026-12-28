@@ -492,7 +492,23 @@ class ScheduleValuation {
     this.principalPaid = 0.0,
     this.curvePoints = const <CurvePoint>[],
     this.errorMessage,
+    this.isIncomplete = false,
   });
+
+  /// While something is missing, which is not a mistake.
+  const ScheduleValuation.incomplete({
+    required ScheduleType type,
+    required double currentValue,
+    double principalOrInvested = 0.0,
+    double existingUnits = 0.0,
+  }) : this(
+         type: type,
+         currentValue: currentValue,
+         principalOrInvested: principalOrInvested,
+         existingUnits: existingUnits,
+         errorMessage: 'Complete the required fields with valid values.',
+         isIncomplete: true,
+       );
 
   final ScheduleType type;
 
@@ -552,14 +568,12 @@ class ScheduleValuation {
   /// because Home evaluates every row. A SIP also needs a price and at least two
   /// counted installments.
   final List<CurvePoint> curvePoints;
-  final String? errorMessage;
 
-  /// The [errorMessage] while something is missing, which is not a mistake.
-  static const String incomplete =
-      'Complete the required fields with valid values.';
+  /// What is wrong or missing, in English.
+  final String? errorMessage;
+  final bool isIncomplete;
 
   bool get hasError => errorMessage != null;
-  bool get isIncomplete => errorMessage == incomplete;
   double get totalUnits => existingUnits + sipUnits;
   bool get hasEstimatedInstallments => estimatedInstallmentCount > 0;
 }
@@ -570,6 +584,8 @@ class ScheduleCalculator {
   const ScheduleCalculator._();
 
   static const int maxDurationMonths = 1200;
+  static const String durationTooLong =
+      'Duration cannot exceed 100 years (1,200 months).';
   static const int _maxInstallments = 1200;
 
   /// 25 samples are dense enough to draw the curve without smoothing tricks.
@@ -585,10 +601,9 @@ class ScheduleCalculator {
     final DateTime today = _dateOnly(asOf ?? DateTime.now());
     final DateTime? start = parseIsoDate(schedule.startDate);
     if (start == null || !principal.isFinite || principal < 0) {
-      return ScheduleValuation(
+      return ScheduleValuation.incomplete(
         type: ScheduleType.fixedDeposit,
         currentValue: principal.isFinite ? math.max(0.0, principal) : 0.0,
-        errorMessage: ScheduleValuation.incomplete,
       );
     }
     final double ratePct = (schedule.annualRatePercent ?? 0.0).clamp(
@@ -601,7 +616,7 @@ class ScheduleCalculator {
         type: ScheduleType.fixedDeposit,
         currentValue: principal,
         principalOrInvested: principal,
-        errorMessage: 'Duration cannot exceed 100 years (1,200 months).',
+        errorMessage: durationTooLong,
       );
     }
     final DateTime? maturity = months != null
@@ -659,10 +674,9 @@ class ScheduleCalculator {
     final DateTime today = _dateOnly(asOf ?? DateTime.now());
     final DateTime? start = parseIsoDate(schedule.startDate);
     if (start == null || !installmentAmount.isFinite || installmentAmount < 0) {
-      return const ScheduleValuation(
+      return const ScheduleValuation.incomplete(
         type: ScheduleType.recurringDeposit,
         currentValue: 0.0,
-        errorMessage: ScheduleValuation.incomplete,
       );
     }
     final double ratePct = (schedule.annualRatePercent ?? 0.0).clamp(
@@ -674,7 +688,7 @@ class ScheduleCalculator {
       return const ScheduleValuation(
         type: ScheduleType.recurringDeposit,
         currentValue: 0.0,
-        errorMessage: 'Duration cannot exceed 100 years (1,200 months).',
+        errorMessage: durationTooLong,
       );
     }
     final int? rawTotalCount = plannedInstallmentCount(
@@ -831,11 +845,10 @@ class ScheduleCalculator {
         : 0.0;
 
     if (start == null || !sipAmount.isFinite || sipAmount <= 0) {
-      return ScheduleValuation(
+      return ScheduleValuation.incomplete(
         type: ScheduleType.sip,
         currentValue: hasPrice ? existing * currentPrice : 0.0,
         existingUnits: existing,
-        errorMessage: ScheduleValuation.incomplete,
       );
     }
     if (schedule.durationMonths != null &&
@@ -844,7 +857,7 @@ class ScheduleCalculator {
         type: ScheduleType.sip,
         currentValue: hasPrice ? existing * currentPrice : 0.0,
         existingUnits: existing,
-        errorMessage: 'Duration cannot exceed 100 years (1,200 months).',
+        errorMessage: durationTooLong,
       );
     }
 
@@ -977,9 +990,7 @@ class ScheduleCalculator {
   }) {
     assert(principal > 0 && monthlyEmi > 0 && tenureMonths > 0);
     if (tenureMonths > maxDurationMonths) {
-      return const LoanRateSolution(
-        errorMessage: 'Duration cannot exceed 100 years (1,200 months).',
-      );
+      return const LoanRateSolution(errorMessage: durationTooLong);
     }
     final double totalPaid = monthlyEmi * tenureMonths;
     if (totalPaid < principal - 0.01) {
@@ -1056,13 +1067,12 @@ class ScheduleCalculator {
         principal <= 0 ||
         tenureMonths == null ||
         tenureMonths <= 0) {
-      return ScheduleValuation(
+      return ScheduleValuation.incomplete(
         type: ScheduleType.loanEmi,
         currentValue: principal.isFinite ? math.max(0.0, principal) : 0.0,
         principalOrInvested: principal.isFinite
             ? math.max(0.0, principal)
             : 0.0,
-        errorMessage: ScheduleValuation.incomplete,
       );
     }
     if (tenureMonths > maxDurationMonths) {
@@ -1070,7 +1080,7 @@ class ScheduleCalculator {
         type: ScheduleType.loanEmi,
         currentValue: principal,
         principalOrInvested: principal,
-        errorMessage: 'Duration cannot exceed 100 years (1,200 months).',
+        errorMessage: durationTooLong,
       );
     }
 
@@ -1094,11 +1104,10 @@ class ScheduleCalculator {
         tenureMonths: tenureMonths,
       );
       if (computed == null || !computed.isFinite) {
-        return ScheduleValuation(
+        return ScheduleValuation.incomplete(
           type: ScheduleType.loanEmi,
           currentValue: principal,
           principalOrInvested: principal,
-          errorMessage: ScheduleValuation.incomplete,
         );
       }
       monthlyEmi = computed;
@@ -1107,11 +1116,10 @@ class ScheduleCalculator {
     } else {
       final double? emi = schedule.emiAmount;
       if (emi == null || !emi.isFinite || emi <= 0) {
-        return ScheduleValuation(
+        return ScheduleValuation.incomplete(
           type: ScheduleType.loanEmi,
           currentValue: principal,
           principalOrInvested: principal,
-          errorMessage: ScheduleValuation.incomplete,
         );
       }
       final LoanRateSolution solved = solveImpliedLoanRate(

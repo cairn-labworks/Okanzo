@@ -257,7 +257,7 @@ class ScheduleDraft {
         if (months <= 0) return 'Enter a duration greater than 0';
         return months <= ScheduleCalculator.maxDurationMonths
             ? null
-            : 'Duration cannot exceed 100 years (1,200 months).';
+            : ScheduleCalculator.durationTooLong;
     }
   }
 
