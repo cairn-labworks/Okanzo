@@ -60,15 +60,7 @@ class ScheduleGlanceCard extends StatelessWidget {
 
     return DecoratedBox(
       key: const ValueKey<String>('holding-schedule-glance-card'),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isLoan
-              ? Color.lerp(colors.outlineVariant, finance.negative, 0.28)!
-              : colors.outlineVariant,
-        ),
-      ),
+      decoration: scheduleBox(context, valuation.type),
       child: Padding(
         // The button brings its own space below its label.
         padding: EdgeInsets.fromLTRB(16, 14, 16, canCorrectUnits ? 2 : 14),

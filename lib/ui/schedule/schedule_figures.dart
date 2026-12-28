@@ -1,8 +1,27 @@
 import 'package:flutter/material.dart';
 
+import '../../domain/model/holding_schedule.dart' show ScheduleType;
 import '../components/form_components.dart' show usesLargeText;
 import '../theme/theme.dart';
 import 'schedule_copy.dart';
+
+/// The box that holds the facts about a schedule, with a hint of red for a loan.
+BoxDecoration scheduleBox(BuildContext context, ScheduleType type) {
+  final ColorScheme colors = Theme.of(context).colorScheme;
+  return BoxDecoration(
+    color: colors.surfaceContainerLow,
+    borderRadius: BorderRadius.circular(16),
+    border: Border.all(
+      color: type == ScheduleType.loanEmi
+          ? Color.lerp(
+              colors.outlineVariant,
+              FinanceColors.of(context).negative,
+              0.28,
+            )!
+          : colors.outlineVariant,
+    ),
+  );
+}
 
 /// The facts about a schedule in two columns, or in one when text is large.
 class ScheduleFigures extends StatelessWidget {

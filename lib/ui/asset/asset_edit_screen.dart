@@ -500,7 +500,6 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
                       ..._valuationFields(form, viewModel),
                       if (form.supportsSchedule)
                         ScheduleEntryTile(
-                          isAsset: true,
                           assetType: form.type,
                           currency: form.currency,
                           schedule: form.schedule,

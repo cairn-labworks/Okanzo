@@ -74,13 +74,14 @@ enum CompoundingFrequency {
 
 /// Unit for deposit duration, SIP duration, or loan tenure.
 enum DurationUnit {
-  months('MONTHS', 'months'),
-  years('YEARS', 'years');
+  months('MONTHS', 'months', 1),
+  years('YEARS', 'years', 12);
 
-  const DurationUnit(this.storageName, this.label);
+  const DurationUnit(this.storageName, this.label, this.inMonths);
 
   final String storageName;
   final String label;
+  final int inMonths;
 
   static DurationUnit fromName(Object? raw) {
     if (raw is String) {
@@ -350,7 +351,7 @@ class HoldingSchedule {
   int? get durationMonths {
     final int? value = durationValue;
     if (value == null || value <= 0) return null;
-    return durationUnit == DurationUnit.years ? value * 12 : value;
+    return value * durationUnit.inMonths;
   }
 
   Map<String, Object?> toJson() => <String, Object?>{

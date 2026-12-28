@@ -293,8 +293,7 @@ class ScheduleDraft {
 
   int? get _months {
     final int? duration = _duration;
-    if (duration == null) return null;
-    return durationUnit == DurationUnit.years ? duration * 12 : duration;
+    return duration == null ? null : duration * durationUnit.inMonths;
   }
 
   String get _todayIso => formatIsoDate(today);

@@ -1030,41 +1030,13 @@ void main() {
     });
 
     test('AssetRepository fetches Yahoo historical daily closes, persists SIP lots, and corrects units', () async {
-      final int apr6 =
-          DateTime.utc(2026, 4, 6, 10).millisecondsSinceEpoch ~/ 1000;
-      final int may5 =
-          DateTime.utc(2026, 5, 5, 10).millisecondsSinceEpoch ~/ 1000;
-      final int jun5 =
-          DateTime.utc(2026, 6, 5, 10).millisecondsSinceEpoch ~/ 1000;
-
       final MockClient client = MockClient((http.Request request) async {
         expect(request.url.path, contains('NIFTYBEES.NS'));
-        return http.Response(
-          jsonEncode(<String, Object?>{
-            'chart': <String, Object?>{
-              'result': <Object?>[
-                <String, Object?>{
-                  'meta': <String, Object?>{
-                    'currency': 'INR',
-                    'symbol': 'NIFTYBEES.NS',
-                    'shortName': 'Nifty 50 BeES',
-                    'regularMarketPrice': 280.0,
-                  },
-                  'timestamp': <int>[apr6, may5, jun5],
-                  'indicators': <String, Object?>{
-                    'quote': <Object?>[
-                      <String, Object?>{
-                        'close': <double>[200.0, 250.0, 260.0],
-                      },
-                    ],
-                  },
-                },
-              ],
-              'error': null,
-            },
-          }),
-          200,
-        );
+        return chartResponse(const <String, double>{
+          '2026-04-06': 200,
+          '2026-05-05': 250,
+          '2026-06-05': 260,
+        }, latestPrice: 280);
       });
 
       final StockPriceService priceService = StockPriceService(

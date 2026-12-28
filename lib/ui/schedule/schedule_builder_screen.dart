@@ -621,7 +621,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
   List<Widget> _explanation(ScheduleValuation valuation) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     final HoldingSchedule schedule = _draft.schedule!;
-    final bool loan = schedule.type == ScheduleType.loanEmi;
     final List<ScheduleFigure> figures = scheduleFigures(
       valuation,
       schedule,
@@ -633,19 +632,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
     return <Widget>[
       if (figures.isNotEmpty)
         DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: loan
-                  ? Color.lerp(
-                      colors.outlineVariant,
-                      FinanceColors.of(context).negative,
-                      0.28,
-                    )!
-                  : colors.outlineVariant,
-            ),
-          ),
+          decoration: scheduleBox(context, schedule.type),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
             child: Column(

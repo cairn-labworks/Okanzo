@@ -392,7 +392,6 @@ void main() {
 
       await expectOffer(
         ScheduleEntryTile(
-          isAsset: true,
           assetType: AssetType.bankDeposit,
           currency: 'INR',
           onTap: () {},
@@ -402,7 +401,6 @@ void main() {
       );
       await expectOffer(
         ScheduleEntryTile(
-          isAsset: true,
           assetType: AssetType.mutualFund,
           currency: 'INR',
           onTap: () {},
@@ -411,7 +409,7 @@ void main() {
         subtitle: 'Invest a fixed amount at regular intervals',
       );
       await expectOffer(
-        ScheduleEntryTile(isAsset: false, currency: 'INR', onTap: () {}),
+        ScheduleEntryTile(currency: 'INR', onTap: () {}),
         title: 'EMI repayment schedule',
         subtitle: 'Lower the balance with every EMI',
       );
@@ -427,7 +425,6 @@ void main() {
           Align(
             alignment: Alignment.topCenter,
             child: ScheduleEntryTile(
-              isAsset: false,
               currency: 'INR',
               schedule: _loan.schedule,
               valuation: _loan.evaluateSchedule(asOf: _day),

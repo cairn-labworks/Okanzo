@@ -330,7 +330,6 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
                       ),
                       if (form.supportsSchedule)
                         ScheduleEntryTile(
-                          isAsset: false,
                           currency: form.currency,
                           schedule: form.schedule,
                           valuation: form.evaluateSchedule(),

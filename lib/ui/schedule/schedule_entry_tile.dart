@@ -11,7 +11,6 @@ import 'schedule_copy.dart';
 /// would do until there is one, and sums it up from then on.
 class ScheduleEntryTile extends StatelessWidget {
   const ScheduleEntryTile({
-    required this.isAsset,
     this.assetType,
     required this.currency,
     this.schedule,
@@ -20,7 +19,7 @@ class ScheduleEntryTile extends StatelessWidget {
     super.key,
   });
 
-  final bool isAsset;
+  /// Null for a loan or mortgage.
   final AssetType? assetType;
   final String currency;
   final HoldingSchedule? schedule;
@@ -34,6 +33,7 @@ class ScheduleEntryTile extends StatelessWidget {
     final HoldingSchedule? schedule = this.schedule;
     final ScheduleValuation? valuation = this.valuation;
     final bool active = schedule != null && valuation != null;
+    final bool isAsset = assetType != null;
     final Color tone = isAsset
         ? colors.primary
         : FinanceColors.of(context).negative;
