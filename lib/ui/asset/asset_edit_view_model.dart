@@ -173,6 +173,7 @@ class AssetEditViewModel extends ChangeNotifier {
         exchange: _form.usesStockExchange
             ? _form.exchange
             : StockExchange.fromSymbol(_form.symbol),
+        schedule: current.scheduleForQuote(_form.quoteSymbol),
         clearLastPrice: true,
       ),
     );
@@ -355,9 +356,7 @@ class AssetEditViewModel extends ChangeNotifier {
         symbol: result.symbol,
         exchange: nextExchange,
         name: result.name,
-        schedule: nextQuoteSymbol == _form.quoteSymbol
-            ? null
-            : _form.schedule?.withoutSipPrices(),
+        schedule: _form.scheduleForQuote(nextQuoteSymbol),
         clearLastPrice: true,
       ),
     );

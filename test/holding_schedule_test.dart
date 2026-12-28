@@ -1672,6 +1672,93 @@ void main() {
       },
     );
 
+    test('no unit is lost when the latest price goes but the ticker stays', () async {
+      final DateTime now = DateTime.now();
+      final DateTime today = DateTime.utc(now.year, now.month, now.day);
+      final String start = formatIsoDate(addCalendarMonths(today, -2));
+      final HoldingSchedule sip = HoldingSchedule(
+        type: ScheduleType.sip,
+        startDate: start,
+        contributionAmount: 15000,
+      );
+      final List<String> due = ScheduleCalculator.dueSipCycleDates(sip);
+      final List<SipLot> bought = <SipLot>[
+        for (final (int i, double price) in <double>[100, 125].indexed)
+          SipLot(
+            date: due[i],
+            investedAmount: 15000,
+            executionPrice: price,
+            units: 15000 / price,
+            priceDate: due[i],
+          ),
+      ];
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final SettingsRepository settings = SettingsRepository(
+        await SharedPreferences.getInstance(),
+      );
+      addTearDown(settings.dispose);
+      // The third installment is as good as bought at the latest price, whether
+      // it has no record yet or one that only says what it cost.
+      for (final HoldingSchedule schedule in <HoldingSchedule>[
+        sip.copyWith(sipLots: bought),
+        sip.copyWith(
+          contributionAmount: 20000,
+          sipLots: <SipLot>[
+            ...bought,
+            SipLot.unpriced(date: due[2], investedAmount: 15000),
+          ],
+        ),
+      ]) {
+        for (final void Function(AssetEditViewModel) losePrice
+            in <void Function(AssetEditViewModel)>[
+              (AssetEditViewModel e) => e.onTypeChange(AssetType.mutualFund),
+              (AssetEditViewModel e) => e.onSymbolChange('NIFTYBEES'),
+              (AssetEditViewModel e) => e.onStockSelected(
+                const StockSearchResult(
+                  symbol: 'NIFTYBEES.NS',
+                  name: 'Nippon India ETF Nifty BeES',
+                  exchange: 'NSI',
+                ),
+              ),
+            ]) {
+          final AssetEditViewModel editor = AssetEditViewModel(
+            assetRepository: AssetRepository(
+              _InMemoryAssetDao(<AssetEntity>[
+                AssetEntity(
+                  id: 1,
+                  portfolioId: 1,
+                  type: AssetType.stock,
+                  name: 'Nifty 50 BeES',
+                  currency: 'INR',
+                  symbol: 'NIFTYBEES.NS',
+                  quantity: 0,
+                  lastPrice: 500,
+                  schedule: schedule,
+                  createdAt: 1,
+                  updatedAt: 1,
+                ),
+              ]),
+              StockPriceService(
+                StockApi(
+                  client: MockClient((_) async => http.Response('{}', 503)),
+                ),
+              ),
+              fxRepositoryForTest(),
+            ),
+            settingsRepository: settings,
+            portfolioId: 1,
+            assetId: 1,
+          );
+          addTearDown(editor.dispose);
+          await Future<void>.delayed(Duration.zero);
+          losePrice(editor);
+          expect(editor.form.lastPrice, isNull);
+          editor.onScheduleChange(null);
+          expect(editor.form.quantity, '300');
+        }
+      }
+    });
+
     test('weekend and same-day SIP cycles stay non-finalized until next trading day closes', () {
       // Saturday 2026-12-12 cycle; on Saturday only Friday 2026-12-11 close exists.
       const HoldingSchedule base = HoldingSchedule(

@@ -79,6 +79,22 @@ class AssetFormState {
       ? exchange.qualify(symbol)
       : symbol.trim().toUpperCase();
 
+  /// The schedule once a new price is needed, for [ticker] and possibly in
+  /// another [currency]. Past prices belong to one ticker and currency. While
+  /// those stay, what a SIP has bought is recorded before the latest price goes.
+  HoldingSchedule? scheduleForQuote(String ticker, {String? currency}) {
+    final HoldingSchedule? active = schedule;
+    if (ticker != quoteSymbol || (currency ?? this.currency) != this.currency) {
+      return active?.withoutSipPrices();
+    }
+    return active == null || lastPrice == null
+        ? active
+        : ScheduleCalculator.recordSipInstallments(
+            active,
+            latestPrice: lastPrice,
+          );
+  }
+
   AssetFormState withSymbol(String value) {
     final StockExchange next = usesStockExchange && value.contains('.')
         ? StockExchange.fromSymbol(value)
@@ -86,12 +102,13 @@ class AssetFormState {
     final String nextQuote = usesStockExchange
         ? next.qualify(value)
         : value.trim().toUpperCase();
+    final String? nextCurrency = next != exchange ? next.currency : null;
     return copyWith(
       symbol: value,
       exchange: next,
       name: type.isMarketLinked && nextQuote != quoteSymbol ? '' : null,
-      currency: next != exchange ? next.currency : null,
-      schedule: nextQuote != quoteSymbol ? schedule?.withoutSipPrices() : null,
+      currency: nextCurrency,
+      schedule: scheduleForQuote(nextQuote, currency: nextCurrency),
       clearLastPrice: true,
     );
   }
@@ -111,7 +128,7 @@ class AssetFormState {
       symbol: nextSymbol,
       name: type.isMarketLinked && nextQuote != ticker ? '' : null,
       currency: value.currency,
-      schedule: nextQuote != ticker ? schedule?.withoutSipPrices() : null,
+      schedule: scheduleForQuote(nextQuote, currency: value.currency),
       clearLastPrice: true,
     );
   }
