@@ -726,6 +726,10 @@ class PickerChip extends StatelessWidget {
   }
 }
 
+/// Whether text is too large for things to sit side by side on a phone.
+bool usesLargeText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(14) > 18;
+
 class FormFieldPair extends StatelessWidget {
   const FormFieldPair({
     required this.first,
@@ -760,8 +764,7 @@ class FormFieldPair extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (BuildContext context, BoxConstraints constraints) {
       final bool sideBySide =
-          constraints.maxWidth >= 300 &&
-          MediaQuery.textScalerOf(context).scale(14) <= 18;
+          constraints.maxWidth >= 300 && !usesLargeText(context);
       final Widget? firstName = _label(firstLabel);
       final Widget? secondName = _label(secondLabel);
       if (sideBySide) {

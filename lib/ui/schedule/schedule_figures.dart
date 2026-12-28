@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../components/form_components.dart' show usesLargeText;
 import '../theme/theme.dart';
 import 'schedule_copy.dart';
 
@@ -15,8 +16,7 @@ class ScheduleFigures extends StatelessWidget {
     final ColorScheme colors = theme.colorScheme;
     final FinanceColors finance = FinanceColors.of(context);
     final int columns =
-        MediaQuery.textScalerOf(context).scale(14) > 18 ||
-            MediaQuery.sizeOf(context).width < 320
+        usesLargeText(context) || MediaQuery.sizeOf(context).width < 320
         ? 1
         : 2;
 

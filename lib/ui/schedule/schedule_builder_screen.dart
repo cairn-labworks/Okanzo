@@ -506,9 +506,8 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
           for (final ScheduleField needed in _draft.requiredFields)
             _focus[needed]!: _inputs[needed]!,
         };
-    final TextScaler scaler = MediaQuery.textScalerOf(context);
     // Beside another field a message can run to five lines, below it to two.
-    final int messageLines = scaler.scale(14) > 18 ? 2 : 5;
+    final int messageLines = usesLargeText(context) ? 2 : 5;
     return (
       label: name,
       box: LabeledTextField(
@@ -528,7 +527,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
           20,
           20,
           20,
-          18 + scaler.scale(16) * messageLines,
+          18 + MediaQuery.textScalerOf(context).scale(16) * messageLines,
         ),
         keyboardType: keyboardType,
         inputFormatters: inputFormatters,
@@ -792,7 +791,7 @@ class _PricesUnavailable extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final Color tone = FinanceColors.of(context).negative;
-    final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
+    final bool largeText = usesLargeText(context);
     final Widget message = Text(
       'Past prices unavailable. Using the latest price for now.'.tr(context),
       style: theme.textTheme.bodySmall,

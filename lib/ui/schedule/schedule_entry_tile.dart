@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../domain/model/asset_type.dart';
 import '../../domain/model/holding_schedule.dart';
 import '../../l10n/app_localizations.dart';
+import '../components/form_components.dart' show usesLargeText;
 import '../theme/theme.dart';
 import 'schedule_copy.dart';
 
@@ -56,7 +57,7 @@ class ScheduleEntryTile extends StatelessWidget {
 
     final String action = (active ? 'Edit' : 'Add').tr(context);
     // Large text needs the whole width, so the arrow stands for the word.
-    final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
+    final bool largeText = usesLargeText(context);
 
     return Padding(
       padding: const EdgeInsets.only(top: 12, bottom: 8),
