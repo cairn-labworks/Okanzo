@@ -52,7 +52,7 @@ class PortfolioListViewModel extends ChangeNotifier {
        _liabilityRepository = liabilityRepository,
        _fxRepository = fxRepository,
        _settingsRepository = settingsRepository,
-       _clock = clock ?? DateTime.now {
+       _day = ValuedDay(clock) {
     _start();
   }
 
@@ -61,7 +61,7 @@ class PortfolioListViewModel extends ChangeNotifier {
   final LiabilityRepository _liabilityRepository;
   final FxRepository _fxRepository;
   final SettingsRepository _settingsRepository;
-  final DateTime Function() _clock;
+  final ValuedDay _day;
 
   static const NetWorthCalculator _calculator = NetWorthCalculator();
 
@@ -80,8 +80,6 @@ class PortfolioListViewModel extends ChangeNotifier {
   CurrencyConverter _converter = const CurrencyConverter.empty();
   List<PortfolioRow> _rows = const <PortfolioRow>[];
 
-  /// The local day the amounts in [_rows] were worked out for.
-  DateTime? _valuedOn;
   String? _message;
   int _reloadGeneration = 0;
   bool _disposed = false;
@@ -126,17 +124,15 @@ class PortfolioListViewModel extends ChangeNotifier {
   /// Brings amounts up to date when the app returns to the foreground after the
   /// local day has changed. On the same day there is nothing to do.
   void onAppResumed() {
-    if (_isOutdated) _recomputeFromCache();
+    if (_day.isOver) _recomputeFromCache();
   }
-
-  bool get _isOutdated => _valuedOn != null && _valuedOn != localDay(_clock());
 
   /// Holdings with a schedule change value when the day does, without a
   /// database write, so the rows may need recalculating even when the change
   /// being announced leaves them alone.
   void _notify() {
     if (_disposed) return;
-    if (_isOutdated) {
+    if (_day.isOver) {
       _recomputeFromCache();
     } else {
       notifyListeners();
@@ -185,7 +181,7 @@ class PortfolioListViewModel extends ChangeNotifier {
       _portfolios,
       _selectedPortfolioId,
     )?.id;
-    final DateTime today = localDay(_clock());
+    _day.update();
     final List<PortfolioRow> rows = <PortfolioRow>[];
     for (final PortfolioEntity portfolio in _portfolios) {
       final List<AssetEntity> assets =
@@ -197,7 +193,7 @@ class PortfolioListViewModel extends ChangeNotifier {
         liabilities: liabilities,
         baseCurrency: baseCurrency,
         converter: _converter,
-        asOf: today,
+        asOf: _day.value,
       );
       rows.add(
         PortfolioRow(
@@ -213,7 +209,6 @@ class PortfolioListViewModel extends ChangeNotifier {
       );
     }
     _rows = rows;
-    _valuedOn = today;
     notifyListeners();
   }
 

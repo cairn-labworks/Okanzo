@@ -99,7 +99,7 @@ class HomeViewModel extends ChangeNotifier {
        _liabilityRepository = liabilityRepository,
        _fxRepository = fxRepository,
        _snapshotRepository = snapshotRepository,
-       _clock = clock ?? DateTime.now {
+       _day = ValuedDay(clock) {
     _start();
   }
 
@@ -109,7 +109,7 @@ class HomeViewModel extends ChangeNotifier {
   final LiabilityRepository _liabilityRepository;
   final FxRepository _fxRepository;
   final PortfolioSnapshotRepository? _snapshotRepository;
-  final DateTime Function() _clock;
+  final ValuedDay _day;
 
   StreamSubscription<AppSettings>? _settingsSub;
   StreamSubscription<List<PortfolioEntity>>? _portfolioSub;
@@ -136,9 +136,6 @@ class HomeViewModel extends ChangeNotifier {
   bool _recordedOpenSnapshot = false;
   final Set<int> _recordedPortfolioIds = <int>{};
   bool _disposed = false;
-
-  /// The local day the amounts below were worked out for.
-  DateTime? _valuedOn;
 
   // Memoized derived slices keyed by stream revision counters so toggling
   // UI-only flags (hideBalances, simpleNetWorth, isRefreshing) or updating
@@ -272,9 +269,7 @@ class HomeViewModel extends ChangeNotifier {
   /// Brings amounts up to date when the app returns to the foreground after the
   /// local day has changed. On the same day there is nothing to do.
   void onAppResumed() {
-    final DateTime? valuedOn = _valuedOn;
-    if (valuedOn == null || valuedOn == localDay(_clock())) return;
-    _rebuild();
+    if (_day.isOver) _rebuild();
   }
 
   Future<void> refresh() async {
@@ -405,9 +400,7 @@ class HomeViewModel extends ChangeNotifier {
     // Holdings with a schedule change value when the day does, without a
     // database write, so a new day makes every cached amount out of date. It
     // also gets its own history record.
-    final DateTime today = localDay(_clock());
-    if (_valuedOn != today) {
-      _valuedOn = today;
+    if (_day.update()) {
       _assetVersion++;
       _liabilityVersion++;
       _recordedOpenSnapshot = false;
@@ -422,10 +415,9 @@ class HomeViewModel extends ChangeNotifier {
     final List<AssetCategoryGroup> assetGroups = _resolveAssetGroups(
       active.id,
       effectiveCurrency,
-      today,
     );
     final List<LiabilityCategoryGroup> liabilityGroups =
-        _resolveLiabilityGroups(active.id, effectiveCurrency, today);
+        _resolveLiabilityGroups(active.id, effectiveCurrency);
     final NetWorthSummary summary = NetWorthSummary(
       baseCurrency: effectiveCurrency,
       totalAssets: _memoTotalAssets,
@@ -449,7 +441,7 @@ class HomeViewModel extends ChangeNotifier {
       trendSeries: trendSeries,
       assetGroups: assetGroups,
       liabilityGroups: liabilityGroups,
-      asOf: today,
+      asOf: _day.value,
       isRefreshing: _refreshing,
       hideBalances: settings.hideBalances,
       simpleNetWorth: settings.simpleNetWorth,
@@ -547,7 +539,6 @@ class HomeViewModel extends ChangeNotifier {
   List<AssetCategoryGroup> _resolveAssetGroups(
     int portfolioId,
     String baseCurrency,
-    DateTime today,
   ) {
     final bool dataChanged =
         _memoAssetVersion != _assetVersion ||
@@ -577,7 +568,7 @@ class HomeViewModel extends ChangeNotifier {
           );
           if (!canConvert) anyApprox = true;
           final double converted = _converter.convert(
-            asset.valueAt(today),
+            asset.valueAt(_day.value),
             asset.currency,
             baseCurrency,
           );
@@ -641,7 +632,6 @@ class HomeViewModel extends ChangeNotifier {
   List<LiabilityCategoryGroup> _resolveLiabilityGroups(
     int portfolioId,
     String baseCurrency,
-    DateTime today,
   ) {
     final bool dataChanged =
         _memoLiabilityVersion != _liabilityVersion ||
@@ -671,7 +661,7 @@ class HomeViewModel extends ChangeNotifier {
           );
           if (!canConvert) anyApprox = true;
           final double converted = _converter.convert(
-            liability.valueAt(today),
+            liability.valueAt(_day.value),
             liability.currency,
             baseCurrency,
           );

@@ -11,6 +11,7 @@ import '../../di/app_container.dart';
 import '../../domain/model/net_worth_summary.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/currency_util.dart';
+import '../components/app_resume_listener.dart';
 import '../components/drag_reorder_column.dart';
 import '../components/form_components.dart';
 import '../components/okanzo_brand.dart';
@@ -57,9 +58,9 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen>
+    with AppResumeListener<HomeScreen> {
   HomeViewModel? _viewModel;
-  late final AppLifecycleListener _lifecycleListener;
   bool _showAssets = true;
   bool _filterOpen = false;
   String _filterQuery = '';
@@ -77,12 +78,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ValueNotifier<Set<String>>(<String>{});
 
   @override
-  void initState() {
-    super.initState();
-    _lifecycleListener = AppLifecycleListener(
-      onResume: () => _viewModel?.onAppResumed(),
-    );
-  }
+  void onAppResumed() => _viewModel?.onAppResumed();
 
   @override
   void didChangeDependencies() {
@@ -172,7 +168,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
-    _lifecycleListener.dispose();
     _viewModel?.removeListener(_onViewModelChanged);
     _viewModel?.dispose();
     _filterController.dispose();

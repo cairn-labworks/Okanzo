@@ -5,6 +5,7 @@ import '../../di/app_container.dart';
 import '../../domain/model/net_worth_trend.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/currency_util.dart';
+import '../components/app_resume_listener.dart';
 import '../components/donut_chart.dart';
 import '../components/net_worth_trend_card.dart';
 import '../components/ui_components.dart';
@@ -36,21 +37,16 @@ class StatisticsScreen extends StatefulWidget {
   State<StatisticsScreen> createState() => _StatisticsScreenState();
 }
 
-class _StatisticsScreenState extends State<StatisticsScreen> {
+class _StatisticsScreenState extends State<StatisticsScreen>
+    with AppResumeListener<StatisticsScreen> {
   StatisticsViewModel? _viewModel;
-  late final AppLifecycleListener _lifecycleListener;
   final ValueNotifier<int?> _trendSelection = ValueNotifier<int?>(null);
   final ValueNotifier<int?> _overviewSelection = ValueNotifier<int?>(null);
   final ValueNotifier<int?> _assetsSelection = ValueNotifier<int?>(null);
   final ValueNotifier<int?> _liabilitiesSelection = ValueNotifier<int?>(null);
 
   @override
-  void initState() {
-    super.initState();
-    _lifecycleListener = AppLifecycleListener(
-      onResume: () => _viewModel?.onAppResumed(),
-    );
-  }
+  void onAppResumed() => _viewModel?.onAppResumed();
 
   @override
   void didChangeDependencies() {
@@ -70,7 +66,6 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
   @override
   void dispose() {
-    _lifecycleListener.dispose();
     _trendSelection.dispose();
     _overviewSelection.dispose();
     _assetsSelection.dispose();

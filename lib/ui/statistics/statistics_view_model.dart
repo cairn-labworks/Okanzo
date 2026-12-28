@@ -97,7 +97,7 @@ class StatisticsViewModel extends ChangeNotifier {
        _liabilityRepository = liabilityRepository,
        _fxRepository = fxRepository,
        _snapshotRepository = snapshotRepository,
-       _clock = clock ?? DateTime.now {
+       _day = ValuedDay(clock) {
     _start();
   }
 
@@ -107,7 +107,7 @@ class StatisticsViewModel extends ChangeNotifier {
   final LiabilityRepository _liabilityRepository;
   final FxRepository _fxRepository;
   final PortfolioSnapshotRepository? _snapshotRepository;
-  final DateTime Function() _clock;
+  final ValuedDay _day;
 
   StreamSubscription<AppSettings>? _settingsSub;
   StreamSubscription<List<PortfolioEntity>>? _portfolioSub;
@@ -129,9 +129,6 @@ class StatisticsViewModel extends ChangeNotifier {
   bool _loadedPortfolios = false;
   final Set<int> _recordedPortfolioIds = <int>{};
   bool _disposed = false;
-
-  /// The local day the amounts below were worked out for.
-  DateTime? _valuedOn;
 
   // Memoized slices keyed by stream revision counters so toggling A&L,
   // changing trend range, or toggling hideBalances avoids re-converting
@@ -214,9 +211,7 @@ class StatisticsViewModel extends ChangeNotifier {
   /// Brings amounts up to date when the app returns to the foreground after the
   /// local day has changed. On the same day there is nothing to do.
   void onAppResumed() {
-    final DateTime? valuedOn = _valuedOn;
-    if (valuedOn == null || valuedOn == localDay(_clock())) return;
-    _rebuild();
+    if (_day.isOver) _rebuild();
   }
 
   void setTrendRange(TrendRange range) {
@@ -259,9 +254,7 @@ class StatisticsViewModel extends ChangeNotifier {
     // Holdings with a schedule change value when the day does, without a
     // database write, so a new day makes every cached amount out of date. It
     // also gets its own history record.
-    final DateTime today = localDay(_clock());
-    if (_valuedOn != today) {
-      _valuedOn = today;
+    if (_day.update()) {
       _assetVersion++;
       _liabilityVersion++;
       _recordedPortfolioIds.clear();
@@ -290,7 +283,7 @@ class StatisticsViewModel extends ChangeNotifier {
         (AssetType t) => t.displayName,
         (AssetType t) => t.storageName,
         (AssetEntity a) =>
-            _converter.convert(a.valueAt(today), a.currency, base),
+            _converter.convert(a.valueAt(_day.value), a.currency, base),
       );
       _memoTotalAssets = _sum(_memoAssetsByType);
     }
@@ -307,7 +300,7 @@ class StatisticsViewModel extends ChangeNotifier {
         (LiabilityType t) => t.displayName,
         (LiabilityType t) => t.storageName,
         (LiabilityEntity l) =>
-            _converter.convert(l.valueAt(today), l.currency, base),
+            _converter.convert(l.valueAt(_day.value), l.currency, base),
       );
       _memoTotalLiabilities = _sum(_memoLiabilitiesByType);
     }

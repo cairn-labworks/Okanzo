@@ -7,6 +7,7 @@ import '../../data/repository/portfolio_repository.dart';
 import '../../di/app_container.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/currency_util.dart';
+import '../components/app_resume_listener.dart';
 import '../components/ui_components.dart';
 import '../theme/motion.dart';
 import '../theme/theme.dart';
@@ -34,17 +35,12 @@ class PortfolioScreen extends StatefulWidget {
   State<PortfolioScreen> createState() => _PortfolioScreenState();
 }
 
-class _PortfolioScreenState extends State<PortfolioScreen> {
+class _PortfolioScreenState extends State<PortfolioScreen>
+    with AppResumeListener<PortfolioScreen> {
   PortfolioListViewModel? _viewModel;
-  late final AppLifecycleListener _lifecycleListener;
 
   @override
-  void initState() {
-    super.initState();
-    _lifecycleListener = AppLifecycleListener(
-      onResume: () => _viewModel?.onAppResumed(),
-    );
-  }
+  void onAppResumed() => _viewModel?.onAppResumed();
 
   @override
   void didChangeDependencies() {
@@ -72,7 +68,6 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
 
   @override
   void dispose() {
-    _lifecycleListener.dispose();
     _viewModel?.removeListener(_onChanged);
     _viewModel?.dispose();
     super.dispose();
