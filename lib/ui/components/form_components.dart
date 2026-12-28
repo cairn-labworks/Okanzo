@@ -464,23 +464,7 @@ class PickerChip extends StatelessWidget {
     this.fieldLabel,
     this.supportingText,
     super.key,
-  }) : trailingIcon = Icons.expand_more,
-       showLabel = true,
-       _besideTextField = false;
-
-  /// Takes the outline, fill and height of a canvas [LabeledTextField], so that
-  /// the two are level in every theme style.
-  const PickerChip.besideTextField({
-    required this.label,
-    required String this.fieldLabel,
-    this.onPressed,
-    this.supportingText,
-    this.trailingIcon = Icons.expand_more,
-    this.showLabel = true,
-    super.key,
-  }) : icon = null,
-       focusNode = null,
-       _besideTextField = true;
+  });
 
   final String label;
   final IconData? icon;
@@ -488,17 +472,11 @@ class PickerChip extends StatelessWidget {
   final FocusNode? focusNode;
   final String? fieldLabel;
   final String? supportingText;
-  final IconData trailingIcon;
-
-  /// Whether [fieldLabel] is drawn, or only announced by screen readers.
-  final bool showLabel;
-  final bool _besideTextField;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppStyle style = AppStyle.of(context);
-    if (_besideTextField) return _buildBesideTextField(context);
     if (fieldLabel != null) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -646,8 +624,33 @@ class PickerChip extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _buildBesideTextField(BuildContext context) {
+/// Shows a choice in a form and opens a picker for it. It takes the outline,
+/// fill and height of a canvas [LabeledTextField], so that the two are level in
+/// every theme style.
+class PickerField extends StatelessWidget {
+  const PickerField({
+    required this.label,
+    this.showLabel = true,
+    required this.value,
+    this.icon = Icons.expand_more,
+    this.supportingText,
+    required this.onPressed,
+    super.key,
+  });
+
+  final String label;
+
+  /// Whether [label] is drawn, or only announced by screen readers.
+  final bool showLabel;
+  final String value;
+  final IconData icon;
+  final String? supportingText;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
     final String? hint = supportingText;
@@ -657,13 +660,13 @@ class PickerChip extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           if (showLabel) ...<Widget>[
-            ExcludeSemantics(child: _CanvasFieldLabel(fieldLabel!)),
+            ExcludeSemantics(child: _CanvasFieldLabel(label)),
             const SizedBox(height: 7),
           ],
           MergeSemantics(
             child: Semantics(
               button: true,
-              label: fieldLabel,
+              label: label,
               child: Material(
                 color: _canvasFieldFill(context),
                 shape: RoundedRectangleBorder(
@@ -686,13 +689,13 @@ class PickerChip extends StatelessWidget {
                         children: <Widget>[
                           Expanded(
                             child: _FittedLine(
-                              label,
+                              value,
                               style: theme.textTheme.bodyLarge!,
                             ),
                           ),
                           const SizedBox(width: 6),
                           Icon(
-                            trailingIcon,
+                            icon,
                             size: 16,
                             applyTextScaling: true,
                             color: colors.onSurfaceVariant,

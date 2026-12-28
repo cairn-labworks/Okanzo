@@ -548,11 +548,11 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
     bool showLabel = false,
   }) => (
     label: label,
-    box: PickerChip.besideTextField(
+    box: PickerField(
+      label: label,
       showLabel: showLabel,
-      fieldLabel: label,
-      label: value,
-      trailingIcon: icon,
+      value: value,
+      icon: icon,
       supportingText: hint,
       onPressed: onPressed,
     ),

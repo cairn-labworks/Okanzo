@@ -213,7 +213,7 @@ Finder _field(String label) => find.byWidgetPredicate(
 );
 
 Finder _picker(String label) => find.byWidgetPredicate(
-  (Widget widget) => widget is PickerChip && widget.fieldLabel == label,
+  (Widget widget) => widget is PickerField && widget.label == label,
 );
 
 String _typed(WidgetTester tester, String label) => tester
@@ -224,7 +224,7 @@ String _typed(WidgetTester tester, String label) => tester
     .text;
 
 String _picked(WidgetTester tester, String label) =>
-    tester.widget<PickerChip>(_picker(label)).label;
+    tester.widget<PickerField>(_picker(label)).value;
 
 final Finder _applyButton = find.byKey(
   const ValueKey<String>('apply-schedule-button'),
@@ -1749,7 +1749,7 @@ void main() {
             of: find.byWidgetPredicate(
               (Widget widget) =>
                   widget is LabeledTextField && widget.label == label ||
-                  widget is PickerChip && widget.fieldLabel == label,
+                  widget is PickerField && widget.label == label,
             ),
             matching: find.byWidgetPredicate(
               (Widget widget) => widget is InputDecorator || widget is InkWell,

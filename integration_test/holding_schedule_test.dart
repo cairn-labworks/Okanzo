@@ -92,7 +92,7 @@ Future<void> _pickDate(WidgetTester tester, String label, DateTime date) async {
   await _tap(
     tester,
     find.byWidgetPredicate(
-      (Widget widget) => widget is PickerChip && widget.fieldLabel == label,
+      (Widget widget) => widget is PickerField && widget.label == label,
     ),
   );
   await _tap(tester, find.byTooltip('Switch to input'));
