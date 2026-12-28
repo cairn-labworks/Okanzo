@@ -67,6 +67,10 @@ Future<HoldingDetailsAction?> showHoldingDetails(
                 onUnitsCorrected(units);
               },
         actions: <Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Divider(height: 1, color: colors.outlineVariant),
+          ),
           OutlinedButton(
             key: const ValueKey<String>('delete-holding-button'),
             onPressed: () =>

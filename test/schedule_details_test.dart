@@ -876,6 +876,34 @@ void main() {
         expect(find.byType(HoldingGlanceDialog), findsNothing);
       }
     });
+
+    testWidgets('keep Edit above Delete when there is no schedule', (
+      WidgetTester tester,
+    ) async {
+      _useScreen(tester, const Size(360, 740));
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            builder: (BuildContext context) => TextButton(
+              onPressed: () => showHoldingDetails(
+                context,
+                asset: _fixedDeposit.copyWith(clearSchedule: true),
+                portfolioName: 'Personal',
+                hideBalances: false,
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.getBottomLeft(find.text('Edit asset')).dy,
+        lessThan(tester.getTopLeft(find.text('Delete asset')).dy),
+      );
+    });
   });
 
   group('Correct units', () {

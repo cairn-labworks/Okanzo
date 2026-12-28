@@ -67,7 +67,6 @@ class HoldingGlanceDialog extends StatelessWidget {
   final VoidCallback? onPrimary;
   final VoidCallback? onCorrectUnits;
 
-  /// Lesser actions, after everything the primary button stays in reach of.
   final List<Widget> actions;
 
   @override
@@ -233,6 +232,18 @@ class HoldingGlanceDialog extends StatelessWidget {
         ? (convertedValue! / portfolioSectionTotal!).clamp(0.0, 1.0)
         : 0.0;
 
+    // A schedule makes the details longer than a phone, so its primary action
+    // stays in reach below them.
+    final bool pinPrimary = valuation != null;
+    final Widget primaryButton = FilledButton(
+      key: primaryKey,
+      onPressed: onPrimary,
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(48, 50),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+      ),
+      child: Text(primaryLabel, textAlign: TextAlign.center),
+    );
     final Widget content = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -459,7 +470,7 @@ class HoldingGlanceDialog extends StatelessWidget {
           const SizedBox(height: 14),
           message,
         ],
-        if (actions.isNotEmpty) const SizedBox(height: 18),
+        if (!pinPrimary) ...<Widget>[const SizedBox(height: 22), primaryButton],
         ...actions,
       ],
     );
@@ -494,31 +505,27 @@ class HoldingGlanceDialog extends StatelessWidget {
                 children: <Widget>[
                   Flexible(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 18),
+                      padding: EdgeInsets.fromLTRB(
+                        24,
+                        12,
+                        24,
+                        pinPrimary ? 18 : 24,
+                      ),
                       child: content,
                     ),
                   ),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border(
-                        top: BorderSide(color: colors.outlineVariant),
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 14, 24, 20),
-                      child: FilledButton(
-                        key: primaryKey,
-                        onPressed: onPrimary,
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(48, 50),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(13),
-                          ),
+                  if (pinPrimary)
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          top: BorderSide(color: colors.outlineVariant),
                         ),
-                        child: Text(primaryLabel, textAlign: TextAlign.center),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 14, 24, 20),
+                        child: primaryButton,
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
