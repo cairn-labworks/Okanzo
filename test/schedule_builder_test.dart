@@ -32,6 +32,7 @@ import 'package:okanzo/ui/schedule/schedule_curve.dart';
 import 'package:okanzo/ui/schedule/schedule_draft.dart';
 import 'package:okanzo/ui/schedule/schedule_figures.dart';
 import 'package:okanzo/ui/theme/theme.dart';
+import 'package:okanzo/util/currency_util.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'helpers/chart_test_helpers.dart';
@@ -1144,6 +1145,44 @@ void main() {
         ).principalOrInvested,
         3 * 15000 + 20000,
       );
+    });
+
+    testWidgets('stays out of the past when the start date is put right', (
+      WidgetTester tester,
+    ) async {
+      final HoldingSchedule raisedInNovember = paid.copyWith(
+        contributionAmount: 20000,
+        sipLots: <SipLot>[
+          for (final (String date, double amount) in <(String, double)>[
+            ('2026-10-05', 15000),
+            ('2026-11-05', 20000),
+            ('2026-12-05', 20000),
+          ])
+            SipLot.unpriced(date: date, investedAmount: amount),
+        ],
+      );
+      for (final (String date, List<double> cost) in <(String, List<double>)>[
+        ('10/01/2026', <double>[15000, 20000, 20000]),
+        ('10/08/2026', <double>[15000, 20000, 20000]),
+        ('08/05/2026', <double>[15000, 15000, 15000, 20000, 20000]),
+      ]) {
+        final _Sheet sheet = await openSip(
+          tester,
+          applied: raisedInNovember,
+          saved: raisedInNovember,
+        );
+        await _pickDate(tester, 'SIP start date', date);
+        expect(
+          _figures(tester)['Invested'],
+          CurrencyUtil.format(
+            cost.reduce((double a, double b) => a + b),
+            'INR',
+          ),
+          reason: date,
+        );
+        await _tap(tester, _applyButton);
+        expect(sheet.result!.schedule!.contributionAmount, 20000);
+      }
     });
 
     testWidgets('of a SIP that was never saved is simply the amount', (

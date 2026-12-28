@@ -406,7 +406,7 @@ class ScheduleDraft {
     };
     final bool forAll = asksAboutNewAmount && newAmountForAll;
     double costOf(String date) =>
-        forAll ? amount : paid[date] ?? _saved?.contributionAmount ?? amount;
+        forAll ? amount : paid[date] ?? _costNear(date) ?? amount;
     return sip.copyWith(
       sipLots: <SipLot>[
         for (final String date in <String>{
@@ -420,6 +420,26 @@ class ScheduleDraft {
             SipLot.unpriced(date: date, investedAmount: costOf(date)),
       ],
     );
+  }
+
+  /// What an installment cost that the saved SIP did not have, because its dates
+  /// were wrong: the same as the nearest one it did have. After the last one, a
+  /// new amount can have been agreed already.
+  double? _costNear(String date) {
+    SipLot? before;
+    for (final SipLot lot in _saved?.sipLots ?? const <SipLot>[]) {
+      if (lot.date.compareTo(date) < 0) {
+        before = lot;
+        continue;
+      }
+      if (before == null) return lot.investedAmount;
+      final DateTime day = parseIsoDate(date)!;
+      final bool isNearer =
+          day.difference(parseIsoDate(before.date)!) <
+          parseIsoDate(lot.date)!.difference(day);
+      return (isNearer ? before : lot).investedAmount;
+    }
+    return _saved?.contributionAmount;
   }
 
   /// What the last lookup of prices returned, if there was one.
