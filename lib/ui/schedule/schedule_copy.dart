@@ -140,7 +140,7 @@ String scheduleCaption(
     case ScheduleType.loanEmi:
       return valuation.isCompleted
           ? localize('Paid off')
-          : localize('{amount} paid off')
+          : localize('{amount} principal repaid')
                 .replaceAll('{amount}', money(valuation.principalPaid));
   }
 }
@@ -237,7 +237,7 @@ List<ScheduleFigure> scheduleFigures(
             _ratePhrase(rate.toStringAsFixed(2), localize),
           ),
         figure(
-          'Paid off so far',
+          'Principal repaid',
           money(valuation.principalPaid),
           ScheduleTone.positive,
         ),

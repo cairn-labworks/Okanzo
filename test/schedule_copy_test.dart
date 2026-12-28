@@ -328,7 +328,7 @@ void main() {
     test('a loan shows the principal repaid', () {
       expect(
         caption(_loan(asOf: DateTime.utc(2026, 12, 9))),
-        '₹7,885 paid off',
+        '₹7,885 principal repaid',
       );
       expect(caption(_loan(asOf: DateTime.utc(2027, 11, 9))), 'Paid off');
     });
@@ -455,7 +455,7 @@ void main() {
         <String>[
           'Monthly EMI: ₹8,885',
           'Interest rate: 12.00% p.a.',
-          'Paid off so far: ₹7,885 (positive)',
+          'Principal repaid: ₹7,885 (positive)',
           'Next EMI: on 2027-01-09',
         ],
       );
@@ -468,7 +468,7 @@ void main() {
         <String>[
           'Monthly EMI: ₹8,885',
           'Interest rate: 12.00% p.a.',
-          'Paid off so far: ₹100,000 (positive)',
+          'Principal repaid: ₹100,000 (positive)',
         ],
         reason: 'a loan that is paid off has no next EMI',
       );
@@ -479,7 +479,7 @@ void main() {
 
       expect(_figures(_loan(asOf: asOf), _loanTerms, details: false), <String>[
         'Interest rate: 12.00% p.a.',
-        'Paid off so far: ₹7,885 (positive)',
+        'Principal repaid: ₹7,885 (positive)',
         'Next EMI: on 2027-01-09',
       ]);
       expect(
@@ -490,7 +490,7 @@ void main() {
         ),
         <String>[
           'Monthly EMI: ₹8,885',
-          'Paid off so far: ₹7,885 (positive)',
+          'Principal repaid: ₹7,885 (positive)',
           'Next EMI: on 2027-01-09',
         ],
       );
@@ -538,7 +538,7 @@ void main() {
       expect(hidden(_loan(asOf: asOf), _loanTerms), <String>[
         'Monthly EMI: ••••',
         'Interest rate: 12.00% p.a.',
-        'Paid off so far: •••• (positive)',
+        'Principal repaid: •••• (positive)',
         'Next EMI: on 2027-01-09',
       ]);
     });

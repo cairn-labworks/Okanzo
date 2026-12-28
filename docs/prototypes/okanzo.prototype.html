@@ -4010,7 +4010,7 @@ function scheduleCaption(ev,d) {
   if(ev.kind==='fd')return `${rawMoney(ev.principal,d.currency,0)} + ${rawMoney(ev.interestEarned,d.currency,0)} interest`;
   if(ev.kind==='rd')return `${rawMoney(ev.totalDeposited,d.currency,0)} + ${rawMoney(ev.interestEarned,d.currency,0)} interest`;
   if(ev.kind==='sip')return `${unitsLabel(ev.totalEstUnits)} × ${d.price===null?'price not fetched yet':rawMoney(d.price,d.currency,2)}`;
-  return ev.paidOff?'Paid off':`${rawMoney(ev.principalPaid,d.currency,0)} paid off`;
+  return ev.paidOff?'Paid off':`${rawMoney(ev.principalPaid,d.currency,0)} principal repaid`;
 }
 
 // [label, value, tone] for both the sheet preview and the details card.
@@ -4041,7 +4041,7 @@ function scheduleFigures(ev,currency,{details=false,hidden=false,rateMode=false}
   const rate=['Interest rate',`${ev.impliedRatePct.toFixed(2)}% p.a.`],emi=['Monthly EMI',money(ev.monthlyEmi)];
   return [
     ...(details?[emi,rate]:[rateMode?emi:rate]),
-    ['Paid off so far',money(ev.principalPaid),'pos'],
+    ['Principal repaid',money(ev.principalPaid),'pos'],
     ...(ev.nextEmiDate?[['Next EMI',longDate(ev.nextEmiDate)]]:[])
   ];
 }
@@ -4163,7 +4163,7 @@ function scheduleBelow() {
     const through=sipIncludedThrough();
     html+=`<button type="button" class="sched-choice" data-action="toggle-past-included" role="switch" aria-checked="${s.pastIncluded}">
       <span class="grow"><strong>My units already include past installments</strong>
-      <small>${through?`Only installments after ${longDate(through)} are added.`:`Installments since ${longDate(s.startDate)} are added on top.`}</small></span>
+      <small>${through?`Only installments after ${longDate(through)} are added.`:`Installments since ${longDate(s.startDate)} are added to your units.`}</small></span>
       <span class="switch-pill" aria-checked="${s.pastIncluded}" aria-hidden="true"></span></button>`;
   }
   if(sipAmountRaised()){

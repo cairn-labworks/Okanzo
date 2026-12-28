@@ -13821,7 +13821,7 @@ const Map<String, List<String>> _sharedTranslations = <String, List<String>>{
     '{amount} + {interest} i renter',
     '{amount} + {interest} i renter',
   ],
-  '{amount} paid off': <String>[
+  '{amount} principal repaid': <String>[
     '{amount} amortizados',
     '{amount} amortizados',
     '{amount} remboursés',
@@ -14085,7 +14085,7 @@ const Map<String, List<String>> _sharedTranslations = <String, List<String>>{
     'Kun indbetalinger efter {date} lægges til.',
     'Bare innbetalinger etter {date} legges til.',
   ],
-  'Installments since {date} are added on top.': <String>[
+  'Installments since {date} are added to your units.': <String>[
     'Las cuotas desde el {date} se suman a tus unidades.',
     'Os aportes desde {date} são somados às suas unidades.',
     'Les versements depuis le {date} s’ajoutent à vos unités.',
@@ -14460,7 +14460,7 @@ const Map<String, List<String>> _sharedTranslations = <String, List<String>>{
     'Rentesats',
     'Rentesats',
   ],
-  'Paid off so far': <String>[
+  'Principal repaid': <String>[
     'Capital amortizado',
     'Já amortizado',
     'Capital remboursé',
