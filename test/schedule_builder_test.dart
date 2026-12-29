@@ -1981,6 +1981,45 @@ void main() {
       }
     });
 
+    testWidgets('held sideways, an amount can be typed into the dialog', (
+      WidgetTester tester,
+    ) async {
+      await _openFilledIn(tester, _filledIn[2], size: const Size(792, 360));
+      tester.view.padding = const FakeViewPadding(top: 31, right: 44);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        _row('2026-12-05'),
+        50,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await _tap(tester, _row('2026-12-05'));
+      final Finder field = find.descendant(
+        of: _field('Amount'),
+        matching: find.byType(TextField),
+      );
+      for (final double keyboard in <double>[200, 0]) {
+        tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+        await tester.pumpAndSettle();
+        final String reason = 'keyboard of $keyboard';
+        final Rect box = tester.getRect(field);
+        final Rect visible = tester.getRect(
+          find.ancestor(
+            of: field,
+            matching: find.byType(SingleChildScrollView),
+          ),
+        );
+        expect(visible.bottom, lessThanOrEqualTo(360 - keyboard));
+        expect(box.top, greaterThanOrEqualTo(visible.top), reason: reason);
+        expect(box.bottom, lessThanOrEqualTo(visible.bottom), reason: reason);
+      }
+
+      // The buttons make room for it, but are still in reach.
+      await _enter(tester, 'Amount', '20000');
+      await _tap(tester, find.text('Save'));
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(_rows(tester).join(), contains('₹20,000'));
+    });
+
     testWidgets('a message under the field being typed in is not covered', (
       WidgetTester tester,
     ) async {
