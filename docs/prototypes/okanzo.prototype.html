@@ -1441,13 +1441,20 @@ body[data-mode="oled-dark"] .dialog-pinned { background: var(--surface); }
 .sched-box.is-select { position: relative; }
 .sched-box.is-select select { width: 100%; padding-inline-end: 30px; cursor: pointer; }
 .sched-box.is-select svg { position: absolute; inset-inline-end: 11px; width: 14px; height: 14px; color: var(--muted); pointer-events: none; }
-.sched-choice {
-  width: 100%; display: flex; align-items: center; gap: 12px; text-align: start; min-height: 58px;
-  padding: 11px 14px; margin: 0 0 14px; border-radius: 14px; background: var(--soft); border: var(--card-border);
+.sip-list { background: var(--soft); border: var(--card-border); border-radius: 16px; overflow: hidden; }
+.sip-list p { margin: 0; padding: 13px 15px; font-size: 0.7em; line-height: 1.5; color: var(--muted); }
+.sip-row {
+  width: 100%; display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 8px 15px; text-align: start;
+  transition: background var(--quick) ease;
 }
-.sched-choice .grow { flex: 1; min-width: 0; }
-.sched-choice strong { display: block; font-size: 0.77em; font-weight: 600; color: var(--ink); }
-.sched-choice small { display: block; font-size: 0.67em; color: var(--muted); margin-top: 2px; line-height: 1.45; }
+.sip-row + .sip-row { border-top: 1px solid var(--line); }
+.sip-row:hover { background: var(--panel); }
+.sip-row .grow { flex: 1; min-width: 0; }
+.sip-row strong { display: block; font-size: 0.77em; font-weight: 600; color: var(--ink); }
+.sip-row > svg { width: 14px; height: 14px; margin-inline-start: -4px; color: var(--muted); flex-shrink: 0; }
+.sip-row small { display: block; font-size: 0.66em; color: var(--muted); margin-top: 1px; }
+.sip-row.is-more { justify-content: center; min-height: 44px; font-size: 0.74em; font-weight: 600; color: var(--accent); }
+.sip-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin: 2px 0 10px; }
 .sched-preview { background: var(--soft); border: var(--card-border); border-radius: 16px; padding: 13px 15px; }
 .sched-preview.is-liab { border-color: color-mix(in srgb, var(--line), var(--neg) 28%); }
 .sched-curve { width: 100%; height: 74px; display: block; }
@@ -1646,7 +1653,8 @@ body[data-mode="oled-dark"] .dialog-pinned { background: var(--surface); }
       </div>
       <span class="screen-map-lbl">3. Keeping the money right</span>
       <div class="scenario-grid">
-        <button class="scenario" data-action="s86" data-value="sip-existing"><svg aria-hidden="true"><use href="#i-check"/></svg>SIP on units you hold</button>
+        <button class="scenario" data-action="s86" data-value="sip-existing"><svg aria-hidden="true"><use href="#i-check"/></svg>Past SIP: total units</button>
+        <button class="scenario" data-action="s86" data-value="sip-list"><svg aria-hidden="true"><use href="#i-calendar"/></svg>Past SIP: each installment</button>
         <button class="scenario" data-action="s86" data-value="raise-sip"><svg aria-hidden="true"><use href="#i-trend"/></svg>Raise a running SIP</button>
         <button class="scenario" data-action="s86" data-value="stop"><svg aria-hidden="true"><use href="#i-close"/></svg>Stop a schedule</button>
         <button class="scenario" data-action="s86" data-value="renew"><svg aria-hidden="true"><use href="#i-refresh"/></svg>Renew a matured FD</button>
@@ -2236,62 +2244,65 @@ const ScheduleEngine = (() => {
     };
   }
 
+  // The dates the terms of a SIP give until a day, whether or not anything was paid on them.
+  function scheduledSipDates(cfg,asOfIso) {
+    const freq=cfg.frequency||'monthly',dates=[];
+    const cap=plannedInstallments(toMonths(cfg.durationValue,cfg.durationUnit||'months'),freq)||600;
+    for(let i=0;i<cap;i++){
+      const iso=stepDate(cfg.startDate||asOfIso,freq,i);
+      if(iso>asOfIso)break;
+      dates.push(iso);
+    }
+    return dates;
+  }
+  // What counts: up to listedThrough the installments on the list, wherever they fall, and after it
+  // those the terms give. Never one that the units already include (reconciledDate).
+  function countedInstallments(cfg,asOfIso) {
+    const list=new Map((cfg.installments||[]).map(x=>[x.date,Number(x.amount)||0]));
+    const included=cfg.reconciledDate||'',listed=cfg.listedThrough||'';
+    return [
+      ...[...list].filter(([date])=>date>included&&date<=listed&&date<=asOfIso),
+      ...scheduledSipDates(cfg,asOfIso).filter(date=>date>included&&date>listed)
+        .map(date=>[date,list.get(date)??Math.max(0,Number(cfg.sipAmount)||0)])
+    ].map(([date,amount])=>({date,amount})).sort((a,b)=>a.date.localeCompare(b.date));
+  }
+  // Stands in for the closing price on a past day: about 11% drift a year, with waves.
+  function closingPrice(price,iso,asOfIso) {
+    const daysAgo=Math.max(0,daysDiff(iso,asOfIso));
+    if(!daysAgo)return price;
+    return price*Math.max(0.45,Math.pow(1.11,-daysAgo/365)*(1+0.035*Math.sin(daysDiff('2020-01-01',iso)/22)));
+  }
+
   function evaluateSip(baseUnits,price,cfg,asOfIso) {
-    const startDate=cfg.startDate||asOfIso;
-    const anchorDate=cfg.reconciledDate||null;
-    const freq=cfg.frequency||'monthly';
+    const startDate=cfg.startDate||asOfIso,freq=cfg.frequency||'monthly';
     const sipAmount=Math.max(0,Number(cfg.sipAmount)||0);
     const months=toMonths(cfg.durationValue,cfg.durationUnit||'months');
     const totalCount=plannedInstallments(months,freq);
-    const upcoming=daysDiff(startDate,asOfIso)<0;
-    let totalDueSinceStart=0,pendingCount=0,nextDate=null;
-    const cap=totalCount||600;
-    if(!upcoming){
-      for(let i=0;i<cap;i++){
-        const dIso=stepDate(startDate,freq,i);
-        if(daysDiff(dIso,asOfIso)<0){nextDate=dIso;break;}
-        totalDueSinceStart++;
-        if(!anchorDate||daysDiff(anchorDate,dIso)>0)pendingCount++;
-      }
-      if(!nextDate&&(!totalCount||totalDueSinceStart<totalCount))nextDate=stepDate(startDate,freq,totalDueSinceStart);
-    }else{
-      nextDate=startDate;
-    }
-    const completed=Boolean(totalCount&&totalDueSinceStart>=totalCount);
+    const dueCount=scheduledSipDates(cfg,asOfIso).length,counted=countedInstallments(cfg,asOfIso);
+    const completed=Boolean(totalCount&&dueCount>=totalCount);
     const hasPrice=price!==null&&price!==undefined&&Number.isFinite(price)&&price>0;
-    // Each past installment keeps the amount it really invested, so raising a SIP
-    // only changes the ones still to come.
-    const amountOn=iso=>cfg.amountSince&&daysDiff(iso,cfg.amountSince)>0?Number(cfg.earlierAmount)||0:sipAmount;
-    let sipInvested=0,estSipUnits=0,firstCounted=null;
+    let sipInvested=0,estSipUnits=0;
     const curveValues=[];
-    if(!upcoming){
-      for(let i=0;i<totalDueSinceStart;i++){
-        const dIso=stepDate(startDate,freq,i);
-        if(anchorDate&&daysDiff(anchorDate,dIso)<=0)continue;
-        const paid=amountOn(dIso);
-        firstCounted??=dIso;
-        sipInvested+=paid;
-        if(!hasPrice)continue;
-        // Simulate a realistic closing price for that date (~11% yearly drift + waves).
-        const daysAgo=Math.max(0,daysDiff(dIso,asOfIso));
-        const histFactor=Math.max(0.45,Math.pow(1.11,-daysAgo/365)*(1+0.035*Math.sin(i*1.35)));
-        estSipUnits+=paid/(price*histFactor);
-        curveValues.push((baseUnits+estSipUnits)*price);
-      }
+    for(const {date,amount} of counted){
+      sipInvested+=amount;
+      if(!hasPrice)continue;
+      estSipUnits+=amount/closingPrice(price,date,asOfIso);
+      curveValues.push((baseUnits+estSipUnits)*price);
     }
     const totalEstUnits=baseUnits+estSipUnits;
     const sipMarketValue=hasPrice?(estSipUnits*price):null;
     const sipGainLoss=sipMarketValue!==null?(sipMarketValue-sipInvested):0;
     return {
-      active:true,kind:'sip',sipAmount,frequency:freq,startDate,reconciledDate:anchorDate,durationMonths:months,
-      baseUnits,estSipUnits,totalEstUnits,pendingCount,totalDueSinceStart,totalCount,sipInvested,sipMarketValue,sipGainLoss,
+      active:true,kind:'sip',sipAmount,frequency:freq,startDate,reconciledDate:cfg.reconciledDate||null,durationMonths:months,
+      baseUnits,estSipUnits,totalEstUnits,pendingCount:counted.length,totalDueSinceStart:dueCount,totalCount,sipInvested,sipMarketValue,sipGainLoss,
       sipGainPct:sipMarketValue!==null&&sipInvested>0?(sipGainLoss/sipInvested)*100:null,
       avgBuyPrice:estSipUnits>0?(sipInvested/estSipUnits):null,
-      currentValue:hasPrice?(totalEstUnits*price):null,hasPrice,nextDate:completed?null:nextDate,completed,upcoming,
+      currentValue:hasPrice?(totalEstUnits*price):null,hasPrice,nextDate:completed?null:stepDate(startDate,freq,dueCount),completed,
+      upcoming:daysDiff(startDate,asOfIso)<0,
       endDate:totalCount?stepDate(startDate,freq,totalCount-1):null,
-      progress:totalCount?Math.min(1,totalDueSinceStart/totalCount):null,
+      progress:totalCount?Math.min(1,dueCount/totalCount):null,
       curvePoints:curveValues.length>=2?curveValues.map((val,i)=>({frac:i/(curveValues.length-1),val})):[],
-      curveStartDate:firstCounted,todayFrac:1
+      curveStartDate:counted[0]?.date||null,todayFrac:1
     };
   }
 
@@ -2388,7 +2399,7 @@ const ScheduleEngine = (() => {
   return {
     COMP_LABELS,FREQ_LABELS,FREQ_PER,parseIso,daysDiff,addMonths,addDays,toMonths,
     solveImpliedRate,computeEmiFromRate,evaluateFixedDeposit,evaluateRecurringDeposit,
-    evaluateSip,evaluateLoanEmi,supportsSchedule,evaluateHolding
+    evaluateSip,scheduledSipDates,countedInstallments,closingPrice,evaluateLoanEmi,supportsSchedule,evaluateHolding
   };
 })();
 
@@ -2398,7 +2409,8 @@ const defaultScheduleDraft = (todayIso='2026-12-09') => ({
   principal:'',installmentAmount:'',ratePct:'',
   durationValue:'',durationUnit:'months',compounding:'quarterly',frequency:'monthly',
   sipAmount:'',sipDurationValue:'',sipDurationUnit:'months',
-  reconciledDate:'',pastIncluded:false,amountFrom:'next',earlierAmount:'',amountSince:'',
+  // What a SIP bought before today is never assumed: the user gives one total, or every installment.
+  pastBy:'total',totalUnits:'',existingUnits:'',installments:[],reconciledDate:'',listedThrough:'',
   loanInputMode:'emi',emi:'',loanRatePct:'',tenureValue:'',tenureUnit:'months'
 });
 
@@ -2603,31 +2615,45 @@ const draftScheduleAmount = () => {
   const d=draft(),s=draftSched();
   return Number(!state.scheduleSheetOpen?d.amount:s.mode==='rd'?s.installmentAmount:s.principal)||0;
 };
-// Only a past-dated SIP on units already held raises the question of what those units include.
-const sipHasPastChoice = () => {
+// A SIP from before today has a past, and only the user knows what it bought.
+const sipHasPast = () => {
   const s=draftSched();
-  return s.mode==='sip'&&Number(draft().quantity)>0&&ScheduleEngine.daysDiff(s.startDate,effectiveDate())>0;
+  return s.mode==='sip'&&(s.startDate<effectiveDate()||Boolean(s.reconciledDate||s.listedThrough)||s.installments.length>0);
 };
-const sipIncludedThrough = () => {
-  const s=draftSched();
-  return s.pastIncluded&&(s.reconciledDate||sipHasPastChoice())?(s.reconciledDate||effectiveDate()):null;
-};
-const savedSip = () => {
-  const h=state.holdings.find(x=>x.id===draft().id);
-  return h?.schedule?.mode==='sip'?h.schedule:null;
-};
-const sipAmountRaised = () => {
-  const saved=savedSip(),s=draftSched();
-  return Boolean(saved)&&!sipIncludedThrough()&&positiveDecimal(s.sipAmount)&&Number(s.sipAmount)!==saved.sipAmount
-    &&[s.startDate,saved.startDate].every(date=>ScheduleEngine.daysDiff(date,effectiveDate())>=0);
-};
-const sipAmountTerms = () => {
-  const s=draftSched();
-  if(sipAmountRaised()){
-    return s.amountFrom==='next'?{earlierAmount:savedSip().sipAmount,amountSince:ScheduleEngine.addDays(effectiveDate(),1)}:{};
-  }
-  return s.amountSince?{earlierAmount:s.earlierAmount,amountSince:s.amountSince}:{};
-};
+// Units entered earlier may contain what is on the list, so then they are asked for once more.
+const asksForExistingUnits = () => draftSched().pastBy==='list'&&Number(draft().quantity)>0;
+// The holding's own units and what its SIP remembers, as entered in the open sheet or as applied before.
+function draftSip() {
+  const d=draft(),s=draftSched(),today=effectiveDate();
+  const sip={
+    startDate:s.startDate,frequency:s.frequency,sipAmount:Number(s.sipAmount)||0,
+    durationValue:s.sipDurationValue,durationUnit:s.sipDurationUnit,installments:s.installments
+  };
+  if(!state.scheduleSheetOpen)return {quantity:d.quantity,sip:{...sip,reconciledDate:s.reconciledDate,listedThrough:s.listedThrough}};
+  if(!sipHasPast())return {quantity:d.quantity,sip};
+  if(s.pastBy==='list')return {quantity:asksForExistingUnits()?s.existingUnits:d.quantity,sip:{...sip,listedThrough:today}};
+  const kept=s.reconciledDate&&s.totalUnits===state.summedUnits;
+  return {quantity:kept?d.quantity:s.totalUnits,sip:{...sip,reconciledDate:kept?s.reconciledDate:today,listedThrough:today}};
+}
+// The total follows from the list and the units beside it, until the user types another.
+function sumUpUnits() {
+  const d=draft(),s=draftSched(),today=effectiveDate(),follows=s.totalUnits===state.summedUnits;
+  const total=ScheduleEngine.evaluateSip(Number(s.reconciledDate?d.quantity:s.existingUnits)||0,d.price,
+    {...draftSip().sip,reconciledDate:s.reconciledDate,listedThrough:today},today).totalEstUnits;
+  state.summedUnits=total>0||s.reconciledDate?exactUnits(total):'';
+  if(follows)s.totalUnits=state.summedUnits;
+}
+// Fills in what is known about the past when the sheet opens, including what was added since.
+function loadSipPast(isNew) {
+  const d=draft(),s=draftSched(),today=effectiveDate(),held=Number(d.quantity)>0;
+  const {sip}=draftSip(),began=!isNew&&(s.startDate<today||Boolean(s.reconciledDate||s.listedThrough));
+  s.existingUnits=!isNew&&held&&!s.reconciledDate?d.quantity:'';
+  if(began)s.installments=[...s.installments.filter(x=>s.reconciledDate&&x.date<=s.reconciledDate),...ScheduleEngine.countedInstallments(sip,today)];
+  s.pastBy=began&&!s.reconciledDate?'list':'total';
+  s.totalUnits=isNew&&held?d.quantity:'';
+  Object.assign(state,{summedUnits:'',removedInstallments:null,allInstallments:false});
+  if(began)sumUpUnits();
+}
 
 function evalDraftSchedule(asOfIso=effectiveDate()) {
   const d=draft(),s=draftSched();
@@ -2635,10 +2661,8 @@ function evalDraftSchedule(asOfIso=effectiveDate()) {
   if(s.mode==='fd')return ScheduleEngine.evaluateFixedDeposit(draftScheduleAmount(),s,asOfIso);
   if(s.mode==='rd')return ScheduleEngine.evaluateRecurringDeposit(draftScheduleAmount(),s,asOfIso);
   if(s.mode==='sip'){
-    return ScheduleEngine.evaluateSip(Number(d.quantity)||0,d.price,{
-      startDate:s.startDate,reconciledDate:sipIncludedThrough(),frequency:s.frequency,
-      sipAmount:Number(s.sipAmount)||0,durationValue:s.sipDurationValue,durationUnit:s.sipDurationUnit,...sipAmountTerms()
-    },asOfIso);
+    const {quantity,sip}=draftSip();
+    return ScheduleEngine.evaluateSip(Number(quantity)||0,d.price,sip,asOfIso);
   }
   return ScheduleEngine.evaluateLoanEmi(draftScheduleAmount(),{
     startDate:s.startDate,inputMode:s.loanInputMode,emi:Number(s.emi)||0,
@@ -3996,6 +4020,7 @@ const perPeriod = (amount,currency,freq) => `${rawMoney(amount,currency,0)} / ${
 const monthsLeft = n => n===1?'1 month left':`${n} months left`;
 const paidOf = ev => ev.totalCount?`${ev.completedCount} of ${ev.totalCount} paid`:`${ev.completedCount} paid`;
 const unitsLabel = n => String(Math.round(n*100)/100);
+const exactUnits = n => String(Math.round(n*10000)/10000);
 
 function scheduleTypeCopy(kind,type) {
   if(kind==='asset'&&type==='bankDeposit')return {title:'Deposit schedule',subtitle:'Add interest or regular deposits automatically',defaultMode:'fd',icon:'repeat',isLiab:false};
@@ -4104,6 +4129,7 @@ function schedSheetErrors() {
     rate('ratePct',s.ratePct);span('durationValue',s.durationValue,s.durationUnit);
   }else if(s.mode==='sip'){
     money('sipAmount',s.sipAmount);span('sipDurationValue',s.sipDurationValue,s.sipDurationUnit);
+    for(const key of ['totalUnits','existingUnits'])if(typed(s[key])&&!numeric(s[key]))errors[key]='Enter a valid non-negative number of units';
   }else{
     money('principal',s.principal);span('tenureValue',s.tenureValue,s.tenureUnit);
     if(s.loanInputMode==='rate')rate('loanRatePct',s.loanRatePct);
@@ -4120,13 +4146,14 @@ function schedSheetReady() {
   if(!ScheduleEngine.parseIso(s.startDate)||Object.keys(schedSheetErrors()).length)return false;
   if(s.mode==='fd')return positiveDecimal(s.principal)&&numeric(s.ratePct);
   if(s.mode==='rd')return positiveDecimal(s.installmentAmount)&&numeric(s.ratePct)&&positiveDecimal(s.durationValue);
-  if(s.mode==='sip')return positiveDecimal(s.sipAmount);
+  if(s.mode==='sip')return positiveDecimal(s.sipAmount)&&(!sipHasPast()||(s.pastBy==='total'?numeric(s.totalUnits)
+    :s.installments.length>0&&(!asksForExistingUnits()||numeric(s.existingUnits))));
   return positiveDecimal(s.principal)&&positiveDecimal(s.tenureValue)&&(s.loanInputMode==='rate'?numeric(s.loanRatePct):positiveDecimal(s.emi));
 }
 
-function schedInput(prop,label,{placeholder='',type='text',prefix='',unitProp='',hint=''}={}) {
+function schedInput(prop,label,{placeholder='',type='text',prefix='',unitProp='',hint='',labelled=true}={}) {
   const s=draftSched(),error=schedSheetErrors()[prop]||'';
-  return `<div class="field"><span id="label-sched-${prop}">${label}</span>
+  return `<div class="field"><span id="label-sched-${prop}"${labelled?'':' class="live-region"'}>${label}</span>
     <div class="sched-box" id="box-sched-${prop}"${error?' data-invalid="true"':''}>
       ${prefix?`<span class="sched-affix" aria-hidden="true">${escapeHTML(prefix)}</span>`:''}
       <input id="sched-${prop}" data-sched-field="${prop}" type="${type}" value="${escapeHTML(s[prop])}" placeholder="${escapeHTML(placeholder)}" ${type==='text'?'inputmode="decimal"':''} autocomplete="off" aria-labelledby="label-sched-${prop}">
@@ -4164,33 +4191,68 @@ function scheduleInputs(d,s) {
 
 // Past prices load by themselves. Only the wait and a failure are mentioned.
 let sipPricesTimer=0;
+const sipPricesKey = () => [draft().symbol,...draftSched().installments.map(x=>x.date)].join('|');
 function sipPricesLoading() {
-  const s=draftSched(),dates=[draft().symbol,s.startDate,s.frequency,sipIncludedThrough()].join('|');
-  if(state.connection!=='online'||state.sipPricesFor===dates)return false;
+  const key=sipPricesKey();
+  if(state.connection!=='online'||state.sipPricesFor===key)return false;
   clearTimeout(sipPricesTimer);
-  sipPricesTimer=setTimeout(()=>{state.sipPricesFor=dates;if(state.scheduleSheetOpen)updateLive();},900);
+  sipPricesTimer=setTimeout(()=>{state.sipPricesFor=key;if(state.scheduleSheetOpen)updateLive();},900);
   return true;
+}
+
+// What the SIP bought before today: one total, or every installment with the price on its day.
+function installmentBought({date,amount}) {
+  const d=draft(),today=effectiveDate();
+  if(d.price===null)return 'Price pending';
+  if(state.connection!=='online')return `≈ ${unitsLabel(amount/d.price)} units at ${rawMoney(d.price,d.currency,2)}`;
+  if(state.sipPricesFor!==sipPricesKey())return 'Price pending';
+  const price=ScheduleEngine.closingPrice(d.price,date,today);
+  return `${date===today?'≈ ':''}${unitsLabel(amount/price)} units at ${rawMoney(price,d.currency,2)}`;
+}
+function sipPast() {
+  if(!sipHasPast())return '';
+  const d=draft(),s=draftSched(),byList=s.pastBy==='list';
+  const choice=`<div class="field" style="margin-bottom:0"><span>Units held so far</span><div class="sched-mode-strip" style="margin-bottom:12px" role="group" aria-label="Units held so far">
+    ${[['total','Total units'],['list','Each installment']].map(([k,label])=>`<button type="button" data-action="set-sched-prop" data-prop="pastBy" data-value="${k}" aria-pressed="${s.pastBy===k}">${label}</button>`).join('')}</div></div>`;
+  if(!byList)return choice+schedInput('totalUnits','Total units held',{placeholder:'e.g. 412.35',labelled:false,hint:'Enter the total units on your latest statement. Future installments will be added to it.'});
+  const rows=[...s.installments].sort((a,b)=>b.date.localeCompare(a.date)),shown=state.allInstallments?rows:rows.slice(0,5);
+  const scheduled=ScheduleEngine.scheduledSipDates(draftSip().sip,effectiveDate()).length;
+  const act=(action,label,disabled=false)=>`<button type="button" class="inline-button" data-action="${action}"${disabled?' disabled':''}>${label}</button>`;
+  return choice
+    +(asksForExistingUnits()?schedInput('existingUnits','Existing units',{placeholder:'e.g. 0',hint:'Units from before this SIP. Use 0 if you had none.'}):'')
+    +(rows.length&&d.symbol&&state.connection!=='online'?`<div class="banner warning" style="margin:0 0 12px">${icon('info')}<span>Past prices unavailable. Using the latest price for now. <button type="button" class="inline-button" style="min-height:0" data-action="retry-sip-prices">Retry</button></span></div>`:'')
+    +`<div class="sip-list tabular">${rows.length?shown.map(row=>`<button type="button" class="sip-row" data-action="edit-installment" data-value="${row.date}">
+        <span class="grow"><strong class="num-ltr">${longDate(row.date)}</strong><small class="num-ltr">${installmentBought(row)}</small></span>
+        <strong class="num-ltr">${rawMoney(row.amount,d.currency,0)}</strong>${icon('next','dir-flip')}</button>`).join('')
+        +(shown.length<rows.length?`<button type="button" class="sip-row is-more" data-action="show-all-installments">Show all ${rows.length}</button>`:'')
+      :'<p>Add each past installment with its date and amount. The closing price on that date is looked up for you.</p>'}</div>
+    <div class="sip-actions">${act('add-installment',`${icon('plus')}Add installment`)}
+      ${rows.length>1?act('remove-installments','Remove all'):''}
+      ${!rows.length&&scheduled>1?act('add-scheduled-installments',`Add all ${scheduled} as scheduled`,!positiveDecimal(s.sipAmount)):''}
+      ${!rows.length&&state.removedInstallments?act('restore-installments','Undo'):''}</div>`;
+}
+// The next one to add: a step after the newest on the list, for the same amount.
+function nextInstallment() {
+  const s=draftSched(),today=effectiveDate(),dates=ScheduleEngine.scheduledSipDates(draftSip().sip,today);
+  const newest=[...s.installments].sort((a,b)=>b.date.localeCompare(a.date))[0];
+  return {date:dates.find(date=>!newest||date>newest.date)||today,amount:newest?.amount??(positiveDecimal(s.sipAmount)?s.sipAmount:'')};
+}
+function showInstallmentDialog(date='') {
+  const row=draftSched().installments.find(x=>x.date===date),{date:day,amount}=row||nextInstallment();
+  showDialog(`<h2 id="dialog-title">${row?'Past installment':'Add installment'}</h2>
+    <label class="field"><span>Date</span><input id="installment-date" type="date" max="${effectiveDate()}" value="${day}"></label>
+    <label class="field"><span>Amount</span><input id="installment-amount" inputmode="decimal" value="${escapeHTML(String(amount))}"><small class="error" id="installment-error"></small></label>
+    <div class="row" style="gap:8px">${row?`<button class="quiet" style="width:auto;margin:0;margin-inline-end:auto" data-action="remove-installment" data-value="${row.date}">Remove</button>`:'<span style="flex:1"></span>'}
+      <button class="quiet" style="width:auto;margin:0" data-action="close-modal">Cancel</button>
+      <button class="primary" style="width:auto;margin:0" data-action="save-installment" data-value="${row?.date||''}">Save</button></div>`);
+  document.getElementById('installment-amount').select();
 }
 
 // Everything that depends on what has been typed so far. Re-rendered on each keystroke.
 function scheduleBelow() {
   const d=draft(),s=draftSched(),ev=evalDraftSchedule(),ready=schedSheetReady(),isLiab=s.mode==='loanEmi';
   let html='';
-  if(sipHasPastChoice()){
-    const through=sipIncludedThrough();
-    html+=`<button type="button" class="sched-choice" data-action="toggle-past-included" role="switch" aria-checked="${s.pastIncluded}">
-      <span class="grow"><strong>My units already include past installments</strong>
-      <small>${through?`Only installments after ${longDate(through)} are added.`:`Installments since ${longDate(s.startDate)} are added to your units.`}</small></span>
-      <span class="switch-pill" aria-checked="${s.pastIncluded}" aria-hidden="true"></span></button>`;
-  }
-  if(sipAmountRaised()){
-    html+=`<div class="field"><span>Use the new amount for</span><div class="sched-mode-strip" role="group" aria-label="Use the new amount for">
-      ${[['next','Future installments'],['all','All installments']].map(([k,label])=>`<button type="button" data-action="set-sched-prop" data-prop="amountFrom" data-value="${k}" aria-pressed="${s.amountFrom===k}">${label}</button>`).join('')}</div></div>`;
-  }
-  if(ready&&s.mode==='sip'&&ev.pendingCount&&d.symbol&&sipPricesLoading())html+='<p class="subtle" style="margin:0 0 10px">Getting past prices…</p>';
-  if(ready&&s.mode==='sip'&&ev.pendingCount&&d.symbol&&state.connection!=='online'){
-    html+=`<div class="banner warning" style="margin:0 0 12px">${icon('info')}<span>Past prices unavailable. Using the latest price for now. <button type="button" class="inline-button" style="min-height:0" data-action="retry-sip-prices">Retry</button></span></div>`;
-  }
+  if(s.mode==='sip'&&s.pastBy==='list'&&s.installments.length>0&&d.symbol&&sipPricesLoading())html+='<p class="subtle" style="margin:0 0 10px">Getting past prices…</p>';
   if(ready){
     const figures=scheduleFigures(ev,d.currency,{rateMode:s.loanInputMode==='rate'}),curve=scheduleCurve(ev,isLiab);
     if(curve||figures.length)html+=`<div class="sched-preview${isLiab?' is-liab':''}">${curve}${figures.length?figureGrid(figures):''}</div>`;
@@ -4210,6 +4272,7 @@ function scheduleBuilderView() {
     ${d.type==='bankDeposit'?`<div class="sched-mode-strip" role="group" aria-label="Deposit type">
       ${[['fd','Fixed deposit (FD)'],['rd','Recurring (RD)']].map(([k,label])=>`<button type="button" data-action="set-sched-mode" data-value="${k}" aria-pressed="${s.mode===k}">${label}</button>`).join('')}</div>`:''}
     ${scheduleInputs(d,s)}
+    <div data-live="sched-past">${sipPast()}</div>
     <div data-live="sched-below">${scheduleBelow()}</div>
     ${state.scheduleBackup?.schedule.mode!=='none'?`<button type="button" class="quiet" style="margin-top:10px" data-action="stop-schedule">Stop schedule, keep today’s value</button>`:''}
   </div></div>
@@ -4250,7 +4313,7 @@ function marketPickerContent() {
 function marketFields() {
   const d=draft(),s=draftSched(),type=d.type,label=type==='crypto'?'Coin or ticker':'Company or Ticker',error=state.errors.symbol;
   const sipOn=draftScheduleActive()&&s.mode==='sip';
-  const included=sipOn&&sipIncludedThrough();
+  const included=sipOn&&s.reconciledDate;
   const qtyHint=included?`Includes SIP installments up to ${longDate(included)}.`
     :sipOn?'Units from before this SIP. Use 0 if you had none.'
     :type==='crypto'?'Fractional coins supported (e.g. 0.25)':type==='mutualFund'?'Units held (e.g. 15.5)':'Shares held (e.g. 10)';
@@ -4393,13 +4456,13 @@ function renderGlanceScheduleBox(holding,ev) {
 
 function showCorrectUnitsDialog(id) {
   const h=state.holdings.find(x=>x.id===id);if(!h)return;
-  const ev=evalHolding(h),exact=n=>String(Math.round(n*10000)/10000),suggested=exact(ev.totalEstUnits);
+  const ev=evalHolding(h),suggested=exactUnits(ev.totalEstUnits);
   showDialog(`<p class="app-eyebrow">${escapeHTML(h.symbol||h.name)}</p>
     <h2 id="dialog-title">Correct units</h2>
     <p class="app-copy">Enter the total units on your latest statement. Future installments will be added to it.</p>
     <div class="review-panel" style="padding:8px 14px">
-      <div class="review-line"><dt>Existing units</dt><dd class="tabular">${escapeHTML(exact(ev.baseUnits))}</dd></div>
-      <div class="review-line"><dt>SIP units (${ev.pendingCount})</dt><dd class="tabular">${ev.hasPrice?`+${exact(ev.estSipUnits)}`:'—'}</dd></div>
+      <div class="review-line"><dt>Existing units</dt><dd class="tabular">${escapeHTML(exactUnits(ev.baseUnits))}</dd></div>
+      <div class="review-line"><dt>SIP units (${ev.pendingCount})</dt><dd class="tabular">${ev.hasPrice?`+${exactUnits(ev.estSipUnits)}`:'—'}</dd></div>
     </div>
     <label class="field"><span>Total units held</span>
       <input id="correct-units-input" inputmode="decimal" value="${escapeHTML(suggested)}">
@@ -4854,6 +4917,8 @@ function updateLive() {
   if(state.scheduleSheetOpen){
     const ready=schedSheetReady(),errors=schedSheetErrors(),live=key=>document.querySelector(`[data-live="${key}"]`);
     live('sched-below').innerHTML=scheduleBelow();
+    // Never under the fingers of someone typing in it.
+    if(!live('sched-past').contains(document.activeElement))live('sched-past').innerHTML=sipPast();
     live('sched-caption').textContent=ready?scheduleCaption(evalDraftSchedule(),draft()):'';
     live('sched-value').textContent=ready?estimateValue():'—';
     live('sched-status').textContent=schedStatus();
@@ -5064,10 +5129,11 @@ const roundedMoney = value => String(Math.round(value*100)/100);
 function openScheduleSheet() {
   const d=draft(),s=draftSched();
   state.scheduleBackup={schedule:structuredClone(s),amount:d.amount,quantity:d.quantity,dirty:d.dirty};
-  if(s.mode==='none')Object.assign(s,{mode:scheduleTypeCopy(state.kind,d.type).defaultMode,pastIncluded:Number(d.quantity)>0});
+  const isNew=s.mode==='none';
+  if(isNew)s.mode=scheduleTypeCopy(state.kind,d.type).defaultMode;
+  if(s.mode==='sip')loadSipPast(isNew);
   s.principal=s.mode==='rd'?'':d.amount;
   s.installmentAmount=s.mode==='rd'?d.amount:'';
-  s.amountFrom='next';
   state.scheduleBaseline=JSON.stringify(s);
   state.loanSwitch=null;
   state.scheduleSheetOpen=true;render();
@@ -5109,8 +5175,17 @@ function openGuidedScenario86(name) {
     empty:()=>newDraft('asset',{type:'bankDeposit',name:'New deposit'},{}),
     fd:()=>newDraft('asset',{type:'bankDeposit',name:'SBI 2-year deposit',amount:'400000'},{mode:'fd',startDate:'2026-03-09',ratePct:'7.1',durationValue:'24'}),
     rd:()=>newDraft('asset',{type:'bankDeposit',name:'Holiday deposit',amount:'15000'},{mode:'rd',startDate:'2026-01-01',ratePct:'6.8',durationValue:'24'}),
-    'fund-sip':()=>newDraft('asset',{...fund,quantity:'0'},{mode:'sip',sipAmount:'12000',startDate:'2026-05-05'}),
-    'sip-existing':()=>{newDraft('asset',{...fund,quantity:'120'},{});Object.assign(draftSched(),{sipAmount:'15000',startDate:'2026-04-05'});render();},
+    'fund-sip':()=>{newDraft('asset',{...fund,quantity:''},{});draftSched().sipAmount='12000';render();},
+    'sip-existing':()=>{newDraft('asset',{...fund,quantity:''},{});Object.assign(draftSched(),{sipAmount:'15000',startDate:'2026-04-05'});render();},
+    'sip-list':()=>{
+      newDraft('asset',{...fund,quantity:''},{});
+      const s=draftSched();
+      Object.assign(s,{sipAmount:'15000',startDate:'2026-04-05',pastBy:'list'});
+      // One was skipped and one was larger, which no schedule can know.
+      s.installments=ScheduleEngine.scheduledSipDates(draftSip().sip,effectiveDate()).filter(date=>date!=='2026-08-05')
+        .map(date=>({date,amount:date==='2026-10-05'?25000:15000}));
+      render();
+    },
     'raise-sip':()=>{editSaved(7);draftSched().sipAmount='400';render();},
     'loan-emi':()=>newDraft('liability',{type:'loan',name:'Education loan',amount:'1200000'},{mode:'loanEmi',emi:'18500',tenureValue:'84',startDate:'2026-04-05'}),
     'low-emi':()=>newDraft('liability',{type:'loan',name:'Personal loan',amount:'1000000'},{mode:'loanEmi',emi:'5000',tenureValue:'60',startDate:'2026-06-05'}),
@@ -5206,7 +5281,7 @@ function buildPersistedSchedule(d) {
   if(!s||!s.mode||s.mode==='none'||!ScheduleEngine.supportsSchedule(state.kind,d.type))return undefined;
   if(s.mode==='fd')return {mode:'fd',startDate:s.startDate,ratePct:Number(s.ratePct)||0,durationValue:s.durationValue?Number(s.durationValue):'',durationUnit:s.durationUnit||'months',compounding:s.compounding||'quarterly'};
   if(s.mode==='rd')return {mode:'rd',installmentAmount:Number(d.amount)||0,frequency:s.frequency||'monthly',startDate:s.startDate,ratePct:Number(s.ratePct)||0,durationValue:Number(s.durationValue),durationUnit:s.durationUnit||'months',compounding:s.compounding||'quarterly'};
-  if(s.mode==='sip')return {mode:'sip',sipAmount:Number(s.sipAmount)||0,frequency:s.frequency||'monthly',startDate:s.startDate,durationValue:s.sipDurationValue?Number(s.sipDurationValue):'',durationUnit:s.sipDurationUnit||'months',...(sipIncludedThrough()?{reconciledDate:sipIncludedThrough()}:{}),...sipAmountTerms()};
+  if(s.mode==='sip')return {mode:'sip',sipAmount:Number(s.sipAmount)||0,frequency:s.frequency||'monthly',startDate:s.startDate,durationValue:s.sipDurationValue?Number(s.sipDurationValue):'',durationUnit:s.sipDurationUnit||'months',installments:s.installments,...(s.reconciledDate?{reconciledDate:s.reconciledDate}:{}),...(s.listedThrough?{listedThrough:s.listedThrough}:{})};
   if(s.mode==='loanEmi')return {mode:'loanEmi',inputMode:s.loanInputMode||'emi',emi:Number(s.emi)||0,ratePct:Number(s.loanRatePct)||0,tenureValue:Number(s.tenureValue),tenureUnit:s.tenureUnit||'months',startDate:s.startDate};
   return undefined;
 }
@@ -5222,8 +5297,7 @@ function scheduleToDraft(h) {
     compounding:s.compounding||'quarterly',frequency:s.frequency||'monthly',
     sipAmount:s.sipAmount!==undefined?String(s.sipAmount):'',
     sipDurationValue:s.mode==='sip'&&s.durationValue?String(s.durationValue):'',sipDurationUnit:s.mode==='sip'?(s.durationUnit||'months'):'months',
-    reconciledDate:s.reconciledDate||'',pastIncluded:Boolean(s.reconciledDate),
-    earlierAmount:s.earlierAmount??'',amountSince:s.amountSince||'',
+    reconciledDate:s.reconciledDate||'',listedThrough:s.listedThrough||'',installments:structuredClone(s.installments||[]),
     loanInputMode:s.inputMode||'emi',emi:s.emi?String(s.emi):'',
     loanRatePct:s.mode==='loanEmi'&&s.ratePct?String(s.ratePct):'',
     tenureValue:s.tenureValue?String(s.tenureValue):'',tenureUnit:s.tenureUnit||'months'
@@ -5423,8 +5497,11 @@ document.addEventListener('click',event=>{
   else if(action==='apply-schedule-sheet'){
     const d=draft(),s=draftSched();
     if(!schedSheetReady())return;
-    if(s.mode==='sip')s.reconciledDate=sipIncludedThrough()||'';
-    else d.amount=s.mode==='rd'?s.installmentAmount:s.principal;
+    if(s.mode==='sip'){
+      const {quantity,sip}=draftSip();
+      d.quantity=String(quantity);
+      Object.assign(s,{reconciledDate:sip.reconciledDate||'',listedThrough:sip.listedThrough||''});
+    }else d.amount=s.mode==='rd'?s.installmentAmount:s.principal;
     state.scheduleSheetOpen=false;d.dirty=true;state.errors={};render(true);
   }
   else if(action==='stop-schedule'){
@@ -5435,7 +5512,25 @@ document.addEventListener('click',event=>{
     const s=draftSched(),ev=evalDraftSchedule();
     s.principal=roundedMoney(ev.maturityValue);s.startDate=ev.maturityDate;render(true);
   }
-  else if(action==='toggle-past-included'){draftSched().pastIncluded=!draftSched().pastIncluded;render(true);}
+  else if(action==='add-installment')showInstallmentDialog();
+  else if(action==='edit-installment')showInstallmentDialog(value);
+  else if(action==='save-installment'){
+    const s=draftSched(),date=document.getElementById('installment-date').value,amount=document.getElementById('installment-amount').value.trim();
+    const error=!positiveDecimal(amount)?'Enter an amount greater than 0':!date||date>effectiveDate()?'Choose a date up to today'
+      :date!==value&&s.installments.some(x=>x.date===date)?'This date is already on the list.':'';
+    if(error){document.getElementById('installment-error').textContent=error;return;}
+    s.installments=[...s.installments.filter(x=>x.date!==value),{date,amount:Number(amount)}];
+    state.removedInstallments=null;closeDialog();render(true);
+  }
+  else if(action==='remove-installment'){const s=draftSched();s.installments=s.installments.filter(x=>x.date!==value);closeDialog();render(true);}
+  else if(action==='remove-installments'){const s=draftSched();state.removedInstallments=s.installments;s.installments=[];state.allInstallments=false;render(true);}
+  else if(action==='restore-installments'){draftSched().installments=state.removedInstallments;state.removedInstallments=null;render(true);}
+  else if(action==='show-all-installments'){state.allInstallments=true;render(true);}
+  else if(action==='add-scheduled-installments'){
+    const s=draftSched();
+    s.installments=ScheduleEngine.scheduledSipDates(draftSip().sip,effectiveDate()).map(date=>({date,amount:Number(s.sipAmount)}));
+    state.removedInstallments=null;render(true);
+  }
   else if(action==='retry-sip-prices')announce('Still offline. Using the latest price for now.');
   else if(action==='set-sched-mode'){draftSched().mode=value;render(true);}
   else if(action==='set-sched-prop'){
@@ -5447,7 +5542,9 @@ document.addEventListener('click',event=>{
       else s.emi=ev.error?'':String(Math.ceil(ev.monthlyEmi*100-1e-9)/100);
       state.loanSwitch={entries:entries(),undo:{emi,loanRatePct}};
     }
-    s[prop]=value;render(true);
+    s[prop]=value;
+    if(prop==='pastBy')sumUpUnits();
+    render(true);
   }
   else if(action==='open-correct-units')showCorrectUnitsDialog(Number(btn.dataset.id));
   else if(action==='confirm-correct-units'){

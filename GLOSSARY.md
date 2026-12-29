@@ -56,11 +56,17 @@ The equal monthly payment that repays a loan or mortgage until nothing is owed.
 _Avoid_: Amortization
 
 **Installment**:
-One scheduled payment into a **Recurring Deposit** or **SIP**.
+One payment into a **Recurring Deposit** or **SIP**. A **Schedule** expects them at a regular interval, but a SIP's past ones may have been skipped, moved or larger.
 _Avoid_: Cycle, contribution
 
+**Listed Installment**:
+A past **Installment** of a **SIP** whose date and amount the user entered or confirmed. It counts even if the **Schedule** has none on that day.
+
+**Total Units**:
+Every unit of a **SIP** holding on one day, as on the user's statement. It contains all **Installments** up to that day.
+
 **Existing Units**:
-The units a user entered for a **SIP** holding, as opposed to units bought by its counted **Installments**. A past installment belongs to one or the other, never both.
+The units of a **SIP** holding that were not bought by its counted **Installments**. An installment belongs to one or the other, never both.
 _Avoid_: Base units, opening units
 
 **Maturity**:
