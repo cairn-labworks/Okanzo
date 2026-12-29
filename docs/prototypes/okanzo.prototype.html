@@ -2622,6 +2622,13 @@ const sipHasPast = () => {
 };
 // Units entered earlier may contain what is on the list, so then they are asked for once more.
 const asksForExistingUnits = () => draftSched().pastBy==='list'&&Number(draft().quantity)>0;
+const oldestListed = () => draftSched().installments.map(x=>x.date).sort()[0]||'';
+// The number belongs to the list it was entered for. Once that reaches further back, its older
+// installments may have bought some of those units, so it has to be entered again.
+function existingUnits() {
+  const s=draftSched(),oldest=oldestListed();
+  return state.existingFor&&oldest&&oldest<state.existingFor&&Number(s.existingUnits||NaN)!==0?'':s.existingUnits;
+}
 // The holding's own units and what its SIP remembers, as entered in the open sheet or as applied before.
 function draftSip() {
   const d=draft(),s=draftSched(),today=effectiveDate();
@@ -2631,7 +2638,7 @@ function draftSip() {
   };
   if(!state.scheduleSheetOpen)return {quantity:d.quantity,sip:{...sip,reconciledDate:s.reconciledDate,listedThrough:s.listedThrough}};
   if(!sipHasPast())return {quantity:d.quantity,sip};
-  if(s.pastBy==='list')return {quantity:asksForExistingUnits()?s.existingUnits:d.quantity,sip:{...sip,listedThrough:today}};
+  if(s.pastBy==='list')return {quantity:asksForExistingUnits()?existingUnits():d.quantity,sip:{...sip,listedThrough:today}};
   const kept=s.reconciledDate&&s.totalUnits===state.grownTotal;
   return {quantity:kept?d.quantity:s.totalUnits,sip:{...sip,reconciledDate:kept?s.reconciledDate:today,listedThrough:today}};
 }
@@ -2651,7 +2658,7 @@ function loadSipPast(isNew) {
   if(began)s.installments=[...s.installments.filter(x=>s.reconciledDate&&x.date<=s.reconciledDate),...ScheduleEngine.countedInstallments(sip,today)];
   s.pastBy=began&&!s.reconciledDate?'list':'total';
   s.totalUnits=!began&&held?d.quantity:'';
-  Object.assign(state,{grownTotal:'',removedInstallments:null,allInstallments:false});
+  Object.assign(state,{grownTotal:'',existingFor:oldestListed(),removedInstallments:null,allInstallments:false});
   if(began)growTotal();
 }
 // Scheduled installments that the list does not reach, at either end. A gap in between was skipped, and
@@ -2668,7 +2675,7 @@ function nextUnlisted() {
   return dates.find(date=>date>newest)||dates.at(-1);
 }
 // Whether installments that are not on the list may have bought some of the units beside it.
-const existingMayHoldUnlisted = () => asksForExistingUnits()&&Number(draftSched().existingUnits||NaN)!==0;
+const existingMayHoldUnlisted = () => asksForExistingUnits()&&Number(existingUnits()||NaN)!==0;
 // Says what the units on a statement must contain, so that no installment is missed or counted twice.
 function totalUnitsHint(sip) {
   const last=ScheduleEngine.scheduledSipDates(sip,effectiveDate()).at(-1)||effectiveDate();
@@ -4167,7 +4174,7 @@ function schedSheetReady() {
   if(s.mode==='fd')return positiveDecimal(s.principal)&&numeric(s.ratePct);
   if(s.mode==='rd')return positiveDecimal(s.installmentAmount)&&numeric(s.ratePct)&&positiveDecimal(s.durationValue);
   if(s.mode==='sip')return positiveDecimal(s.sipAmount)&&(!sipHasPast()||(s.pastBy==='total'?numeric(s.totalUnits)
-    :s.installments.length>0&&(!asksForExistingUnits()||numeric(s.existingUnits))));
+    :s.installments.length>0&&(!asksForExistingUnits()||numeric(existingUnits()))));
   return positiveDecimal(s.principal)&&positiveDecimal(s.tenureValue)&&(s.loanInputMode==='rate'?numeric(s.loanRatePct):positiveDecimal(s.emi));
 }
 
@@ -4176,7 +4183,7 @@ function schedInput(prop,label,{placeholder='',type='text',prefix='',unitProp=''
   return `<div class="field"><span id="label-sched-${prop}"${labelled?'':' class="live-region"'}>${label}</span>
     <div class="sched-box" id="box-sched-${prop}"${error?' data-invalid="true"':''}>
       ${prefix?`<span class="sched-affix" aria-hidden="true">${escapeHTML(prefix)}</span>`:''}
-      <input id="sched-${prop}" data-sched-field="${prop}" type="${type}" value="${escapeHTML(s[prop])}" placeholder="${escapeHTML(placeholder)}" ${type==='text'?'inputmode="decimal"':''} autocomplete="off" aria-labelledby="label-sched-${prop}">
+      <input id="sched-${prop}" data-sched-field="${prop}" type="${type}" value="${escapeHTML(prop==='existingUnits'?existingUnits():s[prop])}" placeholder="${escapeHTML(placeholder)}" ${type==='text'?'inputmode="decimal"':''} autocomplete="off" aria-labelledby="label-sched-${prop}">
       ${unitProp?`<select class="sched-unit" data-sched-select="${unitProp}" aria-label="${label} unit">${['months','years'].map(u=>`<option value="${u}"${s[unitProp]===u?' selected':''}>${u}</option>`).join('')}</select>${icon('down-chev')}`:''}
     </div>
     ${hint?`<small class="hint">${hint}</small>`:''}
@@ -5543,6 +5550,7 @@ document.addEventListener('click',event=>{
       :date!==value&&s.installments.some(x=>x.date===date)?'This date is already on the list.':'';
     if(error){document.getElementById('installment-error').textContent=error;return;}
     s.installments=[...s.installments.filter(x=>x.date!==value),{date,amount:Number(amount)}];
+    if(value&&value===state.existingFor&&date<value)state.existingFor=date; // the same one, only a bit earlier
     state.removedInstallments=null;closeDialog();render(true);
   }
   else if(action==='remove-installment'){const s=draftSched();s.installments=s.installments.filter(x=>x.date!==value);closeDialog();render(true);}
@@ -5551,10 +5559,7 @@ document.addEventListener('click',event=>{
   else if(action==='show-all-installments'){state.allInstallments=true;render(true);}
   else if(action==='add-scheduled-installments'){
     const s=draftSched();
-    const oldest=s.installments.map(x=>x.date).sort()[0],added=unlistedDates();
-    // What was entered beside a shorter list may be what the new ones bought.
-    if(oldest&&added[0]<oldest&&existingMayHoldUnlisted())s.existingUnits='';
-    s.installments=[...s.installments,...added.map(date=>({date,amount:Number(s.sipAmount)}))];
+    s.installments=[...s.installments,...unlistedDates().map(date=>({date,amount:Number(s.sipAmount)}))];
     state.removedInstallments=null;render(true);
   }
   else if(action==='retry-sip-prices')announce('Still offline. Using the latest price for now.');
@@ -5929,6 +5934,7 @@ document.addEventListener('input',event=>{
       if(cleaned!==input.value)input.value=cleaned;
     }
     s[schedProp]=input.value;
+    if(schedProp==='existingUnits')state.existingFor=oldestListed();
     updateLive();
     return;
   }
