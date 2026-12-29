@@ -6,10 +6,12 @@ import '../../l10n/app_localizations.dart';
 import '../asset/asset_form_state.dart'
     show formatRoundedInput, losesInputPrecision, numberPrecisionError;
 import '../components/form_components.dart';
+import 'schedule_copy.dart' show scheduleDate;
 import 'schedule_dialog.dart';
 
 /// Asks how many units of a SIP holding the user really has, showing what the
-/// app counts on the day [asOf]. Returns null when they change their mind.
+/// app counts on the day [asOf]. Returns null when that is right already or they
+/// change their mind.
 Future<double?> showCorrectUnitsDialog(
   BuildContext context, {
   required AssetEntity asset,
@@ -19,14 +21,25 @@ Future<double?> showCorrectUnitsDialog(
   _CorrectUnitsDialog(
     holding: asset.symbol ?? asset.displayName,
     valuation: asset.evaluateSchedule(asOf: asOf)!,
+    lastInstallment:
+        ScheduleCalculator.scheduledSipDates(
+          asset.schedule!,
+          asOf: asOf,
+        ).lastOrNull ??
+        formatIsoDate(asOf),
   ),
 );
 
 class _CorrectUnitsDialog extends StatefulWidget {
-  const _CorrectUnitsDialog({required this.holding, required this.valuation});
+  const _CorrectUnitsDialog({
+    required this.holding,
+    required this.valuation,
+    required this.lastInstallment,
+  });
 
   final String holding;
   final ScheduleValuation valuation;
+  final String lastInstallment;
 
   @override
   State<_CorrectUnitsDialog> createState() => _CorrectUnitsDialogState();
@@ -49,6 +62,10 @@ class _CorrectUnitsDialogState extends State<_CorrectUnitsDialog> {
 
   void _save() {
     final String input = _total.text.trim();
+    if (input == _units(widget.valuation.totalUnits)) {
+      Navigator.of(context).pop();
+      return;
+    }
     final double? units = double.tryParse(input);
     final String? error = losesInputPrecision(input)
         ? numberPrecisionError
@@ -83,8 +100,15 @@ class _CorrectUnitsDialogState extends State<_CorrectUnitsDialog> {
       ],
       children: <Widget>[
         Text(
-          'Enter the total units on your latest statement. Future installments will be added to it.'
-              .tr(context),
+          'Enter all units you hold today, including every installment up to {date}. Later ones are added automatically.'
+              .tr(context)
+              .replaceAll(
+                '{date}',
+                scheduleDate(
+                  widget.lastInstallment,
+                  Localizations.localeOf(context),
+                ),
+              ),
           style: theme.textTheme.bodySmall?.copyWith(
             fontSize: 13.5,
             height: 1.55,

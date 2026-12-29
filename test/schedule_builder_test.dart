@@ -810,6 +810,14 @@ void main() {
     final Finder addAll = find.text('Add all 3 as scheduled');
     final Finder save = find.text('Save');
 
+    /// What is said about scheduled installments that are not on the list.
+    String? missing(WidgetTester tester) => tester
+        .widgetList<Text>(
+          find.textContaining('is not on the list', skipOffstage: false),
+        )
+        .firstOrNull
+        ?.data;
+
     Future<_Sheet> openSip(
       WidgetTester tester, {
       HoldingSchedule? applied,
@@ -857,6 +865,13 @@ void main() {
       await _pickDate(tester, 'SIP start date', '10/05/2026');
       expect(_pastBy(tester), 'Total units');
       expect(_typed(tester, 'Total units held'), isEmpty);
+      expect(
+        find.text(
+          'Enter all units you hold today, including every installment up to '
+          'Dec 5, 2026. Later ones are added automatically.',
+        ),
+        findsOneWidget,
+      );
       expect(_errors(tester), isEmpty);
       expect(_canApply(tester), isFalse);
       await _tap(tester, byInstallment);
@@ -904,6 +919,15 @@ void main() {
         'Oct 5, 2026 | 75 units at ₹200.00 | ₹15,000',
       ]);
       expect(_figures(tester)['Invested'], '₹40,000');
+      expect(
+        missing(tester),
+        'The installment of Dec 5, 2026 is not on the list, '
+        'so it does not count.',
+      );
+      // The early one was that of November, so the next is that of December.
+      await _tap(tester, addOne);
+      expect(_picked(tester, 'Date'), 'Dec 5, 2026');
+      await _tap(tester, find.text('Cancel'));
       // 175 units, now worth 500 each.
       expect(_value(tester), '₹87,500');
 
@@ -984,22 +1008,41 @@ void main() {
     testWidgets('may be part of the units entered before', (
       WidgetTester tester,
     ) async {
-      final _Sheet sheet = await openNew(tester, units: 120);
-      expect(_typed(tester, 'Total units held'), '120');
-      expect(_value(tester), '₹36,000');
-      expect(_canApply(tester), isTrue);
+      for (final Future<_Sheet> Function() open in <Future<_Sheet> Function()>[
+        () => openNew(tester, units: 120),
+        // Applied as if it began today, and put right a moment later.
+        () async {
+          final _Sheet sheet = await openSip(
+            tester,
+            units: 120,
+            applied: const HoldingSchedule(
+              type: ScheduleType.sip,
+              startDate: '2026-12-09',
+              contributionAmount: 15000,
+            ),
+          );
+          await _pickDate(tester, 'SIP start date', '10/05/2026');
+          return sheet;
+        },
+      ]) {
+        final _Sheet sheet = await open();
+        expect(_typed(tester, 'Total units held'), '120');
+        expect(_value(tester), '₹36,000');
+        expect(_canApply(tester), isTrue);
 
-      // A list may repeat some of those 120 units, so they are asked for again.
-      await _tap(tester, byInstallment);
-      await _tap(tester, addAll);
-      expect(_typed(tester, 'Existing units'), isEmpty);
-      expect(_canApply(tester), isFalse);
-      await _enter(tester, 'Existing units', '20');
-      expect(_value(tester), '₹51,000');
-      await _tap(tester, _applyButton);
-      expect(sheet.result!.updatedUnitsText, '20');
-      expect(sheet.result!.schedule!.reconciledDate, isNull);
-      expect(sheet.result!.schedule!.sipLots, hasLength(3));
+        // A list may repeat some of those 120 units, so they are asked for
+        // again.
+        await _tap(tester, byInstallment);
+        await _tap(tester, addAll);
+        expect(_typed(tester, 'Existing units'), isEmpty);
+        expect(_canApply(tester), isFalse);
+        await _enter(tester, 'Existing units', '20');
+        expect(_value(tester), '₹51,000');
+        await _tap(tester, _applyButton);
+        expect(sheet.result!.updatedUnitsText, '20');
+        expect(sheet.result!.schedule!.reconciledDate, isNull);
+        expect(sheet.result!.schedule!.sipLots, hasLength(3));
+      }
     });
 
     testWidgets('stays as it is whatever the terms become', (
@@ -1166,18 +1209,20 @@ void main() {
       expect(sheet.result!.schedule!.reconciledDate, '2026-10-20');
     });
 
-    testWidgets('is summed up from the list when that comes first', (
+    testWidgets('is a total only if the user knows it', (
       WidgetTester tester,
     ) async {
       await openNew(tester);
       await _tap(tester, byInstallment);
       await _tap(tester, addAll);
-      await _tap(tester, _row('2026-12-05'));
-      await _enter(tester, 'Amount', '30000');
-      await _tap(tester, save);
+      expect(_canApply(tester), isTrue);
+      // The sum of the list is an estimate while prices are missing. Applied as
+      // a total, it would stay wrong for good.
       await _tap(tester, byTotal);
-      expect(_typed(tester, 'Total units held'), '200');
-      expect(_value(tester), '₹60,000');
+      expect(_typed(tester, 'Total units held'), isEmpty);
+      expect(_canApply(tester), isFalse);
+      await _tap(tester, byInstallment);
+      expect(_rows(tester), hasLength(3));
       expect(_canApply(tester), isTrue);
     });
 
@@ -1192,7 +1237,7 @@ void main() {
       );
       expect(_value(tester), '₹111,000');
       await _tap(tester, byTotal);
-      expect(_typed(tester, 'Total units held'), '370');
+      expect(_typed(tester, 'Total units held'), isEmpty);
       await _enter(tester, 'Total units held', '185');
       expect(_value(tester), '₹55,500');
       await _tap(tester, _applyButton);
@@ -1212,6 +1257,47 @@ void main() {
       expect(asList.result!.updatedUnitsText, '0');
       expect(asList.result!.schedule!.reconciledDate, isNull);
       expect(asList.result!.schedule!.sipLots, paid);
+    });
+
+    testWidgets('can be filled in from the start when a total becomes a list', (
+      WidgetTester tester,
+    ) async {
+      final _Sheet sheet = await openSip(
+        tester,
+        applied: const HoldingSchedule(
+          type: ScheduleType.sip,
+          startDate: '2026-04-05',
+          contributionAmount: 15000,
+          reconciledDate: '2026-10-20',
+        ),
+        units: 350,
+      );
+      await _enter(tester, 'SIP amount', '20000');
+      await _tap(tester, byInstallment);
+      // All that is known is what came after the total.
+      expect(_rows(tester), hasLength(2));
+      expect(
+        missing(tester),
+        'The installment of Apr 5, 2026 is not on the list, '
+        'so it does not count.',
+      );
+      expect(_typed(tester, 'Existing units'), isEmpty);
+      expect(
+        find.text(
+          'Units not bought by the installments below. Use 0 if there are none.',
+        ),
+        findsOneWidget,
+      );
+
+      await _tap(tester, find.text('Add all 7 as scheduled'));
+      expect(missing(tester), isNull);
+      expect(find.textContaining('as scheduled'), findsNothing);
+      await _enter(tester, 'Existing units', '0');
+      // Seven of 20,000, and the two of 15,000 that were there.
+      expect(_figures(tester)['Invested'], '₹170,000');
+      await _tap(tester, _applyButton);
+      expect(sheet.result!.updatedUnitsText, '0');
+      expect(sheet.result!.schedule!.sipLots, hasLength(9));
     });
 
     testWidgets('leaves out days that a wrong clock put on record', (
@@ -1965,6 +2051,15 @@ void main() {
               theme: AppTheme.liquidGlass,
               brightness: Brightness.dark,
             );
+            if (filled.$3.type == ScheduleType.sip) {
+              await tester.scrollUntilVisible(
+                _row('2026-08-05'),
+                100,
+                scrollable: find.byType(Scrollable).first,
+              );
+              await _tap(tester, _row('2026-08-05'));
+              expect(find.byType(AlertDialog), findsOneWidget);
+            }
             expect(
               tester.takeException(),
               isNull,
@@ -2228,7 +2323,7 @@ void main() {
         expect(_typed(tester, 'Total units held'), '100', reason: how);
         await _tap(tester, find.text('Each installment'));
         expect(_rows(tester), isEmpty, reason: how);
-        expect(_typed(tester, 'Existing units'), '100', reason: how);
+        expect(_typed(tester, 'Existing units'), isEmpty, reason: how);
       }
     });
 

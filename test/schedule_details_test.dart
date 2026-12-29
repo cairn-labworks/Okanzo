@@ -934,8 +934,8 @@ void main() {
 
   group('Correct units', () {
     const String explanation =
-        'Enter the total units on your latest statement. '
-        'Future installments will be added to it.';
+        'Enter all units you hold today, including every installment up to '
+        'Dec 5, 2026. Later ones are added automatically.';
 
     Future<void> openDialog(WidgetTester tester) async {
       container.assets.rows = <AssetEntity>[_sip];
@@ -1025,15 +1025,17 @@ void main() {
       expect(container.assets.rows, <AssetEntity>[_sip]);
     });
 
-    testWidgets('go back to the details when cancelled', (
+    testWidgets('go back to the details when nothing is corrected', (
       WidgetTester tester,
     ) async {
-      await openDialog(tester);
-      await tap(tester, find.text('Cancel'));
+      for (final String way in <String>['Cancel', 'Save']) {
+        await openDialog(tester);
+        await tap(tester, find.text(way));
 
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(find.byType(HoldingGlanceDialog), findsOne);
-      expect(container.assets.rows, <AssetEntity>[_sip]);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.byType(HoldingGlanceDialog), findsOne, reason: way);
+        expect(container.assets.rows, <AssetEntity>[_sip], reason: way);
+      }
     });
   });
 

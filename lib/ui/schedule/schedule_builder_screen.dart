@@ -623,22 +623,26 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
         ScheduleField.totalUnits,
         'Total units held',
         placeholder: _example('412.35'),
-        hint: 'Enter the total units on your latest statement. Future installments will be added to it.',
+        hint: 'Enter all units you hold today, including every installment up to {date}. Later ones are added automatically.'
+            .tr(context)
+            .replaceAll('{date}', _formatDate(_draft.lastInstallment)),
       ).box
     else if (_draft.asksForExistingUnits)
       _number(
         ScheduleField.existingUnits,
         'Existing units',
         placeholder: _example('0'),
-        hint: 'Units from before this SIP. Use 0 if you had none.',
+        hint: 'Units not bought by the installments below. Use 0 if there are none.',
         showLabel: true,
       ).box,
   ];
 
   /// The past installments one by one, and the ways to add more.
   List<Widget> _installments() {
+    final TextStyle? quiet = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
     final List<SipLot> installments = _draft.installments;
-    final int scheduled = _draft.scheduledDates.length;
+    final List<String> unlisted = _draft.unlistedDates;
     return <Widget>[
       const SliverToBoxAdapter(child: SizedBox(height: 12)),
       if (installments.isEmpty)
@@ -650,9 +654,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
               child: Text(
                 'Add each past installment with its date and amount. The closing price on that date is looked up for you.'
                     .tr(context),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+                style: quiet,
               ),
             ),
           ),
@@ -664,6 +666,18 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
           latestPrice: _draft.latestPrice,
           onSelected: _editInstallment,
         ),
+      if (installments.isNotEmpty && unlisted.isNotEmpty)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(15, 10, 15, 0),
+            child: Text(
+              'The installment of {date} is not on the list, so it does not count.'
+                  .tr(context)
+                  .replaceAll('{date}', _formatDate(unlisted.first)),
+              style: quiet,
+            ),
+          ),
+        ),
       SliverToBoxAdapter(
         child: Wrap(
           alignment: WrapAlignment.spaceBetween,
@@ -673,12 +687,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
               icon: const Icon(Icons.add, size: 18),
               label: Text('Add installment'.tr(context)),
             ),
-            if (installments.length > 1)
-              TextButton(
-                onPressed: () => _change(_draft.removeInstallments),
-                child: Text('Remove all'.tr(context)),
-              ),
-            if (installments.isEmpty && scheduled > 1)
+            if (unlisted.length > 1)
               TextButton(
                 onPressed: _draft.canAddScheduledInstallments
                     ? () => _change(_draft.addScheduledInstallments)
@@ -686,8 +695,13 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
                 child: Text(
                   'Add all {count} as scheduled'
                       .tr(context)
-                      .replaceAll('{count}', '$scheduled'),
+                      .replaceAll('{count}', '${unlisted.length}'),
                 ),
+              ),
+            if (installments.length > 1)
+              TextButton(
+                onPressed: () => _change(_draft.removeInstallments),
+                child: Text('Remove all'.tr(context)),
               ),
             if (_draft.canRestoreInstallments)
               TextButton(

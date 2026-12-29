@@ -67,15 +67,14 @@ class ScheduleDraft {
       ScheduleField.emi: input(applied?.emiAmount),
       ScheduleField.rate: input(applied?.annualRatePercent),
       ScheduleField.duration: input(applied?.durationValue),
-      // Next to a schedule, units are what the holding had without it. Unless
-      // they are a total: then they contain some of its installments.
+      // Beside a list, units are what its installments did not buy.
       ScheduleField.existingUnits:
-          applied != null && applied.reconciledDate == null && units > 0
+          _hadPast && applied!.reconciledDate == null && units > 0
           ? input(units)
           : '',
     };
-    // Without a schedule they are simply all the user has.
-    if (applied == null && units > 0) _total = input(units);
+    // Before there was a past, they are simply all the user has.
+    if (!_hadPast && units > 0) _total = input(units);
     if (_hadPast) _loadPast(applied!);
     _opened = _entries;
   }
@@ -135,25 +134,23 @@ class ScheduleDraft {
     listsInstallments = sip.reconciledDate == null;
   }
 
-  /// The total units as typed, or null while they follow from the list.
+  /// The total units as typed, or null while they are left alone.
   String? _total;
 
-  /// The list and the units beside it added up, or nothing if there is no
-  /// telling.
-  String get _summedUp {
+  /// The total given before, with what later installments have added to it as far
+  /// as anyone can tell. A list is never summed up here: a total is what the user
+  /// holds, not what the app makes of prices that may be missing.
+  String get _grownTotal {
     final String? included = _applied?.reconciledDate;
-    double total = included != null
-        ? units
-        : _number(ScheduleField.existingUnits) ?? 0;
+    if (included == null) return '';
+    double total = units;
     for (final SipLot lot in _recorded) {
-      if (included != null && lot.date.compareTo(included) <= 0) continue;
+      if (lot.date.compareTo(included) <= 0) continue;
       total += lot.isPriced
           ? lot.units
           : lot.investedAmount / (latestPrice ?? 0);
     }
-    return total.isFinite && (total > 0 || included != null)
-        ? formatRoundedInput(total, 4)
-        : '';
+    return total.isFinite ? formatRoundedInput(total, 4) : '';
   }
 
   /// What is known about the price on each installment date. That holds for any
@@ -180,7 +177,7 @@ class ScheduleDraft {
   bool _typing = false;
 
   String text(ScheduleField field) =>
-      field == ScheduleField.totalUnits ? _total ?? _summedUp : _text[field]!;
+      field == ScheduleField.totalUnits ? _total ?? _grownTotal : _text[field]!;
 
   /// Takes in a keystroke. The first digits of a number say little about the
   /// whole, so a mismatch they cause is held back until [finishTyping]. One
@@ -189,7 +186,7 @@ class ScheduleDraft {
     final bool mismatchShown = !_typing && _emiMismatch != null;
     final String typed = text.trim();
     if (field == ScheduleField.totalUnits) {
-      _total = typed == _summedUp ? null : typed;
+      _total = typed == _grownTotal ? null : typed;
     } else {
       _text[field] = typed;
     }
@@ -413,30 +410,48 @@ class ScheduleDraft {
   List<String> get scheduledDates =>
       ScheduleCalculator.scheduledSipDates(_terms(0), asOf: today);
 
+  /// Those of [scheduledDates] that the list does not reach, at either end of it.
+  /// A gap in between is an installment that was skipped.
+  List<String> get unlistedDates {
+    if (_paid.isEmpty) return scheduledDates;
+    // One that a weekend or holiday has moved is still the same installment.
+    String moved(String date, int days) =>
+        formatIsoDate(parseIsoDate(date)!.add(Duration(days: days)));
+    final String first = moved(_paid.firstKey()!, -3);
+    final String last = moved(_paid.lastKey()!, 3);
+    return <String>[
+      for (final String date in scheduledDates)
+        if (date.compareTo(first) < 0 || date.compareTo(last) > 0) date,
+    ];
+  }
+
   bool get canAddScheduledInstallments =>
       _number(ScheduleField.sipAmount) != null;
 
   void addScheduledInstallments() {
     final double amount = _number(ScheduleField.sipAmount)!;
-    for (final String date in scheduledDates) {
+    for (final String date in unlistedDates) {
       _paid[date] = amount;
     }
     _removed = null;
   }
 
-  /// What to suggest for one more installment: a step after the newest one, for
+  /// What to suggest for one more installment: the next one after the newest, for
   /// the same amount.
   ({String date, String amount}) get nextInstallment {
     final String newest = _paid.lastKey() ?? '';
     final double? amount = _paid[newest] ?? _number(ScheduleField.sipAmount);
     return (
-      date: scheduledDates.firstWhere(
+      date: unlistedDates.firstWhere(
         (String date) => date.compareTo(newest) > 0,
         orElse: () => _todayIso,
       ),
       amount: amount == null ? '' : formatInput(amount),
     );
   }
+
+  /// The last installment that the total units of today contain.
+  String get lastInstallment => scheduledDates.lastOrNull ?? _todayIso;
 
   /// Whether the SIP goes on from the total it was given before, which later
   /// installments have added to.
