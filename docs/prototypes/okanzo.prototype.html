@@ -2674,8 +2674,9 @@ function nextUnlisted() {
   const dates=unlistedDates(),newest=draftSched().installments.map(x=>x.date).sort().at(-1)||'';
   return dates.find(date=>date>newest)||dates.at(-1);
 }
-// Whether installments that are not on the list may have bought some of the units beside it.
-const existingMayHoldUnlisted = () => asksForExistingUnits()&&Number(existingUnits()||NaN)!==0;
+// Whether the list starts later than the SIP did. The units beside it may then be what the older ones bought.
+const lacksOldest = () => Boolean(oldestListed())&&(unlistedDates()[0]||'9')<oldestListed();
+const existingMayHoldNext = () => asksForExistingUnits()&&Number(existingUnits()||NaN)!==0&&nextUnlisted()<oldestListed();
 // Says what the units on a statement must contain, so that no installment is missed or counted twice.
 function totalUnitsHint(sip) {
   const last=ScheduleEngine.scheduledSipDates(sip,effectiveDate()).at(-1)||effectiveDate();
@@ -4246,14 +4247,14 @@ function sipPast() {
   const unlisted=unlistedDates();
   const act=(action,label,disabled=false)=>`<button type="button" class="inline-button" data-action="${action}"${disabled?' disabled':''}>${label}</button>`;
   return choice
-    +(asksForExistingUnits()?schedInput('existingUnits','Existing units',{placeholder:'e.g. 0',hint:'Units not bought by the listed installments. Use 0 if there are none.'}):'')
+    +(asksForExistingUnits()?schedInput('existingUnits','Existing units',{placeholder:'e.g. 0',hint:lacksOldest()?'Units not bought by the listed installments. Use 0 if there are none.':'Units from before this SIP. Use 0 if you had none.'}):'')
     +(rows.length&&d.symbol&&state.connection!=='online'?`<div class="banner warning" style="margin:0 0 12px">${icon('info')}<span>Past prices unavailable. Using the latest price for now. <button type="button" class="inline-button" style="min-height:0" data-action="retry-sip-prices">Retry</button></span></div>`:'')
     +`<div class="sip-list tabular">${rows.length?shown.map(row=>`<button type="button" class="sip-row" data-action="edit-installment" data-value="${row.date}">
         <span class="grow"><strong class="num-ltr">${longDate(row.date)}</strong><small class="num-ltr">${installmentBought(row)}</small></span>
         <strong class="num-ltr">${rawMoney(row.amount,d.currency,0)}</strong>${icon('next','dir-flip')}</button>`).join('')
         +(shown.length<rows.length?`<button type="button" class="sip-row is-more" data-action="show-all-installments">Show all ${rows.length}</button>`:'')
       :'<p>Add each past installment with its date and amount. The closing price on that date is looked up for you.</p>'}</div>
-    ${rows.length&&unlisted.length?`<p class="subtle" style="margin:0 15px 2px">The installment of ${longDate(nextUnlisted())} is not on the list${existingMayHoldUnlisted()?'. If you paid it, add it or include its units in the existing units.':', so it does not count.'}</p>`:''}
+    ${rows.length&&unlisted.length?`<p class="subtle" style="margin:0 15px 2px">The installment of ${longDate(nextUnlisted())} is not on the list${existingMayHoldNext()?'. If you paid it, add it or include its units in the existing units.':', so it does not count.'}</p>`:''}
     <div class="sip-actions">${act('add-installment',`${icon('plus')}Add installment`)}
       ${unlisted.length>1?act('add-scheduled-installments',`Add all ${unlisted.length} as scheduled`,!positiveDecimal(s.sipAmount)):''}
       ${rows.length>1?act('remove-installments','Remove all'):''}
@@ -4342,7 +4343,7 @@ function marketFields() {
   const sipOn=draftScheduleActive()&&s.mode==='sip';
   const included=sipOn&&s.reconciledDate;
   const qtyHint=included?`Includes SIP installments up to ${longDate(included)}.`
-    :sipOn&&s.listedThrough?'Units not bought by the listed installments. Use 0 if there are none.'
+    :sipOn&&s.listedThrough&&addDaysIso(s.startDate,3)<oldestListed()?'Units not bought by the listed installments. Use 0 if there are none.'
     :sipOn?'Units from before this SIP. Use 0 if you had none.'
     :type==='crypto'?'Fractional coins supported (e.g. 0.25)':type==='mutualFund'?'Units held (e.g. 15.5)':'Shares held (e.g. 10)';
   return `<div class="field"><span id="symbol-label">${label}</span>
