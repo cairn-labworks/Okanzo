@@ -255,6 +255,11 @@ String existingUnitsHint(
 }) {
   final DateTime? start = parseIsoDate(sip.startDate);
   final DateTime? included = parseIsoDate(sip.reconciledDate);
+  if (included == null && sip.listedThrough != null) {
+    return localize(
+      'Units not bought by the listed installments. Use 0 if there are none.',
+    );
+  }
   if (start == null || included == null || included.isBefore(start)) {
     return localize('Units from before this SIP. Use 0 if you had none.');
   }

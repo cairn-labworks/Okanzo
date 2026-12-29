@@ -1033,10 +1033,13 @@ void main() {
         // A list may repeat some of those 120 units, so they are asked for
         // again.
         await _tap(tester, byInstallment);
-        await _tap(tester, addAll);
         expect(_typed(tester, 'Existing units'), isEmpty);
-        expect(_canApply(tester), isFalse);
+        await _tap(tester, addOne);
+        await _tap(tester, save);
+        await _tap(tester, _row('2026-10-05'));
+        await _tap(tester, find.text('Remove'));
         await _enter(tester, 'Existing units', '20');
+        await _tap(tester, addAll);
         expect(_value(tester), '₹51,000');
         await _tap(tester, _applyButton);
         expect(sheet.result!.updatedUnitsText, '20');
@@ -1276,22 +1279,31 @@ void main() {
       await _tap(tester, byInstallment);
       // All that is known is what came after the total.
       expect(_rows(tester), hasLength(2));
-      expect(
-        missing(tester),
-        'The installment of Apr 5, 2026 is not on the list, '
-        'so it does not count.',
-      );
       expect(_typed(tester, 'Existing units'), isEmpty);
       expect(
         find.text(
-          'Units not bought by the installments below. Use 0 if there are none.',
+          'Units not bought by the listed installments. '
+          'Use 0 if there are none.',
         ),
         findsOneWidget,
       );
+      const String elsewhere =
+          'The installment of Oct 5, 2026 is not on the list. If you paid it, '
+          'add it or include its units in the existing units.';
+      expect(missing(tester), elsewhere);
+      await _enter(tester, 'Existing units', '350');
+      expect(_value(tester), '₹135,000');
+      expect(missing(tester), elsewhere);
+      await _tap(tester, addOne);
+      expect(_picked(tester, 'Date'), 'Oct 5, 2026');
+      await _tap(tester, find.text('Cancel'));
 
+      // Those 350 units were what the missing installments had bought.
       await _tap(tester, find.text('Add all 7 as scheduled'));
       expect(missing(tester), isNull);
       expect(find.textContaining('as scheduled'), findsNothing);
+      expect(_typed(tester, 'Existing units'), isEmpty);
+      expect(_canApply(tester), isFalse);
       await _enter(tester, 'Existing units', '0');
       // Seven of 20,000, and the two of 15,000 that were there.
       expect(_figures(tester)['Invested'], '₹170,000');

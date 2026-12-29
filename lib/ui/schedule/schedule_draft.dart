@@ -425,27 +425,47 @@ class ScheduleDraft {
     ];
   }
 
+  /// The one of [unlistedDates] next to the list, so that it grows without gaps:
+  /// after its newest installment, or else before its oldest.
+  String? get nextUnlisted {
+    final List<String> dates = unlistedDates;
+    final String newest = _paid.lastKey() ?? '';
+    return dates
+            .where((String date) => date.compareTo(newest) > 0)
+            .firstOrNull ??
+        dates.lastOrNull;
+  }
+
+  /// Whether installments that are not on the list may have bought some of the
+  /// units beside it.
+  bool get existingMayHoldUnlisted =>
+      asksForExistingUnits && _number(ScheduleField.existingUnits) != 0;
+
   bool get canAddScheduledInstallments =>
       _number(ScheduleField.sipAmount) != null;
 
   void addScheduledInstallments() {
     final double amount = _number(ScheduleField.sipAmount)!;
+    final String? oldest = _paid.firstKey();
     for (final String date in unlistedDates) {
       _paid[date] = amount;
     }
     _removed = null;
+    // What was entered beside a shorter list may be what the new ones bought.
+    if (oldest != null &&
+        _paid.firstKey() != oldest &&
+        existingMayHoldUnlisted) {
+      _text[ScheduleField.existingUnits] = '';
+    }
   }
 
-  /// What to suggest for one more installment: the next one after the newest, for
-  /// the same amount.
+  /// What to suggest for one more installment: the next one that is missing, for
+  /// the same amount as the newest.
   ({String date, String amount}) get nextInstallment {
-    final String newest = _paid.lastKey() ?? '';
-    final double? amount = _paid[newest] ?? _number(ScheduleField.sipAmount);
+    final double? amount =
+        _paid[_paid.lastKey()] ?? _number(ScheduleField.sipAmount);
     return (
-      date: unlistedDates.firstWhere(
-        (String date) => date.compareTo(newest) > 0,
-        orElse: () => _todayIso,
-      ),
+      date: nextUnlisted ?? _todayIso,
       amount: amount == null ? '' : formatInput(amount),
     );
   }

@@ -632,7 +632,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
         ScheduleField.existingUnits,
         'Existing units',
         placeholder: _example('0'),
-        hint: 'Units not bought by the installments below. Use 0 if there are none.',
+        hint: 'Units not bought by the listed installments. Use 0 if there are none.',
         showLabel: true,
       ).box,
   ];
@@ -642,7 +642,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
     final TextStyle? quiet = Theme.of(context).textTheme.bodySmall
         ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
     final List<SipLot> installments = _draft.installments;
-    final List<String> unlisted = _draft.unlistedDates;
+    final int unlisted = _draft.unlistedDates.length;
     return <Widget>[
       const SliverToBoxAdapter(child: SizedBox(height: 12)),
       if (installments.isEmpty)
@@ -666,14 +666,16 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
           latestPrice: _draft.latestPrice,
           onSelected: _editInstallment,
         ),
-      if (installments.isNotEmpty && unlisted.isNotEmpty)
+      if (installments.isNotEmpty && unlisted > 0)
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(15, 10, 15, 0),
             child: Text(
-              'The installment of {date} is not on the list, so it does not count.'
+              (_draft.existingMayHoldUnlisted
+                      ? 'The installment of {date} is not on the list. If you paid it, add it or include its units in the existing units.'
+                      : 'The installment of {date} is not on the list, so it does not count.')
                   .tr(context)
-                  .replaceAll('{date}', _formatDate(unlisted.first)),
+                  .replaceAll('{date}', _formatDate(_draft.nextUnlisted!)),
               style: quiet,
             ),
           ),
@@ -687,7 +689,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
               icon: const Icon(Icons.add, size: 18),
               label: Text('Add installment'.tr(context)),
             ),
-            if (unlisted.length > 1)
+            if (unlisted > 1)
               TextButton(
                 onPressed: _draft.canAddScheduledInstallments
                     ? () => _change(_draft.addScheduledInstallments)
@@ -695,7 +697,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
                 child: Text(
                   'Add all {count} as scheduled'
                       .tr(context)
-                      .replaceAll('{count}', '${unlisted.length}'),
+                      .replaceAll('{count}', '$unlisted'),
                 ),
               ),
             if (installments.length > 1)

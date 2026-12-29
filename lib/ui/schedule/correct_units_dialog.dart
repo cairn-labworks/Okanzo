@@ -46,8 +46,14 @@ class _CorrectUnitsDialog extends StatefulWidget {
 }
 
 class _CorrectUnitsDialogState extends State<_CorrectUnitsDialog> {
+  /// What the app counts, or nothing while an installment has no price.
+  late final String _counted =
+      widget.valuation.completedCount == 0 ||
+          widget.valuation.sipMarketValue != null
+      ? _units(widget.valuation.totalUnits)
+      : '';
   late final TextEditingController _total = TextEditingController(
-    text: _units(widget.valuation.totalUnits),
+    text: _counted,
   );
   String? _error;
 
@@ -62,7 +68,7 @@ class _CorrectUnitsDialogState extends State<_CorrectUnitsDialog> {
 
   void _save() {
     final String input = _total.text.trim();
-    if (input == _units(widget.valuation.totalUnits)) {
+    if (input.isNotEmpty && input == _counted) {
       Navigator.of(context).pop();
       return;
     }

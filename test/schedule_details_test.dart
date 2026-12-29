@@ -1025,6 +1025,45 @@ void main() {
       expect(container.assets.rows, <AssetEntity>[_sip]);
     });
 
+    testWidgets('are not guessed while nobody knows what the SIP has bought', (
+      WidgetTester tester,
+    ) async {
+      container.assets.rows = <AssetEntity>[
+        const AssetEntity(
+          id: 4,
+          portfolioId: 1,
+          type: AssetType.mutualFund,
+          name: 'Unpriced fund',
+          currency: 'INR',
+          symbol: 'NEWFUND.NS',
+          quantity: 100,
+          schedule: HoldingSchedule(
+            type: ScheduleType.sip,
+            startDate: '2026-11-05',
+            contributionAmount: 15000,
+          ),
+          createdAt: 0,
+          updatedAt: 0,
+        ),
+      ];
+      await openHome(tester);
+      await tap(tester, find.text('Unpriced fund'));
+      await tapKey(tester, 'correct-units-button');
+      expect(
+        _textIn(tester, find.byType(AlertDialog)),
+        containsAllInOrder(<String>['SIP units (2)', '—']),
+      );
+      final TextField total = tester.widget<TextField>(find.byType(TextField));
+      expect(total.controller!.text, isEmpty);
+
+      await tester.enterText(find.byType(TextField), '100');
+      await tapKey(tester, 'confirm-correct-units');
+      expect(
+        container.assets.rows.single.schedule!.reconciledDate,
+        formatIsoDate(_day),
+      );
+    });
+
     testWidgets('go back to the details when nothing is corrected', (
       WidgetTester tester,
     ) async {
@@ -1274,6 +1313,21 @@ void main() {
         find.text(before),
         findsOne,
         reason: 'the units were corrected before the first installment',
+      );
+
+      await open(
+        tester,
+        asset: _completedSip.copyWith(
+          schedule: schedule.copyWith(listedThrough: '2016-08-31'),
+        ),
+      );
+      expect(
+        find.text(
+          'Units not bought by the listed installments. '
+          'Use 0 if there are none.',
+        ),
+        findsOne,
+        reason: 'some can be from installments that are not on the list',
       );
     });
 
