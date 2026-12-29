@@ -63,7 +63,7 @@ _Avoid_: Cycle, contribution
 A past **Installment** of a **SIP** whose date and amount the user entered or confirmed. It counts even if the **Schedule** has none on that day.
 
 **Total Units**:
-Every unit of a **SIP** holding on one day, as on the user's statement. It contains all **Installments** up to that day.
+Every unit of a **SIP** holding on the day the user gives them. They contain all **Installments** up to that day.
 
 **Existing Units**:
 The units of a **SIP** holding that were not bought by its counted **Installments**. An installment belongs to one or the other, never both.
