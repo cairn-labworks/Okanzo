@@ -93,7 +93,7 @@ Your financial data is stored **encrypted on your device** and never leaves it, 
 - **Custom ordering**: long-press and drag to reorder categories; arrange holdings inside a category using its **Sort or arrange** menu
 - **Canvas holding entry**: the compact bottom-right **Add holding** button expands in place over a blurred background, without moving the portfolio list. Choose **An asset** or **A liability**. The amount-led editors use outlined fields and searchable type/currency/exchange dialogs. A live **Estimated value** for assets or **Outstanding amount** for liabilities appears above the pinned Save button. Name or Custom name identifies each holding, without a separate Notes field; previously stored notes remain preserved. Switch between asset and liability tabs without losing either draft; Back protects unsaved changes, and Save is available once the required fields are valid.
 - **Amount precision**: if an amount or quantity would lose digits when saved, the editor keeps what you typed and disables Save until you correct it. This also applies to large whole numbers.
-- **Holding details and order**: tap a holding for its valuation provenance (**Market quote** vs. **Manual valuation**), converted base-currency value, portfolio percentage share bar, Edit, or isolated confirmed Delete. The category's **Sort or arrange** menu offers name/value sorting and **Arrange manually**; saved custom order is preserved when trying other sorts. Sort choices are session-scoped and separate for each portfolio/category.
+- **Holding details and order**: tap a holding to see where its value comes from (**Market quote**, **Manual valuation** or **Calculated from schedule**), its value in your base currency and its share of the portfolio, and to edit it or delete it after a confirmation. A holding with a schedule also shows how far along it is, what it has earned, bought or repaid so far, and the next payment date. For a SIP, **Correct units** replaces the units with the total you hold today; later installments are added to that. The category's **Sort or arrange** menu offers name/value sorting and **Arrange manually**; saved custom order is preserved when trying other sorts. Sort choices are session-scoped and separate for each portfolio/category.
 - **Readable names and quotes**: newly entered names and custom names are limited to 60 user-perceived characters, with a counter. Search suggestions appear directly below the search field. Tap a selected market holding to search again; selecting a stock, fund or crypto listing fetches its price once automatically, without waiting for a quantity. An unavailable quote does not block saving offline.
 
 </td>
@@ -102,7 +102,7 @@ Your financial data is stored **encrypted on your device** and never leaves it, 
 ### Global markets & multi-currency
 
 - Track **stocks, mutual funds/ETFs, crypto, precious metals, cash, bank deposits, real estate, vehicles, bonds**, plus **loans, mortgages, credit cards, pending payments and taxes**
-- **Optional schedules**: calculate fixed and recurring deposit interest, value SIPs using historical closing prices for each installment, and reduce loan or mortgage balances as EMIs fall due. Manual values remain the default.
+- **Optional schedules** for bank deposits, stocks, funds, loans and mortgages: a fixed or recurring deposit earns interest until it matures, a SIP buys units at the closing price on each installment date, and every EMI lowers the balance you owe. The value is worked out from the terms you enter and today's date. If a SIP began before today, Okanzo does not guess what it bought so far. You either enter the total units you hold, or list each past installment with its date and amount, and the closing price on that date is looked up. Changing the amount later only affects future installments. **Stop schedule, keep today’s value** ends a schedule without losing what it built up. Holdings without a schedule keep their manual or market value.
 - **Valuables**: track metals, diamonds, other gemstones, jewellery and other precious items. Choosing Gold, Silver, Platinum or Palladium opens its purity picker directly. **By weight** multiplies grams by an editable price per gram: available purity-adjusted futures quotes prefill it, or enter a custom rate. **Total value** hides weight/rate and uses your estimate or appraisal; gems and jewellery start in this mode. Both modes retain their inputs when switching and editing. Rates and totals accept finite positive decimals; offline, enter a custom rate or total. Automatic refresh never overwrites custom rates or total valuations. Existing Gold holdings keep their legacy manual price under Valuables.
 - **International exchanges**: NYSE/Nasdaq, Shanghai, Tokyo, Hong Kong, BSE and NSE (India), and Euronext Paris, Amsterdam, Brussels, Lisbon, Dublin, Oslo and Milan — or **Other / full Yahoo ticker** (`000001.SZ`, `VOD.L`, `SHOP.TO`). NSE tickers use `.NS`, such as `RELIANCE.NS`. Quotes in minor units (such as British pence) convert automatically; [Yahoo Finance coverage](https://help.yahoo.com/kb/finance/complete-list-markets-exchanges-yahoo-finance-sln2310.html) applies
 - **Preferred exchanges** shortlist starting with **US (NYSE / Nasdaq)**, customisable via **Select preferred exchanges...** (including an empty shortlist) while preserving existing holdings
@@ -206,7 +206,7 @@ Runs on **Android 8.0 (Oreo) and newer**.
 > Okanzo is **offline-first**, with no accounts, no analytics, no ads and no tracking. Your portfolio values, names and holdings never leave your device unless you export an encrypted backup yourself.
 >
 > Network access is used **only** for keyless public lookups:
-> 1. **Stock, fund, crypto and metal prices** — sends only the ticker symbol to a public finance endpoint. Scheduled SIPs also send a date range, starting shortly before the first unpriced installment, to look up historical closing prices; amounts and units are not sent. Metal weight and purity are applied on-device and are not sent.
+> 1. **Stock, fund, crypto and metal prices** — sends only the ticker symbol to a public finance endpoint. For a SIP with past installments it also sends a date range, starting shortly before the first installment without a closing price, to look up the closing prices since then. This happens by itself while you set up or save the SIP and whenever prices are refreshed; amounts and units are not sent. Metal weight and purity are applied on-device and are not sent.
 > 2. **Exchange rates** — sends only a base currency code to a public rates endpoint (at most every 12 hours, or when refreshed manually).
 > 3. **Company/coin/ticker search** — sends only text typed into the stock, fund or crypto search field to Yahoo Finance after a short pause (at least two characters). Asset names, quantities and portfolio data are not included.
 
@@ -543,6 +543,11 @@ home startup and switching regression). Both tests use
 temporary portfolios and remove them afterward without changing existing holdings,
 the default portfolio or preferences. They also support an empty debug installation.
 `stock_search_test.dart` requires internet access on the phone.
+
+For deposit, SIP and loan schedules, use them with
+`--target integration_test/holding_schedule_test.dart`. It needs no internet
+access, removes its temporary portfolio afterward, and leaves screenshots named
+`schedule_*.png` in the app's `code_cache` directory.
 
 For creation-time amount focus, blinking cursor, numeric keyboard and
 amount-to-name-to-Done progression checks

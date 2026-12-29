@@ -19,6 +19,7 @@ import '../../domain/model/net_worth_trend.dart';
 import '../../domain/model/snapshot_cadence.dart';
 import '../../util/category_order.dart';
 import '../../util/collections.dart';
+import '../../util/local_day.dart';
 
 /// A single named amount used to build a chart wedge.
 class TypeAmount {
@@ -89,12 +90,14 @@ class StatisticsViewModel extends ChangeNotifier {
     required LiabilityRepository liabilityRepository,
     required FxRepository fxRepository,
     PortfolioSnapshotRepository? snapshotRepository,
+    DateTime Function()? clock,
   }) : _settingsRepository = settingsRepository,
        _portfolioRepository = portfolioRepository,
        _assetRepository = assetRepository,
        _liabilityRepository = liabilityRepository,
        _fxRepository = fxRepository,
-       _snapshotRepository = snapshotRepository {
+       _snapshotRepository = snapshotRepository,
+       _day = ValuedDay(clock) {
     _start();
   }
 
@@ -104,6 +107,7 @@ class StatisticsViewModel extends ChangeNotifier {
   final LiabilityRepository _liabilityRepository;
   final FxRepository _fxRepository;
   final PortfolioSnapshotRepository? _snapshotRepository;
+  final ValuedDay _day;
 
   StreamSubscription<AppSettings>? _settingsSub;
   StreamSubscription<List<PortfolioEntity>>? _portfolioSub;
@@ -204,6 +208,12 @@ class StatisticsViewModel extends ChangeNotifier {
   void toggleHideBalances() =>
       unawaited(_settingsRepository.setHideBalances(!_state.hideBalances));
 
+  /// Brings amounts up to date when the app returns to the foreground after the
+  /// local day has changed. On the same day there is nothing to do.
+  void onAppResumed() {
+    if (_day.isOver) _rebuild();
+  }
+
   void setTrendRange(TrendRange range) {
     if (_trendRange == range) return;
     _trendRange = range;
@@ -241,6 +251,15 @@ class StatisticsViewModel extends ChangeNotifier {
       return;
     }
 
+    // Holdings with a schedule change value when the day does, without a
+    // database write, so a new day makes every cached amount out of date. It
+    // also gets its own history record.
+    if (_day.update()) {
+      _assetVersion++;
+      _liabilityVersion++;
+      _recordedPortfolioIds.clear();
+    }
+
     if (settings.netWorthHistoryEnabled &&
         _snapshotRepository != null &&
         _recordedPortfolioIds.add(active.id)) {
@@ -263,7 +282,8 @@ class StatisticsViewModel extends ChangeNotifier {
         (AssetEntity a) => a.type.displayCategory,
         (AssetType t) => t.displayName,
         (AssetType t) => t.storageName,
-        (AssetEntity a) => _converter.convert(a.value, a.currency, base),
+        (AssetEntity a) =>
+            _converter.convert(a.valueAt(_day.value), a.currency, base),
       );
       _memoTotalAssets = _sum(_memoAssetsByType);
     }
@@ -279,7 +299,8 @@ class StatisticsViewModel extends ChangeNotifier {
         (LiabilityEntity l) => l.type,
         (LiabilityType t) => t.displayName,
         (LiabilityType t) => t.storageName,
-        (LiabilityEntity l) => _converter.convert(l.value, l.currency, base),
+        (LiabilityEntity l) =>
+            _converter.convert(l.valueAt(_day.value), l.currency, base),
       );
       _memoTotalLiabilities = _sum(_memoLiabilitiesByType);
     }

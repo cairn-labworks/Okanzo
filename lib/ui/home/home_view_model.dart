@@ -19,6 +19,7 @@ import '../../domain/model/net_worth_summary.dart';
 import '../../domain/model/net_worth_trend.dart';
 import '../../util/category_order.dart';
 import '../../util/collections.dart';
+import '../../util/local_day.dart';
 import '../../util/result.dart';
 import 'category_groups.dart';
 
@@ -34,6 +35,7 @@ class HomeState {
     this.trendSeries,
     this.assetGroups = const <AssetCategoryGroup>[],
     this.liabilityGroups = const <LiabilityCategoryGroup>[],
+    this.asOf,
     this.isRefreshing = false,
     this.hideBalances = false,
     this.simpleNetWorth = false,
@@ -49,6 +51,11 @@ class HomeState {
   final TrendSeries? trendSeries;
   final List<AssetCategoryGroup> assetGroups;
   final List<LiabilityCategoryGroup> liabilityGroups;
+
+  /// The local day the amounts are for. Anything that evaluates a holding's
+  /// schedule beside them must use it too, or the two can disagree after
+  /// midnight.
+  final DateTime? asOf;
   final bool isRefreshing;
   final bool hideBalances;
   final bool simpleNetWorth;
@@ -85,12 +92,14 @@ class HomeViewModel extends ChangeNotifier {
     required LiabilityRepository liabilityRepository,
     required FxRepository fxRepository,
     PortfolioSnapshotRepository? snapshotRepository,
+    DateTime Function()? clock,
   }) : _settingsRepository = settingsRepository,
        _portfolioRepository = portfolioRepository,
        _assetRepository = assetRepository,
        _liabilityRepository = liabilityRepository,
        _fxRepository = fxRepository,
-       _snapshotRepository = snapshotRepository {
+       _snapshotRepository = snapshotRepository,
+       _day = ValuedDay(clock) {
     _start();
   }
 
@@ -100,6 +109,7 @@ class HomeViewModel extends ChangeNotifier {
   final LiabilityRepository _liabilityRepository;
   final FxRepository _fxRepository;
   final PortfolioSnapshotRepository? _snapshotRepository;
+  final ValuedDay _day;
 
   StreamSubscription<AppSettings>? _settingsSub;
   StreamSubscription<List<PortfolioEntity>>? _portfolioSub;
@@ -256,6 +266,12 @@ class HomeViewModel extends ChangeNotifier {
     _rebuild();
   }
 
+  /// Brings amounts up to date when the app returns to the foreground after the
+  /// local day has changed. On the same day there is nothing to do.
+  void onAppResumed() {
+    if (_day.isOver) _rebuild();
+  }
+
   Future<void> refresh() async {
     final PortfolioEntity? active = _state.activePortfolio;
     if (active == null || _refreshing) return;
@@ -381,6 +397,16 @@ class HomeViewModel extends ChangeNotifier {
       return;
     }
 
+    // Holdings with a schedule change value when the day does, without a
+    // database write, so a new day makes every cached amount out of date. It
+    // also gets its own history record.
+    if (_day.update()) {
+      _assetVersion++;
+      _liabilityVersion++;
+      _recordedOpenSnapshot = false;
+      _recordedPortfolioIds.clear();
+    }
+
     _scheduleBackgroundFxCheck();
     if (settings.netWorthHistoryEnabled) {
       _scheduleOpenSnapshot(active.id);
@@ -415,6 +441,7 @@ class HomeViewModel extends ChangeNotifier {
       trendSeries: trendSeries,
       assetGroups: assetGroups,
       liabilityGroups: liabilityGroups,
+      asOf: _day.value,
       isRefreshing: _refreshing,
       hideBalances: settings.hideBalances,
       simpleNetWorth: settings.simpleNetWorth,
@@ -541,7 +568,7 @@ class HomeViewModel extends ChangeNotifier {
           );
           if (!canConvert) anyApprox = true;
           final double converted = _converter.convert(
-            asset.value,
+            asset.valueAt(_day.value),
             asset.currency,
             baseCurrency,
           );
@@ -634,7 +661,7 @@ class HomeViewModel extends ChangeNotifier {
           );
           if (!canConvert) anyApprox = true;
           final double converted = _converter.convert(
-            liability.value,
+            liability.valueAt(_day.value),
             liability.currency,
             baseCurrency,
           );

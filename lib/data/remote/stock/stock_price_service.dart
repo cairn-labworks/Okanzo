@@ -18,8 +18,8 @@ class StockQuote {
   final String? name;
 }
 
-/// Historical daily closing prices for a symbol over a date range, used to
-/// compute accurate cycle-date unit purchases for market SIPs.
+/// Historical daily closing prices for a symbol over a date range, used to work
+/// out how many units each past SIP installment bought.
 class HistoricalPriceSeries {
   const HistoricalPriceSeries({
     required this.symbol,

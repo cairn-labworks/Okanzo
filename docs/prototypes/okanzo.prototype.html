@@ -1,16 +1,16 @@
 <!doctype html>
 <!--
   Okanzo — Canonical Living UX Prototype (docs/prototypes/okanzo.prototype.html)
-  Kept in sync with cairn-labworks/Okanzo main (v1.8.0) + active UX work:
-  - Issue #86 (active prototype): Optional time-based growth & repayment schedules without changing the default flow:
-    * Bank / deposit -> One-time Fixed Deposit (FD: principal, deposit date, rate % p.a., duration, compounding)
-      & Recurring Deposit (RD: periodic installment, frequency, start date, rate % p.a., duration, compounding)
-    * Stocks & Mutual funds / ETFs -> SIP (Systematic Investment Plan: periodic contribution, frequency, start date,
-      optional duration, historical cycle-date close pricing + one-tap "Reconcile units" with broker statement)
-    * Loans & Mortgages -> Reducing-balance EMI repayment (outstanding principal, monthly EMI, outstanding tenure
-      with auto-solved implied interest rate % p.a., or optional rate-first entry; live balance paydown over time)
-    * Selected Option 2 Builder Sheet UX + Time-Travel Simulator (Today -> +48M)
-  - Shipped v1.8.0 features preserved:
+  Kept in sync with cairn-labworks/Okanzo main (v1.9.0) + active UX work:
+  - Optional deposit, SIP and EMI schedules (#86, shipped in v1.9.0), refined after a re-review of #87:
+    * Builder Sheet asks first and explains after: inputs on top, live value pinned in the editors' own footer,
+      one small curve below. Nothing is invented, and nothing already typed is repeated back.
+    * Stopping a schedule, or changing the holding's type, keeps the value it had reached.
+    * A past-dated SIP on units already held asks what those units include. A raised SIP asks which
+      installments the new amount is for. Neither question appears otherwise.
+    * Whole calendar months count as 1/12 year, so maturity amounts match the bank's.
+    * One set of words across the tile, sheet, details card and Home; each Home row states one fact.
+  - Shipped features preserved:
     * Net Worth History (#68/#88): Periodic on-device daily/weekly/monthly balances (can be toggled off in Settings → Data,
       on by default), airy 1-line sparkline row on Home, and full scrubbable sage area/line history chart on Statistics
     * Purposeful Motion (#89), Portfolio Deletion Lock (#84/#90), Sage Polish / Sculpted / Liquid Glass × Light / Dark
@@ -22,8 +22,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Canonical interactive UX prototype for Okanzo: Issue #86 Recurring Deposits, SIP, Interest Accumulation & Loan EMI schedules, purposeful motion (#89), net worth history (#68/#88), themes, Quiet Overview Home, Statistics, Portfolios, Settings, and App Lock.">
-<title>Okanzo — Living UX Prototype (v1.8.0 · Issue #86 Schedules, Motion &amp; Net Worth History)</title>
+<meta name="description" content="Canonical interactive UX prototype for Okanzo: optional deposit, SIP and EMI schedules (#86), purposeful motion (#89), net worth history (#68/#88), themes, Quiet Overview Home, Statistics, Portfolios, Settings, and App Lock.">
+<title>Okanzo — Living UX Prototype (v1.9.0)</title>
 <style>
 :root {
   color-scheme: light;
@@ -1228,6 +1228,11 @@ body[data-resolved-theme="dark"] [data-metal="jewellery"] { --metal-tone: #E4B7C
 body[data-mode="oled-dark"] .app-dialog { background: var(--surface); }
 body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.62); }
 .app-dialog h2 { font-size: 1.32em; font-weight: 600; letter-spacing: -0.02em; margin: 4px 0 8px; }
+.dialog-pinned {
+  position: sticky; bottom: -22px; margin: 14px -22px -22px; padding: 14px 22px 20px;
+  background: var(--bg); border-top: 1px solid var(--line);
+}
+body[data-mode="oled-dark"] .dialog-pinned { background: var(--surface); }
 .dialog-choice {
   width: 100%; display: flex; align-items: center; gap: 12px;
   background: var(--soft); border: var(--card-border); border-radius: 14px;
@@ -1377,31 +1382,11 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
 .motion-lab-btn:hover { background: var(--lab-sage); border-color: #9BB89E; }
 .motion-lab-btn svg { width: 14px; height: 14px; color: var(--lab-pine); }
 
-/* Issue #86: Optional Growth, SIP, & EMI Schedule Styles */
-.sched-disclosure {
-  border-top: 1px solid var(--line);
-  margin: 10px 0 8px;
-}
-.sched-disclosure-toggle {
-  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  min-height: 50px; padding: 11px 2px; text-align: left; border-radius: 10px;
-}
-.sched-disclosure-toggle:hover { background: color-mix(in srgb, var(--soft) 65%, transparent); }
-.sched-disclosure-copy { flex: 1; min-width: 0; }
-.sched-disclosure-copy strong { display: block; font-size: 0.78em; font-weight: 550; color: var(--ink); }
-.sched-disclosure-copy small { display: block; font-size: 0.66em; color: var(--muted); margin-top: 2px; }
-.sched-disclosure-body {
-  background: var(--soft); border: var(--card-border); border-radius: 16px;
-  padding: 14px 14px 6px; margin: 4px 0 12px;
-}
-.sched-disclosure-body.is-liab {
-  border-color: color-mix(in srgb, var(--line), var(--neg) 30%);
-}
+/* Issue #86: Optional deposit, SIP & EMI schedules */
 .sched-mode-strip {
   display: flex; gap: 4px; padding: 4px; border-radius: 13px;
   background: var(--soft); border: var(--card-border); margin: 0 0 16px;
 }
-.sched-mode-strip.is-inset { background: var(--surface); margin-bottom: 14px; }
 .sched-mode-strip button {
   flex: 1; min-height: 40px; padding: 6px 8px; border-radius: 9.5px;
   font-size: 0.73em; font-weight: 550; color: var(--muted);
@@ -1439,25 +1424,50 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
 }
 .sched-entry-tile.is-liab .sched-tile-trail { color: var(--neg); }
 
-.sched-preview-box {
-  background: var(--surface); border: 1px solid var(--line); border-radius: 13px;
-  padding: 11px 12px; margin: 2px 0 10px;
+.sched-box {
+  display: flex; align-items: center; min-height: 48px; border: 1px solid var(--box-line);
+  border-radius: 11px; background: var(--surface); overflow: hidden;
 }
-.sched-preview-head {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+.sched-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.sched-box[data-invalid] { border-color: var(--danger); background: var(--danger-bg); }
+.sched-box input, .sched-box select {
+  border: 0; background: transparent; box-shadow: none; outline: none; min-height: 46px; padding: 11px 12px; appearance: none;
 }
-.sched-preview-head span { font-size: 0.68em; color: var(--muted); font-weight: 550; }
-.sched-preview-head strong { font-size: 0.98em; font-weight: 650; color: var(--accent); }
-.sched-preview-box.is-liab .sched-preview-head strong { color: var(--neg); }
-.sched-preview-grid {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 8px;
-  padding-top: 8px; border-top: 1px solid var(--line);
+.sched-box input { flex: 1; min-width: 0; }
+.sched-affix { padding-inline-start: 12px; font-size: 0.85em; color: var(--muted); }
+.sched-affix + input { padding-inline-start: 4px; }
+.sched-box .sched-unit { width: auto; padding-inline: 4px 2px; font-size: 0.74em; font-weight: 600; color: var(--accent); cursor: pointer; }
+.sched-box .sched-unit + svg { width: 13px; height: 13px; margin-inline-end: 9px; color: var(--accent); pointer-events: none; flex-shrink: 0; }
+.sched-box.is-select { position: relative; }
+.sched-box.is-select select { width: 100%; padding-inline-end: 30px; cursor: pointer; }
+.sched-box.is-select svg { position: absolute; inset-inline-end: 11px; width: 14px; height: 14px; color: var(--muted); pointer-events: none; }
+.sip-list { background: var(--soft); border: var(--card-border); border-radius: 16px; overflow: hidden; }
+.sip-list p { margin: 0; padding: 13px 15px; font-size: 0.7em; line-height: 1.5; color: var(--muted); }
+.sip-row {
+  width: 100%; display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 8px 15px; text-align: start;
+  transition: background var(--quick) ease;
 }
-.device[data-large="true"] .sched-preview-grid { grid-template-columns: 1fr; }
-.sched-metric small { display: block; font-size: 0.63em; color: var(--muted); }
-.sched-metric strong { display: block; font-size: 0.76em; font-weight: 600; color: var(--ink); margin-top: 1px; }
-
-.sched-progress-wrap { margin: 8px 0 2px; }
+.sip-row + .sip-row { border-top: 1px solid var(--line); }
+.sip-row:hover { background: var(--panel); }
+.sip-row .grow { flex: 1; min-width: 0; }
+.sip-row strong { display: block; font-size: 0.77em; font-weight: 600; color: var(--ink); }
+.sip-row > svg { width: 14px; height: 14px; margin-inline-start: -4px; color: var(--muted); flex-shrink: 0; }
+.sip-row small { display: block; font-size: 0.66em; color: var(--muted); margin-top: 1px; }
+.sip-row.is-more { justify-content: center; min-height: 44px; font-size: 0.74em; font-weight: 600; color: var(--accent); }
+.sip-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin: 2px 0 10px; }
+.sched-preview { background: var(--soft); border: var(--card-border); border-radius: 16px; padding: 13px 15px; }
+.sched-preview.is-liab { border-color: color-mix(in srgb, var(--line), var(--neg) 28%); }
+.sched-curve { width: 100%; height: 74px; display: block; }
+[dir="rtl"] .sched-curve { transform: scaleX(-1); }
+.sched-ends { display: flex; justify-content: space-between; gap: 8px; margin-top: 5px; font-size: 0.63em; color: var(--muted); }
+.sched-figures { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 12px; }
+.sched-ends + .sched-figures { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.device[data-large="true"] .sched-figures { grid-template-columns: 1fr; }
+.sched-figures small { display: block; font-size: 0.64em; color: var(--muted); }
+.sched-figures strong { display: block; font-size: 0.78em; font-weight: 600; color: var(--ink); margin-top: 1px; }
+.sched-figures strong.is-pos { color: var(--pos); }
+.sched-figures strong.is-neg { color: var(--neg); }
+.inline-button.is-liab { color: var(--neg); }
 .sched-progress-track {
   height: 6px; border-radius: 999px; background: var(--panel); overflow: hidden;
 }
@@ -1466,50 +1476,6 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
   transition: width var(--move) var(--ease-out);
 }
 .sched-progress-fill.is-liab { background: var(--neg); }
-.sched-progress-labels {
-  display: flex; justify-content: space-between; gap: 8px; margin-top: 4px;
-  font-size: 0.62em; color: var(--muted);
-}
-
-.sched-input-unit-row { display: flex; gap: 6px; align-items: stretch; }
-.sched-input-unit-row input { flex: 1; min-width: 0; }
-.sched-unit-toggle {
-  display: inline-flex; background: var(--surface); border: 1px solid var(--box-line);
-  border-radius: 11px; padding: 3px; flex-shrink: 0;
-}
-.sched-unit-toggle button {
-  min-width: 32px; min-height: 40px; padding: 0 6px; border-radius: 8px;
-  font-size: 0.72em; font-weight: 600; color: var(--muted);
-}
-.sched-unit-toggle button[aria-pressed="true"] { background: var(--tint); color: var(--on-tint); }
-.sched-unit-toggle.is-liab button[aria-pressed="true"] { background: var(--neg-soft); color: var(--neg); }
-
-.sched-pill-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 12px; }
-.sched-chip {
-  min-height: 36px; padding: 6px 11px; border-radius: 999px; font-size: 0.72em; font-weight: 600;
-  background: var(--surface); border: 1px solid var(--box-line); color: var(--muted);
-}
-.sched-chip[aria-pressed="true"] { background: var(--tint); border-color: var(--accent); color: var(--on-tint); }
-.sched-chip.is-liab[aria-pressed="true"] { background: var(--neg-soft); border-color: var(--neg); color: var(--neg); }
-
-.sched-derived-pill {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  min-height: 48px; padding: 8px 12px; border-radius: 11px;
-  background: var(--surface); border: 1px dashed var(--line);
-}
-.sched-derived-pill small { font-size: 0.65em; color: var(--muted); }
-.sched-derived-pill strong { font-size: 0.8em; font-weight: 650; color: var(--ink); }
-
-.sched-builder-hero {
-  background: var(--soft); border: var(--card-border); border-radius: 18px;
-  padding: 16px; margin: 0 0 18px;
-}
-.sched-builder-hero.is-liab {
-  border-color: color-mix(in srgb, var(--line), var(--neg) 32%);
-}
-.sched-hero-svg { width: 100%; height: 78px; display: block; margin: 10px 0 4px; overflow: visible; }
-.sched-hero-svg path, .sched-hero-svg line, .sched-hero-svg circle { vector-effect: non-scaling-stroke; }
-
 .sched-glance-box {
   background: var(--soft); border: var(--card-border); border-radius: 16px;
   padding: 13px 15px; margin: 10px 0 12px;
@@ -1637,7 +1603,7 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
   <div class="brand-cluster">
     <span class="okanzo-mark" style="width:30px;height:30px"><svg aria-hidden="true"><use href="#okanzo-emblem"/></svg></span>
     <span class="brand-name">Okanzo</span>
-    <span class="brand-sub">Living UX Prototype · v1.8.0 · Issue #86 Schedules (FD · RD · SIP · Loan EMI), Motion &amp; Net Worth History</span>
+    <span class="brand-sub">Living UX Prototype · v1.9.0</span>
   </div>
   <div class="header-pills">
     <button class="q-pill" id="pill-orient" data-action="toggle-orient" aria-pressed="false">Phone (&lt;600dp)</button>
@@ -1651,9 +1617,9 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
 <main class="studio">
   <section aria-label="Navigation & design variants">
     <div class="panel-card" style="border-color:#9BB89E;background:linear-gradient(180deg,#F5F9F2 0%,var(--lab-surface) 42%)">
-      <p class="eyebrow" style="color:var(--lab-pine)">Issue #86 · Selected UX · Builder Sheet</p>
-      <h2>Deposits, SIP &amp; Loan EMI Over Time</h2>
-      <p><strong>Selected pattern:</strong> Option 2 — <em>Builder Sheet</em>. Default forms stay unchanged; one inset summary tile drills into a focused Schedule Builder with a trajectory curve. Stock &amp; fund SIPs compute units from historical cycle-date close prices so invested cash and current market value stay distinct.</p>
+      <p class="eyebrow" style="color:var(--lab-pine)">Active UX work · Schedules (#86)</p>
+      <h2>Deposits, SIPs &amp; loans over time</h2>
+      <p>The approved <em>Builder Sheet</em>, made calmer: type at the top, watch the value at the bottom. Two questions appear only when the answer changes your money.</p>
 
       <span class="screen-map-lbl">1. Time-Travel Simulator (Watch Values Evolve)</span>
       <div class="time-slider-box">
@@ -1676,24 +1642,34 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
         <button class="lab-mini-btn" data-action="set-sim-months" data-value="36" aria-pressed="false">+3Y (Loan paid)</button>
       </div>
 
-      <span class="screen-map-lbl">2. Guided Scenarios (Click to Try)</span>
+      <span class="screen-map-lbl">2. The sheet</span>
       <div class="scenario-grid">
-        <button class="scenario" data-action="s86" data-value="fd"><svg aria-hidden="true"><use href="#i-bank"/></svg>Fixed deposit (FD)</button>
+        <button class="scenario" data-action="s86" data-value="empty"><svg aria-hidden="true"><use href="#i-plus"/></svg>First open, empty</button>
+        <button class="scenario" data-action="s86" data-value="fd"><svg aria-hidden="true"><use href="#i-bank"/></svg>Fixed deposit</button>
         <button class="scenario" data-action="s86" data-value="rd"><svg aria-hidden="true"><use href="#i-repeat"/></svg>Recurring deposit</button>
-        <button class="scenario" data-action="s86" data-value="fund-sip"><svg aria-hidden="true"><use href="#i-grid"/></svg>Mutual fund SIP</button>
-        <button class="scenario" data-action="s86" data-value="stock-sip"><svg aria-hidden="true"><use href="#i-trend"/></svg>Stock SIP</button>
-        <button class="scenario" data-action="s86" data-value="loan-emi"><svg aria-hidden="true"><use href="#i-down"/></svg>Loan EMI paydown</button>
-        <button class="scenario" data-action="s86" data-value="manual"><svg aria-hidden="true"><use href="#i-wallet"/></svg>Manual (unchanged)</button>
-        <button class="scenario" data-action="s86" data-value="reconcile"><svg aria-hidden="true"><use href="#i-check"/></svg>SIP reconcile units</button>
-        <button class="scenario" data-action="s86" data-value="edge-underpay"><svg aria-hidden="true"><use href="#i-info"/></svg>Edge: Bad EMI error</button>
+        <button class="scenario" data-action="s86" data-value="fund-sip"><svg aria-hidden="true"><use href="#i-grid"/></svg>New SIP</button>
+        <button class="scenario" data-action="s86" data-value="loan-emi"><svg aria-hidden="true"><use href="#i-down"/></svg>Loan EMI</button>
+        <button class="scenario" data-action="s86" data-value="low-emi"><svg aria-hidden="true"><use href="#i-info"/></svg>EMI too low</button>
       </div>
-      <div class="lab-pill-row" style="margin-top:6px">
+      <span class="screen-map-lbl">3. Keeping the money right</span>
+      <div class="scenario-grid">
+        <button class="scenario" data-action="s86" data-value="sip-existing"><svg aria-hidden="true"><use href="#i-check"/></svg>Past SIP: total units</button>
+        <button class="scenario" data-action="s86" data-value="sip-list"><svg aria-hidden="true"><use href="#i-calendar"/></svg>Past SIP: each installment</button>
+        <button class="scenario" data-action="s86" data-value="raise-sip"><svg aria-hidden="true"><use href="#i-trend"/></svg>Raise a running SIP</button>
+        <button class="scenario" data-action="s86" data-value="stop"><svg aria-hidden="true"><use href="#i-close"/></svg>Stop a schedule</button>
+        <button class="scenario" data-action="s86" data-value="renew"><svg aria-hidden="true"><use href="#i-refresh"/></svg>Renew a matured FD</button>
+        <button class="scenario" data-action="s86" data-value="correct-units"><svg aria-hidden="true"><use href="#i-pencil"/></svg>Correct SIP units</button>
+        <button class="scenario" data-action="s86" data-value="manual"><svg aria-hidden="true"><use href="#i-wallet"/></svg>Manual (unchanged)</button>
+      </div>
+      <span class="screen-map-lbl">4. Holding details</span>
+      <div class="lab-pill-row">
+        <button class="lab-mini-btn" data-action="s86" data-value="glance-fd">FD</button>
+        <button class="lab-mini-btn" data-action="s86" data-value="glance-rd">RD</button>
+        <button class="lab-mini-btn" data-action="s86" data-value="glance-sip">SIP</button>
+        <button class="lab-mini-btn" data-action="s86" data-value="glance-loan">Loan</button>
         <button class="lab-mini-btn" id="lab-toggle-hide" data-action="hide" aria-pressed="false">Hide balances</button>
         <button class="lab-mini-btn" id="lab-toggle-simple" data-action="toggle-simple-nw" aria-pressed="true">Simple net worth</button>
-        <button class="lab-mini-btn" data-action="s86" data-value="glance-fd">Inspect FD Glance</button>
-        <button class="lab-mini-btn" data-action="s86" data-value="glance-loan">Inspect Loan Glance</button>
       </div>
-      <p style="margin:4px 0 0;font-size:11px">Tip: Tap the summary tile in any Deposit, Stock, Fund, or Loan editor to open the Schedule Builder Sheet.</p>
     </div>
 
     <div class="panel-card">
@@ -1717,9 +1693,9 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
     </div>
 
     <div class="panel-card">
-      <p class="eyebrow">Canonical Living Prototype · v1.8.0</p>
+      <p class="eyebrow">Canonical Living Prototype · v1.9.0</p>
       <h1>Quiet overview.<br>Schedules that stay quiet.</h1>
-      <p>Synced with <code>main</code> (<code>v1.8.0</code>). Explore Home, Statistics, Portfolios, Settings, Net Worth History, and every holding flow alongside Issue #86.</p>
+      <p>Synced with <code>main</code> (<code>v1.9.0</code>). Explore Home, Statistics, Portfolios, Settings, Net Worth History, and every holding flow.</p>
 
       <span class="screen-map-lbl">Shell &amp; Core Screens</span>
       <div class="chip-grid" id="screen-jumps">
@@ -1740,12 +1716,12 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
         <button class="jump-chip" data-action="jump-settings" data-value="data">Data &amp; Backup</button>
         <button class="jump-chip" data-action="jump-settings" data-value="about">About</button>
         <button class="jump-chip" data-action="open-about">About Dialog</button>
-        <button class="jump-chip" data-action="open-whats-new">What's New 1.8.0</button>
+        <button class="jump-chip" data-action="open-whats-new">What's New 1.9.0</button>
         <button class="jump-chip" data-action="open-export">Export Backup</button>
       </div>
 
       <details class="design-notes" style="margin-top:12px">
-        <summary>Shipped v1.8.0 Controls (History &amp; Editor Study)</summary>
+        <summary>History &amp; Editor Study Controls</summary>
         <span class="screen-map-lbl">Net Worth History (#68 / #88 shipped)</span>
         <div class="lab-pill-row">
           <button class="lab-mini-btn" id="lab-toggle-history" data-action="toggle-net-worth-history" aria-pressed="true">History: On</button>
@@ -1847,11 +1823,12 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
 
     <div class="panel-card">
       <details class="design-notes" open>
-        <summary>Issue #86 &amp; v1.8.0 Design Notes</summary>
-        <p style="margin-top:8px"><strong>Zero-clutter default:</strong> Simple manual deposits, stocks, funds, and loans stay 100% untouched. Extended time-based rules are strictly opt-in on <em>Bank / deposit</em> (FD &amp; RD), <em>Stock / Mutual fund</em> (SIP), and <em>Loan / Mortgage</em> (EMI).</p>
-        <p><strong>Deposits (FD &amp; RD):</strong> FD compounds principal from deposit date at annual rate (quarterly default, or monthly / half-yearly / yearly / simple) and caps cleanly at maturity with a calm <em>Matured</em> badge. RD compounds each periodic installment individually and tracks <code>k / N</code> installments.</p>
-        <p><strong>Stock &amp; Fund SIP:</strong> Keeps existing units + tracks periodic SIP contributions (with <code>0</code> opening units allowed). Computes per-cycle historical close units and offers one-tap <em>Reconcile units</em> in Holding Glance to sync with your broker statement without double-counting.</p>
-        <p><strong>Loan &amp; Mortgage EMI:</strong> Matches Issue #86 directly — enter <em>Outstanding principal + Monthly EMI + Outstanding tenure</em> and Okanzo solves the implied rate (% p.a.) automatically via reducing-balance amortization (or flip to <em>Enter rate instead</em>). Guards against under-paying EMIs and shows a calm <em>Paid off</em> state at ₹0.</p>
+        <summary>Design notes</summary>
+        <p style="margin-top:8px"><strong>Quiet by default:</strong> Deposits, stocks, funds and loans stay manual until you add a schedule from the tile at the bottom of the form.</p>
+        <p><strong>Your numbers only:</strong> Only the date is pre-filled. A missing field stays neutral; red is for a value that is wrong.</p>
+        <p><strong>Deposits:</strong> FD and RD keep separate amounts, so a lump sum never becomes a monthly payment. A matured FD offers a one-tap renewal.</p>
+        <p><strong>SIP:</strong> Each installment keeps what it invested and the price it bought at. Past prices load by themselves; only a failure is mentioned.</p>
+        <p><strong>Loans:</strong> Principal, date, EMI and time left are read straight off a lender statement. The interest rate is worked out for you, or enter it instead.</p>
         <p><strong>Net Worth History &amp; Privacy:</strong> Airy 1-line sparkline row on Home, scrubbable Statistics chart, optional <strong>Net worth history</strong> switch &amp; frequency in <strong>Settings → Data</strong>, and 100% on-device calculations with encrypted <code>.okanzo</code> backups.</p>
       </details>
     </div>
@@ -1870,7 +1847,7 @@ body[data-mode="oled-dark"] .app-dialog::backdrop { background: rgba(0, 0, 0, 0.
 
 <script>
 'use strict';
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.9.0';
 const ASSETS = [
   {id:'stock',label:'Stock',icon:'trend',mode:'market',hint:'Company shares'},
   {id:'mutualFund',label:'Mutual fund / ETF',icon:'grid',mode:'market',hint:'Funds and indexes'},
@@ -1977,6 +1954,15 @@ const activeWording = () => HISTORY_COPY;
 
 function getReleaseNotes() {
   return [
+    {
+      version:'1.9.0',
+      highlights:[
+        ['bank','Deposit, SIP and loan schedules','Add optional schedules for fixed and recurring deposits, SIPs and loan EMIs to keep their values up to date.'],
+        ['lock','Portfolio lock','Lock a portfolio to prevent accidental deletion. You can still edit its holdings.'],
+        ['trend','Net worth history','Turn history off or clear saved records in Settings. Your holdings are not affected.'],
+        ['palette','Smoother animations','See smoother screen changes, charts and dialogs that respect reduced-animation settings.']
+      ]
+    },
     {
       version:'1.8.0',
       highlights:[
@@ -2092,19 +2078,16 @@ const nameSegmenter = new Intl.Segmenter(undefined,{granularity:'grapheme'});
 const nameCharacters = value => Array.from(nameSegmenter.segment(value),part=>part.segment);
 const currencyGlyph = code => escapeHTML(new Intl.NumberFormat('en',{style:'currency',currency:code,currencyDisplay:'narrowSymbol'}).formatToParts(0).find(part=>part.type==='currency').value);
 
-const UX_VARIANTS = {
-  sheet:{num:2,name:'Builder Sheet',short:'Builder Sheet',summary:'Main form stays compact; single summary tile drills into Schedule Builder'}
-};
-
 /* ============================================================================
    Issue #86 Pure Domain Module: ScheduleEngine (Zero DOM references — liftable)
    Handles FD interest, RD installments + interest, Stock/Fund SIP, & Loan EMI.
+   Values are calculated from the terms and a date, never stored (ADR 0002).
    ============================================================================ */
 const ScheduleEngine = (() => {
   const COMP_PERIODS = {monthly:12,quarterly:4,halfYearly:2,yearly:1,simple:0};
   const COMP_LABELS = {quarterly:'Quarterly',monthly:'Monthly',halfYearly:'Half-yearly',yearly:'Yearly',simple:'Simple'};
   const FREQ_LABELS = {monthly:'Monthly',weekly:'Weekly',biweekly:'Bi-weekly',quarterly:'Quarterly'};
-  const FREQ_SHORT = {monthly:'/mo',weekly:'/wk',biweekly:'/2wk',quarterly:'/qtr'};
+  const FREQ_PER = {monthly:'month',weekly:'week',biweekly:'2 weeks',quarterly:'quarter'};
 
   function parseIso(iso) {
     if(!iso||!/^\d{4}-\d{2}-\d{2}$/.test(iso))return null;
@@ -2152,6 +2135,15 @@ const ScheduleEngine = (() => {
     if(freq==='quarterly')return Math.max(1,Math.round(durationMonths/3));
     return Math.max(1,durationMonths);
   }
+  // A whole calendar month is exactly 1/12 year, so 24 months of interest
+  // matches the figure a bank prints, leap years included.
+  function yearsBetween(startIso,endIso) {
+    if(daysDiff(startIso,endIso)<=0)return 0;
+    let months=0;
+    while(daysDiff(addMonths(startIso,months+1),endIso)>=0)months++;
+    const from=addMonths(startIso,months),span=Math.max(1,daysDiff(from,addMonths(startIso,months+1)));
+    return (months+daysDiff(from,endIso)/span)/12;
+  }
   function compound(principal,annualRatePct,compounding,years) {
     if(principal<=0||years<=0||annualRatePct<=0)return principal;
     const r=annualRatePct/100;
@@ -2164,12 +2156,12 @@ const ScheduleEngine = (() => {
     if(!(principal>0)||!(emi>0)||!(tenureMonths>0))return {ratePct:null,error:null};
     const totalPay=emi*tenureMonths;
     if(totalPay<principal-0.01){
-      return {ratePct:null,error:'underpaying',message:'EMI × tenure is less than the outstanding principal. Increase EMI or tenure.'};
+      return {ratePct:null,error:'underpaying',message:'This EMI is too low to repay the loan in that time.'};
     }
     if(Math.abs(totalPay-principal)<=0.01)return {ratePct:0,error:null};
     const emiAt = r => r===0 ? principal/tenureMonths : principal*r*Math.pow(1+r,tenureMonths)/(Math.pow(1+r,tenureMonths)-1);
     let lo=0,hi=0.5;
-    if(emiAt(hi)<emi)return {ratePct:600,error:'extreme',message:'Implied interest rate exceeds 600% p.a. Check EMI and tenure.'};
+    if(emiAt(hi)<emi)return {ratePct:600,error:'extreme',message:'This EMI is too high for that time. Check both.'};
     for(let iter=0;iter<64;iter++){
       const mid=(lo+hi)/2;
       if(emiAt(mid)<emi)lo=mid;else hi=mid;
@@ -2191,27 +2183,19 @@ const ScheduleEngine = (() => {
     const months=toMonths(cfg.durationValue,cfg.durationUnit||'months');
     const comp=cfg.compounding||'quarterly';
     const maturityDate=months>0?addMonths(startDate,months):null;
-    const totalDays=maturityDate?Math.max(1,daysDiff(startDate,maturityDate)):null;
-    const rawElapsed=daysDiff(startDate,asOfIso);
-    const upcoming=rawElapsed<0;
+    const upcoming=daysDiff(startDate,asOfIso)<0;
     const matured=Boolean(maturityDate&&daysDiff(maturityDate,asOfIso)>=0);
-    const effectiveIso=upcoming?startDate:(matured?maturityDate:asOfIso);
-    const elapsedDays=Math.max(0,daysDiff(startDate,effectiveIso));
-    const currentValue=compound(principal,ratePct,comp,elapsedDays/365);
-    const interestEarned=Math.max(0,currentValue-principal);
-    const maturityValue=maturityDate?compound(principal,ratePct,comp,totalDays/365):compound(principal,ratePct,comp,1);
-    const progress=maturityDate?Math.min(1,Math.max(0,elapsedDays/totalDays)):null;
-    const horizonDays=totalDays||365;
-    const curvePoints=[];
-    for(let i=0;i<=8;i++){
-      const frac=i/8;
-      curvePoints.push({frac,val:compound(principal,ratePct,comp,(horizonDays*frac)/365)});
-    }
+    const elapsed=upcoming?0:matured?months/12:yearsBetween(startDate,asOfIso);
+    // An open-ended deposit looks one year ahead of today, even before it has started.
+    const horizon=maturityDate?months/12:yearsBetween(startDate,addMonths(asOfIso,12));
+    const valueAfter=years=>compound(principal,ratePct,comp,years);
+    const currentValue=valueAfter(elapsed);
     return {
-      active:true,kind:'fd',principal,currentValue,interestEarned,ratePct,compounding:comp,
-      compLabel:COMP_LABELS[comp]||'Quarterly',startDate,maturityDate,maturityValue,
-      durationMonths:months,elapsedDays,totalDays,progress,matured,upcoming,curvePoints,
-      todayFrac:maturityDate?progress:Math.min(1,elapsedDays/365)
+      active:true,kind:'fd',principal,currentValue,interestEarned:Math.max(0,currentValue-principal),
+      ratePct,compounding:comp,startDate,maturityDate,maturityValue:valueAfter(horizon),durationMonths:months,
+      progress:maturityDate?Math.min(1,elapsed/horizon):null,matured,upcoming,
+      curvePoints:horizon>0?Array.from({length:25},(_,i)=>({frac:i/24,val:valueAfter(horizon*i/24)})):[],
+      curveEndDate:maturityDate,todayFrac:horizon>0?Math.min(1,elapsed/horizon):0
     };
   }
 
@@ -2226,122 +2210,99 @@ const ScheduleEngine = (() => {
     const upcoming=daysDiff(startDate,asOfIso)<0;
     const matured=Boolean(maturityDate&&daysDiff(maturityDate,asOfIso)>=0);
     const effectiveIso=upcoming?startDate:(matured?maturityDate:asOfIso);
-
-    let completedCount=0,totalDeposited=0,currentValue=0,nextDate=null;
-    const cap=totalCount||600;
-    if(!upcoming){
-      for(let i=0;i<cap;i++){
+    const steps=totalCount||600;
+    const valueOn=(iso,limit=steps)=>{
+      const end=yearsBetween(startDate,iso);
+      let value=0,count=0;
+      for(let i=0;i<limit;i++){
         const dIso=stepDate(startDate,freq,i);
-        if(daysDiff(dIso,effectiveIso)<0){nextDate=dIso;break;}
-        completedCount++;
-        totalDeposited+=installment;
-        const yrs=Math.max(0,daysDiff(dIso,effectiveIso))/365;
-        currentValue+=compound(installment,ratePct,comp,yrs);
+        if(daysDiff(dIso,iso)<0)break;
+        count++;
+        value+=compound(installment,ratePct,comp,end-yearsBetween(startDate,dIso));
       }
-      if(!nextDate&&(!totalCount||completedCount<totalCount))nextDate=stepDate(startDate,freq,completedCount);
-    }else{
-      nextDate=startDate;
+      return {value,count};
+    };
+    const now=upcoming?{value:0,count:0}:valueOn(effectiveIso);
+    const totalDeposited=now.count*installment;
+    const curveSteps=totalCount||12,stride=Math.max(1,Math.ceil(curveSteps/24)),curvePoints=[];
+    const curveEndDate=maturityDate||stepDate(startDate,freq,curveSteps);
+    const curveYears=yearsBetween(startDate,curveEndDate);
+    // The balance just before each due date rises evenly all the way to maturity.
+    for(let i=0;i<curveSteps;i+=stride){
+      const dIso=stepDate(startDate,freq,i);
+      curvePoints.push({frac:yearsBetween(startDate,dIso)/curveYears,val:valueOn(dIso,i).value});
     }
-
-    let maturityValue=currentValue;
-    if(totalCount&&maturityDate){
-      maturityValue=0;
-      for(let i=0;i<totalCount;i++){
-        const dIso=stepDate(startDate,freq,i);
-        const yrs=Math.max(0,daysDiff(dIso,maturityDate))/365;
-        maturityValue+=compound(installment,ratePct,comp,yrs);
-      }
-    }
-    const interestEarned=Math.max(0,currentValue-totalDeposited);
-    const progress=totalCount?Math.min(1,Math.max(0,completedCount/totalCount)):null;
-    const curvePoints=[];
-    const totalCurveSteps=totalCount||12;
-    for(let s=0;s<=8;s++){
-      const frac=s/8;
-      const stepIso=maturityDate?addDays(startDate,Math.round(daysDiff(startDate,maturityDate)*frac)):addDays(startDate,Math.round(365*frac));
-      let v=0;
-      for(let i=0;i<totalCurveSteps;i++){
-        const dIso=stepDate(startDate,freq,i);
-        if(daysDiff(dIso,stepIso)<0)break;
-        v+=compound(installment,ratePct,comp,Math.max(0,daysDiff(dIso,stepIso))/365);
-      }
-      curvePoints.push({frac,val:v});
-    }
+    curvePoints.push({frac:1,val:valueOn(curveEndDate,curveSteps).value});
     return {
-      active:true,kind:'rd',installment,frequency:freq,freqLabel:FREQ_LABELS[freq]||'Monthly',
-      freqShort:FREQ_SHORT[freq]||'/mo',ratePct,compounding:comp,compLabel:COMP_LABELS[comp]||'Quarterly',
-      startDate,maturityDate,maturityValue,durationMonths:months,completedCount,totalCount,
-      totalDeposited,currentValue,interestEarned,nextDate,progress,matured,upcoming,curvePoints,
-      todayFrac:maturityDate?Math.min(1,Math.max(0,daysDiff(startDate,effectiveIso)/Math.max(1,daysDiff(startDate,maturityDate)))):0.5
+      active:true,kind:'rd',installment,frequency:freq,ratePct,compounding:comp,startDate,maturityDate,
+      maturityValue:maturityDate?valueOn(maturityDate).value:now.value,durationMonths:months,
+      completedCount:now.count,totalCount,totalDeposited,currentValue:now.value,
+      interestEarned:Math.max(0,now.value-totalDeposited),
+      nextDate:matured||(totalCount&&now.count>=totalCount)?null:stepDate(startDate,freq,now.count),
+      progress:totalCount?Math.min(1,now.count/totalCount):null,matured,upcoming,curvePoints,curveEndDate,
+      todayFrac:Math.min(1,yearsBetween(startDate,effectiveIso)/curveYears)
     };
   }
 
+  // The dates the terms of a SIP give until a day, whether or not anything was paid on them.
+  function scheduledSipDates(cfg,asOfIso) {
+    const freq=cfg.frequency||'monthly',dates=[];
+    const cap=plannedInstallments(toMonths(cfg.durationValue,cfg.durationUnit||'months'),freq)||600;
+    for(let i=0;i<cap;i++){
+      const iso=stepDate(cfg.startDate||asOfIso,freq,i);
+      if(iso>asOfIso)break;
+      dates.push(iso);
+    }
+    return dates;
+  }
+  // What counts: up to listedThrough the installments on the list, wherever they fall, and after it
+  // those the terms give. Never one that the units already include (reconciledDate).
+  function countedInstallments(cfg,asOfIso) {
+    const list=new Map((cfg.installments||[]).map(x=>[x.date,Number(x.amount)||0]));
+    const included=cfg.reconciledDate||'',listed=cfg.listedThrough||'';
+    return [
+      ...[...list].filter(([date])=>date>included&&date<=listed&&date<=asOfIso),
+      ...scheduledSipDates(cfg,asOfIso).filter(date=>date>included&&date>listed)
+        .map(date=>[date,list.get(date)??Math.max(0,Number(cfg.sipAmount)||0)])
+    ].map(([date,amount])=>({date,amount})).sort((a,b)=>a.date.localeCompare(b.date));
+  }
+  // Stands in for the closing price on a past day: about 11% drift a year, with waves.
+  function closingPrice(price,iso,asOfIso) {
+    const daysAgo=Math.max(0,daysDiff(iso,asOfIso));
+    if(!daysAgo)return price;
+    return price*Math.max(0.45,Math.pow(1.11,-daysAgo/365)*(1+0.035*Math.sin(daysDiff('2020-01-01',iso)/22)));
+  }
+
   function evaluateSip(baseUnits,price,cfg,asOfIso) {
-    const startDate=cfg.startDate||asOfIso;
-    const anchorDate=cfg.reconciledDate||null;
-    const freq=cfg.frequency||'monthly';
+    const startDate=cfg.startDate||asOfIso,freq=cfg.frequency||'monthly';
     const sipAmount=Math.max(0,Number(cfg.sipAmount)||0);
     const months=toMonths(cfg.durationValue,cfg.durationUnit||'months');
     const totalCount=plannedInstallments(months,freq);
-    const upcoming=daysDiff(startDate,asOfIso)<0;
-    let totalDueSinceStart=0,pendingCount=0,nextDate=null;
-    const cap=totalCount||600;
-    if(!upcoming){
-      for(let i=0;i<cap;i++){
-        const dIso=stepDate(startDate,freq,i);
-        if(daysDiff(dIso,asOfIso)<0){nextDate=dIso;break;}
-        totalDueSinceStart++;
-        if(!anchorDate||daysDiff(anchorDate,dIso)>0)pendingCount++;
-      }
-      if(!nextDate&&(!totalCount||totalDueSinceStart<totalCount))nextDate=stepDate(startDate,freq,totalDueSinceStart);
-    }else{
-      nextDate=startDate;
-    }
-    const completed=Boolean(totalCount&&totalDueSinceStart>=totalCount);
-    const sipInvested=pendingCount*sipAmount;
-    const totalLifetimeSipInvested=totalDueSinceStart*sipAmount;
+    const dueCount=scheduledSipDates(cfg,asOfIso).length,counted=countedInstallments(cfg,asOfIso);
+    const completed=Boolean(totalCount&&dueCount>=totalCount);
     const hasPrice=price!==null&&price!==undefined&&Number.isFinite(price)&&price>0;
-    // Simulate realistic historical cycle-date close prices (~11% annual drift + cycle waves)
-    // so each cycle buys units at that date's price rather than today's flat price.
-    let estSipUnits=0;
-    const cumulativeVals=[];
-    if(hasPrice&&!upcoming){
-      for(let i=0;i<totalDueSinceStart;i++){
-        const dIso=stepDate(startDate,freq,i);
-        if(anchorDate&&daysDiff(anchorDate,dIso)<=0)continue;
-        const daysAgo=Math.max(0,daysDiff(dIso,asOfIso));
-        const histFactor=Math.max(0.45,Math.pow(1.11,-daysAgo/365)*(1+0.035*Math.sin(i*1.35)));
-        const cyclePrice=price*histFactor;
-        estSipUnits+=sipAmount/cyclePrice;
-        cumulativeVals.push((baseUnits+estSipUnits)*price);
-      }
+    let sipInvested=0,estSipUnits=0;
+    const curveValues=[];
+    for(const {date,amount} of counted){
+      sipInvested+=amount;
+      if(!hasPrice)continue;
+      estSipUnits+=amount/closingPrice(price,date,asOfIso);
+      curveValues.push((baseUnits+estSipUnits)*price);
     }
     const totalEstUnits=baseUnits+estSipUnits;
     const sipMarketValue=hasPrice?(estSipUnits*price):null;
     const sipGainLoss=sipMarketValue!==null?(sipMarketValue-sipInvested):0;
-    const sipGainPct=(sipMarketValue!==null&&sipInvested>0)?(sipGainLoss/sipInvested)*100:null;
-    const avgBuyPrice=estSipUnits>0?(sipInvested/estSipUnits):null;
-    const currentValue=hasPrice?(totalEstUnits*price):null;
-    const progress=totalCount?Math.min(1,totalDueSinceStart/totalCount):null;
-    const curvePoints=[];
-    const baseVal=hasPrice?baseUnits*price:0;
-    if(cumulativeVals.length>=2){
-      curvePoints.push({frac:0,val:baseVal});
-      cumulativeVals.forEach((v,idx)=>curvePoints.push({frac:(idx+1)/cumulativeVals.length,val:v}));
-    }else{
-      const horizonCount=totalCount||Math.max(12,pendingCount+6);
-      for(let i=0;i<=8;i++){
-        const frac=i/8;
-        curvePoints.push({frac,val:baseVal+(sipAmount*horizonCount*frac)});
-      }
-    }
     return {
-      active:true,kind:'sip',sipAmount,frequency:freq,freqLabel:FREQ_LABELS[freq]||'Monthly',
-      freqShort:FREQ_SHORT[freq]||'/mo',startDate,reconciledDate:anchorDate,durationMonths:months,
-      baseUnits,estSipUnits,totalEstUnits,pendingCount,totalDueSinceStart,totalCount,
-      sipInvested,sipMarketValue,sipGainLoss,sipGainPct,avgBuyPrice,
-      totalLifetimeSipInvested,currentValue,hasPrice,nextDate,completed,upcoming,progress,curvePoints,
-      todayFrac:cumulativeVals.length>=2?1:(totalCount?progress:Math.min(0.85,pendingCount/Math.max(1,pendingCount+6)))
+      active:true,kind:'sip',sipAmount,frequency:freq,startDate,reconciledDate:cfg.reconciledDate||null,durationMonths:months,
+      baseUnits,estSipUnits,totalEstUnits,pendingCount:counted.length,totalDueSinceStart:dueCount,totalCount,sipInvested,sipMarketValue,sipGainLoss,
+      sipGainPct:sipMarketValue!==null&&sipInvested>0?(sipGainLoss/sipInvested)*100:null,
+      avgBuyPrice:estSipUnits>0?(sipInvested/estSipUnits):null,
+      currentValue:hasPrice?(totalEstUnits*price):null,hasPrice,nextDate:completed?null:stepDate(startDate,freq,dueCount),completed,
+      upcoming:daysDiff(startDate,asOfIso)<0,
+      endDate:totalCount?stepDate(startDate,freq,totalCount-1):null,
+      progress:totalCount?Math.min(1,dueCount/totalCount):null,
+      curvePoints:curveValues.length>=2?curveValues.map((val,i)=>({frac:i/(curveValues.length-1),val})):[],
+      curveStartDate:counted[0]?.date||null,todayFrac:1
     };
   }
 
@@ -2356,7 +2317,7 @@ const ScheduleEngine = (() => {
     if(inputMode==='rate'){
       const ratePct=Number(cfg.ratePct);
       if(!Number.isFinite(ratePct)||ratePct<0||ratePct>100){
-        return {active:true,kind:'loanEmi',error:'rate',message:'Enter an interest rate between 0% and 100% p.a.',currentValue:principal,startingPrincipal:principal,tenureMonths,startDate};
+        return {active:true,kind:'loanEmi',error:'incomplete',currentValue:principal,startingPrincipal:principal,tenureMonths,startDate};
       }
       impliedRatePct=ratePct;
       monthlyRate=(ratePct/100)/12;
@@ -2364,7 +2325,7 @@ const ScheduleEngine = (() => {
     }else{
       const emi=Number(cfg.emi);
       if(!(emi>0)){
-        return {active:true,kind:'loanEmi',error:'emi',message:'Enter a positive monthly EMI.',currentValue:principal,startingPrincipal:principal,tenureMonths,startDate};
+        return {active:true,kind:'loanEmi',error:'incomplete',currentValue:principal,startingPrincipal:principal,tenureMonths,startDate};
       }
       const solved=solveImpliedRate(principal,emi,tenureMonths);
       if(solved.error){
@@ -2384,7 +2345,7 @@ const ScheduleEngine = (() => {
     }
     let balance=principal,principalPaid=0,interestPaid=0;
     const curvePoints=[{frac:0,val:principal}];
-    const sampleSet=new Set([1,2,3,4,5,6,7].map(i=>Math.round((tenureMonths*i)/8)));
+    const sampleSet=new Set(Array.from({length:23},(_,i)=>Math.round((tenureMonths*(i+1))/24)));
     let simBal=principal;
     for(let m=1;m<=tenureMonths;m++){
       const mInt=simBal*monthlyRate;
@@ -2395,23 +2356,21 @@ const ScheduleEngine = (() => {
         principalPaid+=mPrin;
         balance=simBal;
       }
-      if(sampleSet.has(m))curvePoints.push({frac:m/tenureMonths,val:simBal});
+      if(m<tenureMonths&&sampleSet.has(m))curvePoints.push({frac:m/tenureMonths,val:simBal});
     }
     curvePoints.push({frac:1,val:0});
     if(balance<0.5){balance=0;principalPaid=principal;}
     const paidOff=balance===0||elapsedMonths>=tenureMonths;
     const remainingMonths=paidOff?0:Math.max(0,tenureMonths-elapsedMonths);
-    const nextInterest=paidOff?0:balance*monthlyRate;
-    const nextPrincipal=paidOff?0:Math.min(balance,Math.max(0,monthlyEmi-nextInterest));
     const payoffDate=addMonths(startDate,tenureMonths);
     const nextEmiDate=paidOff?null:addMonths(startDate,elapsedMonths+1);
-    const progress=principal>0?Math.min(1,Math.max(0,principalPaid/principal)):1;
+    const progress=Math.min(1,elapsedMonths/tenureMonths); // time passed, because the bar sits between two dates
     return {
       active:true,kind:'loanEmi',inputMode,startingPrincipal:principal,currentValue:balance,
       monthlyEmi,impliedRatePct,tenureMonths,elapsedMonths,remainingMonths,
       principalPaid,interestPaid,totalPaid:principalPaid+interestPaid,
-      nextPrincipal,nextInterest,startDate,payoffDate,nextEmiDate,progress,paidOff,upcoming,
-      curvePoints,todayFrac:Math.min(1,elapsedMonths/Math.max(1,tenureMonths)),error:null
+      startDate,payoffDate,nextEmiDate,progress,paidOff,upcoming,
+      curvePoints,curveEndDate:payoffDate,todayFrac:Math.min(1,elapsedMonths/Math.max(1,tenureMonths)),error:null
     };
   }
 
@@ -2438,31 +2397,21 @@ const ScheduleEngine = (() => {
   }
 
   return {
-    COMP_LABELS,FREQ_LABELS,FREQ_SHORT,parseIso,daysDiff,addMonths,addDays,toMonths,
+    COMP_LABELS,FREQ_LABELS,FREQ_PER,parseIso,daysDiff,addMonths,addDays,toMonths,
     solveImpliedRate,computeEmiFromRate,evaluateFixedDeposit,evaluateRecurringDeposit,
-    evaluateSip,evaluateLoanEmi,supportsSchedule,evaluateHolding
+    evaluateSip,scheduledSipDates,countedInstallments,closingPrice,evaluateLoanEmi,supportsSchedule,evaluateHolding
   };
 })();
 
 const defaultScheduleDraft = (todayIso='2026-12-09') => ({
   mode:'none', // 'none' | 'fd' | 'rd' | 'sip' | 'loanEmi'
-  open:false,
-  startDate:todayIso,
-  ratePct:'7.25',
-  durationValue:'24',
-  durationUnit:'months',
-  compounding:'quarterly',
-  frequency:'monthly',
-  installmentAmount:'',
-  sipAmount:'',
-  sipDurationValue:'',
-  sipDurationUnit:'months',
-  reconciledDate:'',
-  loanInputMode:'emi', // 'emi' | 'rate'
-  emi:'',
-  loanRatePct:'8.5',
-  tenureValue:'120',
-  tenureUnit:'months'
+  startDate:todayIso, // the only pre-filled value; every number stays the user's own
+  principal:'',installmentAmount:'',ratePct:'',
+  durationValue:'',durationUnit:'months',compounding:'quarterly',frequency:'monthly',
+  sipAmount:'',sipDurationValue:'',sipDurationUnit:'months',
+  // What a SIP bought before today is never assumed: the user gives one total, or every installment.
+  pastBy:'total',totalUnits:'',existingUnits:'',installments:[],reconciledDate:'',listedThrough:'',
+  loanInputMode:'emi',emi:'',loanRatePct:'',tenureValue:'',tenureUnit:'months'
 });
 
 const initialDraft = (kind,baseCurrency='INR',todayIso='2026-12-09') => ({
@@ -2499,13 +2448,12 @@ const seedHoldings = () => [
 ];
 
 const state = {
-  uxVariant:'sheet',
   variant:Object.hasOwn(CONCEPTS,params.get('variant'))?params.get('variant'):'A',
   style:['classic','sculpted','liquid-glass'].includes(params.get('style'))?params.get('style'):'classic',
   mode:Object.hasOwn(MODE_LABELS,params.get('mode'))?params.get('mode'):'light',
   orient:params.get('orient')==='landscape'?'landscape':'portrait',
   screen:params.get('window')||'home',
-  scheduleSheetOpen:false,
+  scheduleSheetOpen:false,scheduleBackup:null,scheduleBaseline:'',
   settingsSection:null,
   settingsReturnScreen:'home',
   kind:'asset',phase:'type',
@@ -2610,7 +2558,6 @@ function syncThemeAttributes() {
   document.getElementById('device-caption').textContent=state.orient==='landscape'
     ?'Wide window (≥600dp) · 32dp OkanzoMark in NavigationRail.leading · Duplicate Home mark suppressed'
     :'Phone (<600dp) · 26dp OkanzoMark on Home · Unified 56dp/24dp AppBars · Fictional in-memory state';
-  document.querySelectorAll('[data-action="ux-variant"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===state.uxVariant)));
   document.querySelectorAll('[data-action="set-sim-months"]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.value)===state.simMonths)));
   document.querySelectorAll('[data-action="history-preset"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===state.trendHistoryPreset)));
   const histBtn=document.getElementById('lab-toggle-history');
@@ -2663,29 +2610,92 @@ const draftSupportsSchedule = () => ScheduleEngine.supportsSchedule(state.kind,d
 const draftScheduleActive = () => draftSupportsSchedule()&&draftSched().mode!=='none';
 const convertTo = (val,fromCurr,toCurr=state.baseCurrency) => val*FX[fromCurr]/FX[toCurr];
 
+// FD and RD amounts stay separate in the sheet, so a lump sum never becomes a monthly payment.
+const draftScheduleAmount = () => {
+  const d=draft(),s=draftSched();
+  return Number(!state.scheduleSheetOpen?d.amount:s.mode==='rd'?s.installmentAmount:s.principal)||0;
+};
+// A SIP from before today has a past, and only the user knows what it bought.
+const sipHasPast = () => {
+  const s=draftSched();
+  return s.mode==='sip'&&(s.startDate<effectiveDate()||Boolean(s.reconciledDate||s.listedThrough)||s.installments.length>0);
+};
+// Units entered earlier may contain what is on the list, so then they are asked for once more.
+const asksForExistingUnits = () => draftSched().pastBy==='list'&&Number(draft().quantity)>0;
+const oldestListed = () => draftSched().installments.map(x=>x.date).sort()[0]||'';
+// The number belongs to the list it was entered for. Once that reaches further back, its older
+// installments may have bought some of those units, so it has to be entered again.
+function existingUnits() {
+  const s=draftSched(),oldest=oldestListed();
+  return state.existingFor&&oldest&&oldest<state.existingFor&&Number(s.existingUnits||NaN)!==0?'':s.existingUnits;
+}
+// The holding's own units and what its SIP remembers, as entered in the open sheet or as applied before.
+function draftSip() {
+  const d=draft(),s=draftSched(),today=effectiveDate();
+  const sip={
+    startDate:s.startDate,frequency:s.frequency,sipAmount:Number(s.sipAmount)||0,
+    durationValue:s.sipDurationValue,durationUnit:s.sipDurationUnit,installments:s.installments
+  };
+  if(!state.scheduleSheetOpen)return {quantity:d.quantity,sip:{...sip,reconciledDate:s.reconciledDate,listedThrough:s.listedThrough}};
+  if(!sipHasPast())return {quantity:d.quantity,sip};
+  if(s.pastBy==='list')return {quantity:asksForExistingUnits()?existingUnits():d.quantity,sip:{...sip,listedThrough:today}};
+  const kept=s.reconciledDate&&s.totalUnits===state.grownTotal;
+  return {quantity:kept?d.quantity:s.totalUnits,sip:{...sip,reconciledDate:kept?s.reconciledDate:today,listedThrough:today}};
+}
+// A total given before grows with the installments after it, until the user types another. A list is
+// never summed up into a total: its prices may be estimates, and a total is what the user really holds.
+function growTotal() {
+  const d=draft(),s=draftSched(),today=effectiveDate(),follows=s.totalUnits===state.grownTotal;
+  state.grownTotal=!s.reconciledDate?'':exactUnits(ScheduleEngine.evaluateSip(Number(d.quantity)||0,d.price,
+    {...draftSip().sip,reconciledDate:s.reconciledDate,listedThrough:today},today).totalEstUnits);
+  if(follows)s.totalUnits=state.grownTotal;
+}
+// Fills in what is known about the past when the sheet opens, including what was added since.
+function loadSipPast(isNew) {
+  const d=draft(),s=draftSched(),today=effectiveDate(),held=Number(d.quantity)>0;
+  const {sip}=draftSip(),began=!isNew&&(s.startDate<today||Boolean(s.reconciledDate||s.listedThrough));
+  s.existingUnits=began&&held&&!s.reconciledDate?d.quantity:'';
+  if(began)s.installments=[...s.installments.filter(x=>s.reconciledDate&&x.date<=s.reconciledDate),...ScheduleEngine.countedInstallments(sip,today)];
+  s.pastBy=began&&!s.reconciledDate?'list':'total';
+  s.totalUnits=!began&&held?d.quantity:'';
+  Object.assign(state,{grownTotal:'',existingFor:oldestListed(),removedInstallments:null,allInstallments:false});
+  if(began)growTotal();
+}
+// Scheduled installments that the list does not reach, at either end. A gap in between was skipped, and
+// one that a weekend or holiday moved by up to three days is still the same installment.
+function unlistedDates() {
+  const dates=ScheduleEngine.scheduledSipDates(draftSip().sip,effectiveDate()),listed=draftSched().installments.map(x=>x.date).sort();
+  if(!listed.length)return dates;
+  const first=addDaysIso(listed[0],-3),last=addDaysIso(listed.at(-1),3);
+  return dates.filter(date=>date<first||date>last);
+}
+// The one next to the list, so that it grows without gaps: after its newest, or else before its oldest.
+function nextUnlisted() {
+  const dates=unlistedDates(),newest=draftSched().installments.map(x=>x.date).sort().at(-1)||'';
+  return dates.find(date=>date>newest)||dates.at(-1);
+}
+// Whether the list starts later than the SIP did. The units beside it may then be what the older ones bought.
+const lacksOldest = () => Boolean(oldestListed())&&(unlistedDates()[0]||'9')<oldestListed();
+const existingMayHoldNext = () => asksForExistingUnits()&&Number(existingUnits()||NaN)!==0&&nextUnlisted()<oldestListed();
+// Says what the units on a statement must contain, so that no installment is missed or counted twice.
+function totalUnitsHint(sip) {
+  const last=ScheduleEngine.scheduledSipDates(sip,effectiveDate()).at(-1)||effectiveDate();
+  return `Enter all units you hold today, including every installment up to ${longDate(last)}. Later ones are added automatically.`;
+}
+
 function evalDraftSchedule(asOfIso=effectiveDate()) {
   const d=draft(),s=draftSched();
   if(!draftScheduleActive())return {active:false,kind:'none'};
-  if(state.kind==='asset'&&d.type==='bankDeposit'){
-    if(s.mode==='fd')return ScheduleEngine.evaluateFixedDeposit(Number(d.amount)||0,s,asOfIso);
-    if(s.mode==='rd'){
-      const inst=Number(s.installmentAmount!==''?s.installmentAmount:d.amount)||0;
-      return ScheduleEngine.evaluateRecurringDeposit(inst,s,asOfIso);
-    }
+  if(s.mode==='fd')return ScheduleEngine.evaluateFixedDeposit(draftScheduleAmount(),s,asOfIso);
+  if(s.mode==='rd')return ScheduleEngine.evaluateRecurringDeposit(draftScheduleAmount(),s,asOfIso);
+  if(s.mode==='sip'){
+    const {quantity,sip}=draftSip();
+    return ScheduleEngine.evaluateSip(Number(quantity)||0,d.price,sip,asOfIso);
   }
-  if(state.kind==='asset'&&(d.type==='stock'||d.type==='mutualFund')&&s.mode==='sip'){
-    return ScheduleEngine.evaluateSip(Number(d.quantity)||0,d.price,{
-      startDate:s.startDate,reconciledDate:s.reconciledDate||null,frequency:s.frequency,
-      sipAmount:Number(s.sipAmount)||0,durationValue:s.sipDurationValue,durationUnit:s.sipDurationUnit
-    },asOfIso);
-  }
-  if(state.kind==='liability'&&(d.type==='loan'||d.type==='mortgage')&&s.mode==='loanEmi'){
-    return ScheduleEngine.evaluateLoanEmi(Number(d.amount)||0,{
-      startDate:s.startDate,inputMode:s.loanInputMode,emi:Number(s.emi)||0,
-      ratePct:Number(s.loanRatePct),tenureValue:s.tenureValue,tenureUnit:s.tenureUnit
-    },asOfIso);
-  }
-  return {active:false,kind:'none'};
+  return ScheduleEngine.evaluateLoanEmi(draftScheduleAmount(),{
+    startDate:s.startDate,inputMode:s.loanInputMode,emi:Number(s.emi)||0,
+    ratePct:s.loanRatePct===''?NaN:Number(s.loanRatePct),tenureValue:s.tenureValue,tenureUnit:s.tenureUnit
+  },asOfIso);
 }
 
 function loadMetalRate() {
@@ -2739,7 +2749,7 @@ function exposeState() {
     return {name:h.name,type:h.type,mode:h.schedule.mode,liveValue:Math.round(effectiveHoldingAmount(h)*100)/100,status:ev.matured?'matured':ev.paidOff?'paid-off':ev.completed?'completed':'active'};
   });
   document.getElementById('state-output').textContent=JSON.stringify({
-    version:APP_VERSION,uxVariant:state.uxVariant,scheduleSheetOpen:state.scheduleSheetOpen,
+    version:APP_VERSION,scheduleSheetOpen:state.scheduleSheetOpen,
     todayDate:state.todayDate,simMonths:state.simMonths,effectiveDate:effectiveDate(),
     style:state.style,mode:state.mode,resolvedTheme:resolvedTheme(),orient:state.orient,
     variant:state.variant,screen:state.screen,settingsSection:state.settingsSection,
@@ -3429,26 +3439,11 @@ function holdingItemSubtitle(h,dispCurr) {
   const currSuffix=h.currency!==dispCurr?`  ·  ${h.currency}`:'';
   const ev=evalHolding(h);
   if(ev.active&&!ev.error){
-    if(ev.kind==='fd'){
-      const ratePart=`FD · ${ev.ratePct}% p.a.`;
-      const statusPart=ev.matured?' · Matured':ev.upcoming?' · Starts '+formatShortDate(ev.startDate,{allowToday:false}):(!state.hidden&&ev.interestEarned>0.5?` · +${rawMoney(ev.interestEarned,h.currency,0)}`:'');
-      return (ratePart+statusPart+currSuffix).trim();
-    }
-    if(ev.kind==='rd'){
-      const prog=ev.totalCount?` · ${ev.completedCount}/${ev.totalCount}`:` · ${ev.completedCount} paid`;
-      const core=ev.matured?`RD · Matured`:state.hidden?`RD${prog}`:`RD · ${rawMoney(ev.installment,h.currency,0)}${ev.freqShort}${prog}`;
-      return (core+currSuffix).trim();
-    }
-    if(ev.kind==='sip'){
-      if(state.hidden)return (`${h.symbol} · SIP`+currSuffix).trim();
-      const baseStr=Number(h.quantity||0)?`${Number(h.quantity).toLocaleString('en-IN')}`:'0';
-      const sipUnitsStr=ev.hasPrice&&ev.estSipUnits>=0.01?` + ${ev.estSipUnits>=10?Math.round(ev.estSipUnits):ev.estSipUnits.toFixed(1)} SIP`:` · SIP ${rawMoney(ev.sipAmount,h.currency,0)}${ev.freqShort}`;
-      return (`${baseStr}${sipUnitsStr} × ${h.symbol}`+currSuffix).trim();
-    }
-    if(ev.kind==='loanEmi'){
-      const core=ev.paidOff?'EMI · Paid off':state.hidden?`EMI · ${ev.remainingMonths} mo left`:`EMI ${rawMoney(ev.monthlyEmi,h.currency,0)}/mo · ${ev.remainingMonths} mo left`;
-      return (core+currSuffix).trim();
-    }
+    const core=ev.kind==='fd'?`FD · ${ev.ratePct}% p.a.${ev.matured?' · Matured':!state.hidden&&ev.interestEarned>0.5?` · +${rawMoney(ev.interestEarned,h.currency,0)}`:''}`
+      :ev.kind==='rd'?`RD · ${ev.matured?'Matured':paidOf(ev)}`
+      :ev.kind==='sip'?`${state.hidden?'':`${unitsLabel(ev.totalEstUnits)} × `}${h.symbol} · SIP${ev.completed?' · Completed':''}`
+      :ev.paidOff?'Paid off':monthsLeft(ev.remainingMonths);
+    return (core+currSuffix).trim();
   }
   if(h.kind==='liability')return currSuffix.trim();
   if(h.metal){
@@ -4028,25 +4023,7 @@ function calculation() {
   const d=draft(),s=draftSched();
   if(draftScheduleActive()){
     const ev=evalDraftSchedule();
-    if(ev.error)return `<span style="color:var(--danger)">${escapeHTML(ev.message||'Check schedule details')}</span>`;
-    if(ev.kind==='fd'){
-      return ev.matured
-        ?`Matured ${formatShortDate(ev.maturityDate,{withYear:true,allowToday:false})} · +${rawMoney(ev.interestEarned,d.currency,0)} interest`
-        :`${rawMoney(ev.principal,d.currency,0)} + ${rawMoney(ev.interestEarned,d.currency,0)} interest (${ev.ratePct}% p.a.)`;
-    }
-    if(ev.kind==='rd'){
-      const cnt=ev.totalCount?`${ev.completedCount}/${ev.totalCount}`:`${ev.completedCount} paid`;
-      return `${cnt} · ${rawMoney(ev.totalDeposited,d.currency,0)} deposited + ${rawMoney(ev.interestEarned,d.currency,0)} interest`;
-    }
-    if(ev.kind==='sip'){
-      if(!d.symbol)return 'Choose a listing to estimate value with SIP.';
-      if(d.price===null)return `${ev.pendingCount} SIPs (${rawMoney(ev.sipInvested,d.currency,0)}) · quote needed for units`;
-      return `${ev.baseUnits} + ${ev.estSipUnits.toFixed(1)} SIP units × ${rawMoney(d.price,d.currency,2)}`;
-    }
-    if(ev.kind==='loanEmi'){
-      if(ev.paidOff)return `Paid off · ${rawMoney(ev.startingPrincipal,d.currency,0)} principal cleared`;
-      return `${ev.remainingMonths} mo left · ↓ ${rawMoney(ev.principalPaid,d.currency,0)} paid · ~${ev.impliedRatePct.toFixed(1)}% p.a.`;
-    }
+    return escapeHTML(scheduleCaption(ev,d)); // empty while something is missing or wrong: the tile says what
   }
   if(market()) return !d.symbol?'Choose a listing to get an estimate.':d.price===null?'A quote is needed to calculate the value.':`${escapeHTML(d.quantity||'0')} × ${rawMoney(d.price,d.currency,2)}${guidedTour.active?'':' · simulated quote'}`;
   if(metals()&&d.useTotalValue) return `Your total estimate or appraisal in ${escapeHTML(d.currency)}`;
@@ -4055,9 +4032,7 @@ function calculation() {
 }
 function footerEstimate() {
   const isLiab=state.kind==='liability';
-  const lbl=draftScheduleActive()
-    ?(isLiab?'Remaining balance today':'Accrued value today')
-    :(isLiab?'Outstanding amount':'Estimated value');
+  const lbl=isLiab?'Outstanding amount':'Estimated value';
   return `<div class="footer-estimate">
     <div class="footer-estimate-copy"><span class="label">${lbl}</span>${isLiab&&guidedTour.active?'':`<span class="calculation" data-live="calculation">${calculation()}</span>`}</div>
     <output class="estimated${isLiab?' is-liab':''} tabular num-ltr" data-live="amount" aria-live="off">${escapeHTML(estimateValue())}</output>
@@ -4065,287 +4040,277 @@ function footerEstimate() {
 }
 
 /* ============================================================================
-   Issue #86 Schedule UI Components — 3 Structurally Different Variants
-   1: Quiet Disclosure  |  2: Builder Sheet (drill-in)  |  3: Mode Strip
+   Issue #86 Schedule UI: entry tile -> Builder Sheet -> details card.
+   One name per idea, and nothing the user already typed is repeated back.
    ============================================================================ */
+const longDate = iso => iso?formatShortDate(iso,{withYear:true,allowToday:false}):'—';
+const perPeriod = (amount,currency,freq) => `${rawMoney(amount,currency,0)} / ${ScheduleEngine.FREQ_PER[freq]||'month'}`;
+const monthsLeft = n => n===1?'1 month left':`${n} months left`;
+const paidOf = ev => ev.totalCount?`${ev.completedCount} of ${ev.totalCount} paid`:`${ev.completedCount} paid`;
+const unitsLabel = n => String(Math.round(n*100)/100);
+const exactUnits = n => String(Math.round(n*10000)/10000);
+
 function scheduleTypeCopy(kind,type) {
-  if(kind==='asset'&&type==='bankDeposit')return {
-    title:'Growth & interest',subtitle:'Track FD interest or a recurring deposit',
-    builderTitle:'Deposit schedule',builderEyebrow:'Bank / deposit · Optional',
-    defaultMode:'fd',icon:'repeat',isLiab:false
-  };
-  if(kind==='asset'&&(type==='stock'||type==='mutualFund'))return {
-    title:'SIP schedule',subtitle:'Automatically accumulate periodic contributions',
-    builderTitle:'SIP schedule',builderEyebrow:`${type==='mutualFund'?'Mutual fund / ETF':'Stock'} · Optional`,
-    defaultMode:'sip',icon:'repeat',isLiab:false
-  };
-  return {
-    title:'EMI repayment schedule',subtitle:'Decrease balance over time from EMI & tenure',
-    builderTitle:'Loan EMI schedule',builderEyebrow:`${type==='mortgage'?'Mortgage':'Loan'} · Optional`,
-    defaultMode:'loanEmi',icon:'clock',isLiab:true
-  };
+  if(kind==='asset'&&type==='bankDeposit')return {title:'Deposit schedule',subtitle:'Add interest or regular deposits automatically',defaultMode:'fd',icon:'repeat',isLiab:false};
+  if(kind==='asset')return {title:'SIP schedule',subtitle:'Invest a fixed amount at regular intervals',defaultMode:'sip',icon:'repeat',isLiab:false};
+  return {title:'EMI repayment schedule',subtitle:'Lower the balance with every EMI',defaultMode:'loanEmi',icon:'clock',isLiab:true};
 }
 
-function scheduleSummaryPillText(d,ev) {
-  if(!ev.active)return 'Off';
-  if(ev.error)return 'Check details';
-  if(ev.kind==='fd')return `FD · ${ev.ratePct}% p.a.${ev.durationMonths?` · ${ev.durationMonths}m`:''}`;
-  if(ev.kind==='rd')return `RD · ${rawMoney(ev.installment,d.currency,0)}${ev.freqShort} · ${ev.ratePct}%`;
-  if(ev.kind==='sip')return `SIP · ${rawMoney(ev.sipAmount,d.currency,0)}${ev.freqShort}`;
-  if(ev.kind==='loanEmi')return `EMI · ${rawMoney(ev.monthlyEmi,d.currency,0)}/mo · ${ev.remainingMonths}m left`;
-  return 'Active';
+function scheduleSummary(ev,currency) {
+  if(ev.error)return ev.message||'Complete the required fields with valid values.';
+  if(ev.kind==='fd')return `FD · ${ev.ratePct}% p.a. · ${ev.matured?'Matured':`+${rawMoney(ev.interestEarned,currency,0)}`}`;
+  if(ev.kind==='rd')return `RD · ${ev.matured?'Matured':paidOf(ev)} · +${rawMoney(ev.interestEarned,currency,0)}`;
+  if(ev.kind==='sip')return `${perPeriod(ev.sipAmount,currency,ev.frequency)}${ev.sipGainPct!==null?` · ${ev.sipGainLoss>=0?'+':''}${ev.sipGainPct.toFixed(1)}%`:''}`;
+  return ev.paidOff?'Paid off':`${perPeriod(ev.monthlyEmi,currency,'monthly')} · ${monthsLeft(ev.remainingMonths)}`;
 }
 
-function renderScheduleCurveSvg(ev,isLiab=false) {
+// The editor footer and the sheet footer explain the value in the same words.
+function scheduleCaption(ev,d) {
+  if(ev.error)return '';
+  if(ev.kind==='fd')return `${rawMoney(ev.principal,d.currency,0)} + ${rawMoney(ev.interestEarned,d.currency,0)} interest`;
+  if(ev.kind==='rd')return `${rawMoney(ev.totalDeposited,d.currency,0)} + ${rawMoney(ev.interestEarned,d.currency,0)} interest`;
+  if(ev.kind==='sip')return `${unitsLabel(ev.totalEstUnits)} × ${d.price===null?'price not fetched yet':rawMoney(d.price,d.currency,2)}`;
+  return ev.paidOff?'Paid off':`${rawMoney(ev.principalPaid,d.currency,0)} principal repaid`;
+}
+
+// [label, value, tone] for both the sheet preview and the details card.
+function scheduleFigures(ev,currency,{details=false,hidden=false,rateMode=false}={}) {
+  const money=v=>hidden?'••••':rawMoney(v,currency,0),gain=v=>hidden?'••••':`+${rawMoney(v,currency,0)}`;
+  if(ev.kind==='fd')return [
+    ...(details?[['Deposit amount',money(ev.principal)]]:[]),
+    ['Interest so far',gain(ev.interestEarned),'pos'],
+    [ev.maturityDate?'At maturity':'In 1 year',money(ev.maturityValue)]
+  ];
+  if(ev.kind==='rd')return [
+    ['Deposited so far',money(ev.totalDeposited)],
+    ['Interest so far',gain(ev.interestEarned),'pos'],
+    ...(ev.nextDate?[['Next deposit',longDate(ev.nextDate)]]:[]),
+    ...(ev.maturityDate?[['At maturity',money(ev.maturityValue)]]:[])
+  ];
+  if(ev.kind==='sip'){
+    const next=ev.nextDate?[['Next SIP',longDate(ev.nextDate)]]:[];
+    if(!ev.pendingCount)return next;
+    if(!ev.hasPrice)return [['Invested',money(ev.sipInvested)],...next];
+    const sign=ev.sipGainLoss>=0?'+':'-',pct=`${sign}${Math.abs(ev.sipGainPct).toFixed(1)}%`;
+    return [
+      ['Invested',money(ev.sipInvested)],['Worth now',money(ev.sipMarketValue)],
+      ['Gain / loss',hidden?pct:`${sign}${rawMoney(Math.abs(ev.sipGainLoss),currency,0)} (${pct})`,ev.sipGainLoss>=0?'pos':'neg'],
+      ...next
+    ];
+  }
+  const rate=['Interest rate',`${ev.impliedRatePct.toFixed(2)}% p.a.`],emi=['Monthly EMI',money(ev.monthlyEmi)];
+  return [
+    ...(details?[emi,rate]:[rateMode?emi:rate]),
+    ['Principal repaid',money(ev.principalPaid),'pos'],
+    ...(ev.nextEmiDate?[['Next EMI',longDate(ev.nextEmiDate)]]:[])
+  ];
+}
+const figureGrid = figures => `<div class="sched-figures tabular">${figures.map(([k,v,tone])=>`<div><small>${escapeHTML(k)}</small><strong class="num-ltr${tone?` is-${tone}`:''}">${escapeHTML(v)}</strong></div>`).join('')}</div>`;
+
+function scheduleCurve(ev,isLiab) {
   const pts=ev.curvePoints||[];
   if(pts.length<2)return '';
-  const W=300,H=74,padX=8,padY=10,plotW=W-padX*2,plotH=H-padY*2;
-  const vals=pts.map(p=>p.val);
-  let min=Math.min(...vals,0),max=Math.max(...vals,1);
-  if(Math.abs(max-min)<1){max=min+100;}
-  const coords=pts.map(p=>({
-    x:padX+p.frac*plotW,
-    y:padY+plotH-((p.val-min)/(max-min))*plotH
-  }));
-  const path=monotonePath(coords);
-  const area=`${path} L ${coords[coords.length-1].x.toFixed(1)},${(H-padY).toFixed(1)} L ${coords[0].x.toFixed(1)},${(H-padY).toFixed(1)} Z`;
-  const tf=Math.min(1,Math.max(0,ev.todayFrac??0.5));
-  const tx=padX+tf*plotW;
-  const ty=padY+plotH-(((ev.currentValue??vals[0])-min)/(max-min))*plotH;
-  const stroke=isLiab?'var(--neg)':'var(--trend-line)';
-  const fillTop=isLiab?'rgba(138,74,50,0.20)':'var(--trend-fill-top)';
-  const gid=`sc-grad-${ev.kind}-${isLiab?'l':'a'}`;
-  return `<svg class="sched-hero-svg" viewBox="0 0 ${W} ${H}" aria-hidden="true">
-    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${fillTop}"/><stop offset="100%" stop-color="rgba(0,0,0,0)"/></linearGradient></defs>
-    <line x1="${padX}" y1="${(H-padY).toFixed(1)}" x2="${(W-padX).toFixed(1)}" y2="${(H-padY).toFixed(1)}" stroke="var(--line)" stroke-width="1"/>
-    <path d="${area}" fill="url(#${gid})" stroke="none"/>
+  const W=300,H=74,padX=7,padY=9,plotW=W-padX*2,plotH=H-padY*2;
+  const max=Math.max(1,...pts.map(p=>p.val));
+  const at=(frac,val)=>({x:padX+frac*plotW,y:padY+plotH-(val/max)*plotH});
+  const coords=pts.map(p=>at(p.frac,p.val)),path=monotonePath(coords),base=(H-padY).toFixed(1);
+  const next=Math.max(1,pts.findIndex(p=>p.frac>=ev.todayFrac)),before=pts[next-1],after=pts[next];
+  const today=at(ev.todayFrac,before.val+(after.val-before.val)*(ev.todayFrac-before.frac)/Math.max(1e-6,after.frac-before.frac));
+  const stroke=isLiab?'var(--neg)':'var(--trend-line)',gid=`sc-grad-${ev.kind}`;
+  return `<svg class="sched-curve" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${isLiab?'rgba(138,74,50,0.20)':'var(--trend-fill-top)'}"/><stop offset="100%" stop-color="rgba(0,0,0,0)"/></linearGradient></defs>
+    <path d="${path} L ${coords[coords.length-1].x.toFixed(1)},${base} L ${coords[0].x.toFixed(1)},${base} Z" fill="url(#${gid})" stroke="none"/>
     <path d="${path}" fill="none" stroke="${stroke}" stroke-width="2.1" stroke-linecap="round"/>
-    <line x1="${tx.toFixed(1)}" y1="${padY}" x2="${tx.toFixed(1)}" y2="${(H-padY).toFixed(1)}" stroke="${stroke}" stroke-width="1" stroke-dasharray="3 3" opacity="0.55"/>
-    <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="7" fill="${stroke}" opacity="0.20"/>
-    <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="3.6" fill="${stroke}" stroke="var(--surface)" stroke-width="1.8"/>
-  </svg>`;
-}
-
-function renderSchedulePreviewBox(d,ev,{showCurve=false}={}) {
-  if(!ev.active)return '';
-  const isLiab=ev.kind==='loanEmi';
-  if(ev.error){
-    return `<div class="banner warning" style="margin:6px 0 10px">${icon('info')}<span><strong>Check schedule inputs</strong>${escapeHTML(ev.message||'Enter valid positive values to compute.')}</span></div>`;
-  }
-  const c=d.currency;
-  const fmt=v=>rawMoney(v,c,0);
-  let headlineLbl='',headlineVal='',metrics=[],prog=null,startLbl='',endLbl='';
-  if(ev.kind==='fd'){
-    headlineLbl=ev.matured?'Maturity value (matured)':'Accrued value today';
-    headlineVal=fmt(ev.currentValue);
-    metrics=[
-      ['Principal',fmt(ev.principal)],
-      ['Interest earned',`+${fmt(ev.interestEarned)}`],
-      ev.maturityDate?['Matures '+formatShortDate(ev.maturityDate,{withYear:true,allowToday:false}),fmt(ev.maturityValue)]:['1Y projected',fmt(ev.maturityValue)],
-      ['Compounding',`${ev.compLabel} · ${ev.ratePct}%`]
-    ];
-    prog=ev.progress;
-    startLbl=formatShortDate(ev.startDate,{withYear:true,allowToday:false});
-    endLbl=ev.maturityDate?formatShortDate(ev.maturityDate,{withYear:true,allowToday:false}):'Open-ended';
-  }else if(ev.kind==='rd'){
-    headlineLbl=ev.matured?'Maturity value (matured)':'Accrued RD value today';
-    headlineVal=fmt(ev.currentValue);
-    metrics=[
-      ['Deposited so far',`${fmt(ev.totalDeposited)} (${ev.completedCount}${ev.totalCount?`/${ev.totalCount}`:''})`],
-      ['Interest earned',`+${fmt(ev.interestEarned)}`],
-      ev.maturityDate?['Matures '+formatShortDate(ev.maturityDate,{withYear:true,allowToday:false}),fmt(ev.maturityValue)]:['Next deposit',ev.nextDate?formatShortDate(ev.nextDate,{withYear:true,allowToday:false}):'—'],
-      ['Rate & comp.',`${ev.ratePct}% · ${ev.compLabel}`]
-    ];
-    prog=ev.progress;
-    startLbl=formatShortDate(ev.startDate,{withYear:true,allowToday:false});
-    endLbl=ev.maturityDate?formatShortDate(ev.maturityDate,{withYear:true,allowToday:false}):'Ongoing';
-  }else if(ev.kind==='sip'){
-    headlineLbl=ev.hasPrice?'Est. total market value':'SIP invested so far';
-    headlineVal=ev.hasPrice?fmt(ev.currentValue):fmt(ev.sipInvested);
-    const sign=ev.sipGainLoss>=0?'+':'-';
-    const pctStr=ev.sipGainPct!==null?` (${sign}${Math.abs(ev.sipGainPct).toFixed(1)}%)`:'';
-    metrics=[
-      ['SIP invested',`${fmt(ev.sipInvested)} (${ev.pendingCount} cycles)`],
-      ['SIP market value',ev.hasPrice?fmt(ev.sipMarketValue):'Quote pending'],
-      ['SIP gain / loss',ev.hasPrice?`${sign}${fmt(Math.abs(ev.sipGainLoss))}${pctStr}`:'—'],
-      ['SIP units / avg',ev.hasPrice&&ev.estSipUnits>0?`+${ev.estSipUnits.toFixed(2)} · ${fmt(ev.avgBuyPrice)}`:'0']
-    ];
-    prog=ev.progress;
-    startLbl=formatShortDate(ev.startDate,{withYear:true,allowToday:false});
-    endLbl=ev.totalCount?`${ev.totalCount} cycles`:'Ongoing';
-  }else if(ev.kind==='loanEmi'){
-    headlineLbl=ev.paidOff?'Balance today (paid off)':'Remaining principal today';
-    headlineVal=fmt(ev.currentValue);
-    metrics=[
-      ['Principal paid down',`↓ ${fmt(ev.principalPaid)} (${ev.elapsedMonths}/${ev.tenureMonths} EMIs)`],
-      ['Implied interest',`${ev.impliedRatePct.toFixed(2)}% p.a. · ${fmt(ev.monthlyEmi)}/mo`],
-      ['Next EMI split',ev.paidOff?'Loan cleared':`${fmt(ev.nextPrincipal)} prin · ${fmt(ev.nextInterest)} int`],
-      ['Est. payoff',formatShortDate(ev.payoffDate,{withYear:true,allowToday:false})]
-    ];
-    prog=ev.progress;
-    startLbl=`Start · ${fmt(ev.startingPrincipal)}`;
-    endLbl=`Payoff · ${formatShortDate(ev.payoffDate,{withYear:true,allowToday:false})}`;
-  }
-  return `<div class="${showCurve?'sched-builder-hero':'sched-preview-box'}${isLiab?' is-liab':''}" data-live="sched-preview">
-    <div class="sched-preview-head">
-      <span>${escapeHTML(headlineLbl)}</span>
-      <strong class="tabular num-ltr">${escapeHTML(headlineVal)}</strong>
-    </div>
-    ${showCurve?renderScheduleCurveSvg(ev,isLiab):''}
-    ${prog!==null?`<div class="sched-progress-wrap">
-      <div class="sched-progress-track"><div class="sched-progress-fill${isLiab?' is-liab':''}" style="width:${Math.round(prog*100)}%"></div></div>
-      <div class="sched-progress-labels tabular"><span>${escapeHTML(startLbl)}</span><span>${Math.round(prog*100)}%</span><span>${escapeHTML(endLbl)}</span></div>
-    </div>`:''}
-    <div class="sched-preview-grid tabular">
-      ${metrics.map(([k,v])=>`<div class="sched-metric"><small>${escapeHTML(k)}</small><strong class="num-ltr">${escapeHTML(v)}</strong></div>`).join('')}
-    </div>
-  </div>`;
-}
-
-function schedField(prop,label,value,placeholder='',{number=false,type='text',hint='',error='',prefix='',suffix=''}={}) {
-  return `<label class="field" style="margin-bottom:12px"><span>${label}</span>
-    <input id="sched-${prop}" data-sched-field="${prop}" type="${type}" value="${escapeHTML(value)}" placeholder="${escapeHTML(placeholder)}" ${number?'inputmode="decimal"':''} autocomplete="off" ${error?'aria-invalid="true"':''}>
-    ${hint?`<small class="hint">${escapeHTML(hint)}</small>`:''}
-    <small class="error" id="error-sched-${prop}">${escapeHTML(error)}</small>
-  </label>`;
-}
-
-function schedDurationField(valProp,unitProp,label,val,unit,{optional=false,isLiab=false,error=''}={}) {
-  return `<div class="field" style="margin-bottom:12px"><span>${label}</span>
-    <div class="sched-input-unit-row">
-      <input id="sched-${valProp}" data-sched-field="${valProp}" inputmode="decimal" value="${escapeHTML(val)}" placeholder="${optional?'Ongoing':'e.g. 24'}" autocomplete="off" ${error?'aria-invalid="true"':''}>
-      <div class="sched-unit-toggle${isLiab?' is-liab':''}" role="group" aria-label="${label} unit">
-        <button type="button" data-action="set-sched-prop" data-prop="${unitProp}" data-value="months" aria-pressed="${unit==='months'}">Mo</button>
-        <button type="button" data-action="set-sched-prop" data-prop="${unitProp}" data-value="years" aria-pressed="${unit==='years'}">Yr</button>
-      </div>
-    </div>
-    <small class="error" id="error-sched-${valProp}">${escapeHTML(error)}</small>
-  </div>`;
-}
-
-function renderScheduleInputs(d,s,ev,{includePreview=true,showDepositSwitcher=true}={}) {
-  const mode=s.mode;
-  let html='';
-  if(state.kind==='asset'&&d.type==='bankDeposit'){
-    if(showDepositSwitcher){
-      html+=`<div class="sched-mode-strip is-inset" role="group" aria-label="Deposit schedule type">
-        <button type="button" data-action="set-sched-mode" data-value="fd" aria-pressed="${mode==='fd'}">Fixed deposit (FD)</button>
-        <button type="button" data-action="set-sched-mode" data-value="rd" aria-pressed="${mode==='rd'}">Recurring (RD)</button>
-      </div>`;
-    }
-    if(mode==='fd'){
-      html+=`<div class="fields-grid">
-        ${schedField('ratePct','Interest (% p.a.)',s.ratePct,'e.g. 7.25',{number:true,error:state.errors.schedRate||''})}
-        ${schedDurationField('durationValue','durationUnit','Duration (optional)',s.durationValue,s.durationUnit,{optional:true,error:state.errors.schedDuration||''})}
-      </div>
-      <div class="fields-grid">
-        ${schedField('startDate','Deposit date',s.startDate,'YYYY-MM-DD',{type:'date',error:state.errors.schedStartDate||''})}
-        <label class="field" style="margin-bottom:12px"><span>Compounding</span>
-          <select id="sched-compounding" data-sched-select="compounding" aria-label="Compounding frequency">
-            ${Object.entries(ScheduleEngine.COMP_LABELS).map(([k,lbl])=>`<option value="${k}"${s.compounding===k?' selected':''}>${lbl}</option>`).join('')}
-          </select>
-        </label>
-      </div>`;
-    }else if(mode==='rd'){
-      html+=`<div class="fields-grid">
-        ${schedField('ratePct','Interest (% p.a.)',s.ratePct,'e.g. 6.7',{number:true,error:state.errors.schedRate||''})}
-        ${schedDurationField('durationValue','durationUnit','Duration',s.durationValue,s.durationUnit,{error:state.errors.schedDuration||''})}
-      </div>
-      <div class="fields-grid">
-        ${schedField('startDate','First deposit date',s.startDate,'YYYY-MM-DD',{type:'date',error:state.errors.schedStartDate||''})}
-        <label class="field" style="margin-bottom:12px"><span>Frequency</span>
-          <select id="sched-frequency" data-sched-select="frequency" aria-label="Recurring deposit frequency">
-            ${['monthly','quarterly','weekly'].map(k=>`<option value="${k}"${s.frequency===k?' selected':''}>${ScheduleEngine.FREQ_LABELS[k]}</option>`).join('')}
-          </select>
-        </label>
-      </div>
-      <div class="field" style="margin-bottom:10px"><span>Compounding</span>
-        <div class="sched-pill-row" role="group" aria-label="Compounding frequency">
-          ${['quarterly','monthly','yearly','simple'].map(k=>`<button type="button" class="sched-chip" data-action="set-sched-prop" data-prop="compounding" data-value="${k}" aria-pressed="${s.compounding===k}">${ScheduleEngine.COMP_LABELS[k]}</button>`).join('')}
-        </div>
-      </div>`;
-    }
-  }else if(state.kind==='asset'&&(d.type==='stock'||d.type==='mutualFund')&&mode==='sip'){
-    html+=`<div class="fields-grid">
-      ${schedField('sipAmount',`SIP amount (${d.currency})`,s.sipAmount,'e.g. 15000',{number:true,error:state.errors.schedSipAmount||''})}
-      <label class="field" style="margin-bottom:12px"><span>Frequency</span>
-        <select id="sched-frequency" data-sched-select="frequency" aria-label="SIP frequency">
-          ${Object.entries(ScheduleEngine.FREQ_LABELS).map(([k,lbl])=>`<option value="${k}"${s.frequency===k?' selected':''}>${lbl}</option>`).join('')}
-        </select>
-      </label>
-    </div>
-    <div class="fields-grid">
-      ${schedField('startDate','SIP start date',s.startDate,'YYYY-MM-DD',{type:'date',error:state.errors.schedStartDate||''})}
-      ${schedDurationField('sipDurationValue','sipDurationUnit','Duration (optional)',s.sipDurationValue,s.sipDurationUnit,{optional:true,error:state.errors.schedDuration||''})}
-    </div>
-    <p class="subtle" style="margin:0 0 10px;line-height:1.45">Estimated SIP units use the latest quote price. You can reconcile with your broker statement anytime from Holding Details.</p>`;
-  }else if(state.kind==='liability'&&(d.type==='loan'||d.type==='mortgage')&&mode==='loanEmi'){
-    const isRateMode=s.loanInputMode==='rate';
-    html+=`<div class="row between" style="margin-bottom:10px">
-      <span class="subtle" style="margin:0">${isRateMode?'Enter rate & tenure → EMI calculated':'Enter EMI & tenure → rate implied'}</span>
-      <button type="button" class="inline-button" style="min-height:30px;font-size:0.7em" data-action="set-sched-prop" data-prop="loanInputMode" data-value="${isRateMode?'emi':'rate'}">${isRateMode?'Enter EMI instead':'Enter rate instead'}</button>
-    </div>
-    <div class="fields-grid">
-      ${isRateMode
-        ?schedField('loanRatePct','Interest (% p.a.)',s.loanRatePct,'e.g. 8.5',{number:true,error:state.errors.schedLoanRate||''})
-        :schedField('emi',`Monthly EMI (${d.currency})`,s.emi,'e.g. 34500',{number:true,error:state.errors.schedEmi||''})}
-      ${schedDurationField('tenureValue','tenureUnit','Outstanding tenure',s.tenureValue,s.tenureUnit,{isLiab:true,error:state.errors.schedTenure||''})}
-    </div>
-    <div class="fields-grid">
-      ${schedField('startDate','Principal as-of date',s.startDate,'YYYY-MM-DD',{type:'date',hint:'EMIs after this date reduce balance',error:state.errors.schedStartDate||''})}
-      <div class="field" style="margin-bottom:12px"><span>${isRateMode?'Calculated EMI':'Implied rate'}</span>
-        <div class="sched-derived-pill tabular">
-          <small>${isRateMode?'Per month':'Effective p.a.'}</small>
-          <strong data-live="loan-derived">${ev.active&&!ev.error?(isRateMode?rawMoney(ev.monthlyEmi,d.currency,0):`${ev.impliedRatePct.toFixed(2)}%`):'—'}</strong>
-        </div>
-      </div>
-    </div>`;
-  }
-  if(includePreview&&mode!=='none')html+=renderSchedulePreviewBox(d,ev,{showCurve:false});
-  return html;
+    <line x1="${today.x.toFixed(1)}" y1="${padY}" x2="${today.x.toFixed(1)}" y2="${base}" stroke="${stroke}" stroke-dasharray="3 3" opacity="0.55"/>
+    <circle cx="${today.x.toFixed(1)}" cy="${today.y.toFixed(1)}" r="7" fill="${stroke}" opacity="0.20"/>
+    <circle cx="${today.x.toFixed(1)}" cy="${today.y.toFixed(1)}" r="3.6" fill="${stroke}" stroke="var(--surface)" stroke-width="1.8"/>
+  </svg>
+  <div class="sched-ends tabular"><span class="num-ltr">${escapeHTML(longDate(ev.curveStartDate||ev.startDate))}</span><span class="num-ltr">${escapeHTML(ev.kind==='sip'?'Today':ev.curveEndDate?longDate(ev.curveEndDate):'In 1 year')}</span></div>`;
 }
 
 function renderScheduleSectionInEditor() {
   if(!draftSupportsSchedule())return '';
-  const d=draft(),meta=scheduleTypeCopy(state.kind,d.type);
-  const active=draftScheduleActive(),ev=evalDraftSchedule();
-  const trail=active?'Edit':'Add';
-  const sub=active
-    ?(ev.error?(ev.message||'Check schedule inputs'):`${scheduleSummaryPillText(d,ev)}${ev.kind==='fd'||ev.kind==='rd'?` · +${rawMoney(ev.interestEarned,d.currency,0)}`:ev.kind==='sip'&&ev.sipGainPct!==null?` · ${ev.sipGainLoss>=0?'+':''}${ev.sipGainPct.toFixed(1)}%`:ev.kind==='loanEmi'?` · ↓ ${rawMoney(ev.principalPaid,d.currency,0)}`:''}`)
-    :meta.subtitle;
+  const d=draft(),meta=scheduleTypeCopy(state.kind,d.type),active=draftScheduleActive(),ev=active?evalDraftSchedule():null;
   return `<button type="button" class="sched-entry-tile${active?' is-configured':''}${meta.isLiab?' is-liab':''}" data-action="open-schedule-sheet">
     <span class="tile-icon${meta.isLiab?' is-liab':''}" style="width:36px;height:36px">${icon(meta.icon)}</span>
     <span class="grow">
-      <strong>${escapeHTML(meta.title)} ${active?'':'<span class="muted" style="font-weight:400">(optional)</span>'}</strong>
-      <small class="tabular">${escapeHTML(sub)}</small>
+      <strong>${meta.title}${active?'':' <span class="muted" style="font-weight:400">(optional)</span>'}</strong>
+      <small class="tabular" data-live="sched-summary"${ev?.message?' style="color:var(--danger)"':''}>${escapeHTML(active?scheduleSummary(ev,d.currency):meta.subtitle)}</small>
     </span>
-    <span class="sched-tile-trail">${trail}${icon('next','dir-flip')}</span>
+    <span class="sched-tile-trail">${active?'Edit':'Add'}${icon('next','dir-flip')}</span>
   </button>`;
 }
 
-function renderTopModeStripIfModesVariant() { return ''; }
+/* --- Sheet: what is missing stays neutral, only a wrong value turns red. --- */
+const MAX_SCHEDULE_MONTHS = 1200;
+function schedSheetErrors() {
+  const s=draftSched(),errors={},typed=v=>String(v).trim()!=='';
+  const money=(key,v)=>{if(typed(v)&&!positiveDecimal(v))errors[key]='Enter an amount greater than 0';};
+  const rate=(key,v)=>{if(typed(v)&&(!numeric(v)||Number(v)>100))errors[key]='Enter an interest rate between 0% and 100% p.a.';};
+  const span=(key,v,unit)=>{
+    if(!typed(v))return;
+    if(!positiveDecimal(v))errors[key]='Enter a duration greater than 0';
+    else if(ScheduleEngine.toMonths(v,unit)>MAX_SCHEDULE_MONTHS)errors[key]='Duration cannot exceed 100 years (1,200 months).';
+  };
+  if(s.mode==='fd'||s.mode==='rd'){
+    money(s.mode==='rd'?'installmentAmount':'principal',s.mode==='rd'?s.installmentAmount:s.principal);
+    rate('ratePct',s.ratePct);span('durationValue',s.durationValue,s.durationUnit);
+  }else if(s.mode==='sip'){
+    money('sipAmount',s.sipAmount);span('sipDurationValue',s.sipDurationValue,s.sipDurationUnit);
+    for(const key of ['totalUnits','existingUnits'])if(typed(s[key])&&!numeric(s[key]))errors[key]='Enter a valid non-negative number of units';
+  }else{
+    money('principal',s.principal);span('tenureValue',s.tenureValue,s.tenureUnit);
+    if(s.loanInputMode==='rate')rate('loanRatePct',s.loanRatePct);
+    else{
+      money('emi',s.emi);
+      const ev=evalDraftSchedule();
+      if(!errors.emi&&!errors.tenureValue&&ev.message)errors.emi=ev.message;
+    }
+  }
+  return errors;
+}
+function schedSheetReady() {
+  const s=draftSched();
+  if(!ScheduleEngine.parseIso(s.startDate)||Object.keys(schedSheetErrors()).length)return false;
+  if(s.mode==='fd')return positiveDecimal(s.principal)&&numeric(s.ratePct);
+  if(s.mode==='rd')return positiveDecimal(s.installmentAmount)&&numeric(s.ratePct)&&positiveDecimal(s.durationValue);
+  if(s.mode==='sip')return positiveDecimal(s.sipAmount)&&(!sipHasPast()||(s.pastBy==='total'?numeric(s.totalUnits)
+    :s.installments.length>0&&(!asksForExistingUnits()||numeric(existingUnits()))));
+  return positiveDecimal(s.principal)&&positiveDecimal(s.tenureValue)&&(s.loanInputMode==='rate'?numeric(s.loanRatePct):positiveDecimal(s.emi));
+}
+
+function schedInput(prop,label,{placeholder='',type='text',prefix='',unitProp='',hint='',labelled=true}={}) {
+  const s=draftSched(),error=schedSheetErrors()[prop]||'';
+  return `<div class="field"><span id="label-sched-${prop}"${labelled?'':' class="live-region"'}>${label}</span>
+    <div class="sched-box" id="box-sched-${prop}"${error?' data-invalid="true"':''}>
+      ${prefix?`<span class="sched-affix" aria-hidden="true">${escapeHTML(prefix)}</span>`:''}
+      <input id="sched-${prop}" data-sched-field="${prop}" type="${type}" value="${escapeHTML(prop==='existingUnits'?existingUnits():s[prop])}" placeholder="${escapeHTML(placeholder)}" ${type==='text'?'inputmode="decimal"':''} autocomplete="off" aria-labelledby="label-sched-${prop}">
+      ${unitProp?`<select class="sched-unit" data-sched-select="${unitProp}" aria-label="${label} unit">${['months','years'].map(u=>`<option value="${u}"${s[unitProp]===u?' selected':''}>${u}</option>`).join('')}</select>${icon('down-chev')}`:''}
+    </div>
+    ${hint?`<small class="hint">${hint}</small>`:''}
+    <small class="error" id="error-sched-${prop}">${escapeHTML(error)}</small>
+  </div>`;
+}
+function schedSelect(prop,label,options,hint='') {
+  const s=draftSched();
+  return `<div class="field"><span id="label-sched-${prop}">${label}</span>
+    <div class="sched-box is-select"><select id="sched-${prop}" data-sched-select="${prop}" aria-labelledby="label-sched-${prop}">${Object.entries(options).map(([k,v])=>`<option value="${k}"${s[prop]===k?' selected':''}>${v}</option>`).join('')}</select>${icon('down-chev')}</div>
+    ${hint?`<small class="hint">${hint}</small>`:''}
+  </div>`;
+}
+const schedRow = (...cells) => `<div class="fields-grid">${cells.join('')}</div>`;
+
+function scheduleInputs(d,s) {
+  const cur=currencyGlyph(d.currency),date=(label,hint='')=>schedInput('startDate',label,{type:'date',hint});
+  if(s.mode==='fd')return schedRow(schedInput('principal','Deposit amount',{prefix:cur,placeholder:'0.00'}),date('Deposit date'))
+    +schedRow(schedInput('ratePct','Interest (% p.a.)',{placeholder:'e.g. 7.25'}),schedInput('durationValue','Duration (optional)',{placeholder:'e.g. 24',unitProp:'durationUnit'}))
+    +schedSelect('compounding','Compounding',ScheduleEngine.COMP_LABELS,'How often interest is added');
+  if(s.mode==='rd')return schedRow(schedInput('installmentAmount','Installment',{prefix:cur,placeholder:'0.00'}),schedSelect('frequency','Frequency',ScheduleEngine.FREQ_LABELS))
+    +schedRow(date('First deposit date'),schedInput('durationValue','Duration',{placeholder:'e.g. 24',unitProp:'durationUnit'}))
+    +schedRow(schedInput('ratePct','Interest (% p.a.)',{placeholder:'e.g. 7.25'}),schedSelect('compounding','Compounding',ScheduleEngine.COMP_LABELS,'How often interest is added'));
+  if(s.mode==='sip')return schedRow(schedInput('sipAmount','SIP amount',{prefix:cur,placeholder:'0.00'}),schedSelect('frequency','Frequency',ScheduleEngine.FREQ_LABELS))
+    +schedRow(date('SIP start date'),schedInput('sipDurationValue','Duration (optional)',{placeholder:'Ongoing',unitProp:'sipDurationUnit'}));
+  const rateMode=s.loanInputMode==='rate';
+  return schedRow(schedInput('principal','Outstanding principal',{prefix:cur,placeholder:'0.00'}),date('As of'))
+    +schedRow(rateMode?schedInput('loanRatePct','Interest (% p.a.)',{placeholder:'e.g. 8.5'}):schedInput('emi','Monthly EMI',{prefix:cur,placeholder:'0.00'}),
+      schedInput('tenureValue','Time left',{placeholder:'e.g. 120',unitProp:'tenureUnit',hint:'Counted from the date above'}))
+    +`<button type="button" class="inline-button is-liab" style="margin:-6px 0 12px" data-action="set-sched-prop" data-prop="loanInputMode" data-value="${rateMode?'emi':'rate'}">${rateMode?'Enter EMI instead':'Enter rate instead'}</button>`;
+}
+
+// Past prices load by themselves. Only the wait and a failure are mentioned.
+let sipPricesTimer=0;
+const sipPricesKey = () => [draft().symbol,...draftSched().installments.map(x=>x.date)].join('|');
+function sipPricesLoading() {
+  const key=sipPricesKey();
+  if(state.connection!=='online'||state.sipPricesFor===key)return false;
+  clearTimeout(sipPricesTimer);
+  sipPricesTimer=setTimeout(()=>{state.sipPricesFor=key;if(state.scheduleSheetOpen)updateLive();},900);
+  return true;
+}
+
+// What the SIP bought before today: one total, or every installment with the price on its day.
+function installmentBought({date,amount}) {
+  const d=draft(),today=effectiveDate();
+  if(d.price===null)return 'Price pending';
+  if(state.connection!=='online')return `≈ ${unitsLabel(amount/d.price)} units at ${rawMoney(d.price,d.currency,2)}`;
+  if(state.sipPricesFor!==sipPricesKey())return 'Price pending';
+  const price=ScheduleEngine.closingPrice(d.price,date,today);
+  return `${date===today?'≈ ':''}${unitsLabel(amount/price)} units at ${rawMoney(price,d.currency,2)}`;
+}
+function sipPast() {
+  if(!sipHasPast())return '';
+  const d=draft(),s=draftSched(),byList=s.pastBy==='list';
+  const choice=`<div class="field" style="margin-bottom:0"><span>Units held so far</span><div class="sched-mode-strip" style="margin-bottom:12px" role="group" aria-label="Units held so far">
+    ${[['total','Total units'],['list','Each installment']].map(([k,label])=>`<button type="button" data-action="set-sched-prop" data-prop="pastBy" data-value="${k}" aria-pressed="${s.pastBy===k}">${label}</button>`).join('')}</div></div>`;
+  if(!byList)return choice+schedInput('totalUnits','Total units held',{placeholder:'e.g. 412.35',labelled:false,hint:totalUnitsHint(draftSip().sip)});
+  const rows=[...s.installments].sort((a,b)=>b.date.localeCompare(a.date)),shown=state.allInstallments?rows:rows.slice(0,5);
+  const unlisted=unlistedDates();
+  const act=(action,label,disabled=false)=>`<button type="button" class="inline-button" data-action="${action}"${disabled?' disabled':''}>${label}</button>`;
+  return choice
+    +(asksForExistingUnits()?schedInput('existingUnits','Existing units',{placeholder:'e.g. 0',hint:lacksOldest()?'Units from before the oldest listed installment. Use 0 if you had none.':'Units from before this SIP. Use 0 if you had none.'}):'')
+    +(rows.length&&d.symbol&&state.connection!=='online'?`<div class="banner warning" style="margin:0 0 12px">${icon('info')}<span>Past prices unavailable. Using the latest price for now. <button type="button" class="inline-button" style="min-height:0" data-action="retry-sip-prices">Retry</button></span></div>`:'')
+    +`<div class="sip-list tabular">${rows.length?shown.map(row=>`<button type="button" class="sip-row" data-action="edit-installment" data-value="${row.date}">
+        <span class="grow"><strong class="num-ltr">${longDate(row.date)}</strong><small class="num-ltr">${installmentBought(row)}</small></span>
+        <strong class="num-ltr">${rawMoney(row.amount,d.currency,0)}</strong>${icon('next','dir-flip')}</button>`).join('')
+        +(shown.length<rows.length?`<button type="button" class="sip-row is-more" data-action="show-all-installments">Show all ${rows.length}</button>`:'')
+      :'<p>Add each past installment with its date and amount. The closing price on that date is looked up for you.</p>'}</div>
+    ${rows.length&&unlisted.length?`<p class="subtle" style="margin:0 15px 2px">The installment of ${longDate(nextUnlisted())} is not on the list${existingMayHoldNext()?'. If you paid it, add it or include its units in the existing units.':', so it does not count.'}</p>`:''}
+    <div class="sip-actions">${act('add-installment',`${icon('plus')}Add installment`)}
+      ${unlisted.length>1?act('add-scheduled-installments',`Add all ${unlisted.length} as scheduled`,!positiveDecimal(s.sipAmount)):''}
+      ${rows.length>1?act('remove-installments','Remove all'):''}
+      ${!rows.length&&state.removedInstallments?act('restore-installments','Undo'):''}</div>`;
+}
+// The next one to add: the next that is missing, for the same amount as the newest.
+function nextInstallment() {
+  const s=draftSched(),newest=[...s.installments].sort((a,b)=>b.date.localeCompare(a.date))[0];
+  return {date:nextUnlisted()||effectiveDate(),amount:newest?.amount??(positiveDecimal(s.sipAmount)?s.sipAmount:'')};
+}
+function showInstallmentDialog(date='') {
+  const row=draftSched().installments.find(x=>x.date===date),{date:day,amount}=row||nextInstallment();
+  showDialog(`<h2 id="dialog-title">${row?'Past installment':'Add installment'}</h2>
+    <label class="field"><span>Date</span><input id="installment-date" type="date" max="${effectiveDate()}" value="${day}"></label>
+    <label class="field"><span>Amount</span><input id="installment-amount" inputmode="decimal" value="${escapeHTML(String(amount))}"><small class="error" id="installment-error"></small></label>
+    <div class="row" style="gap:8px">${row?`<button class="quiet" style="width:auto;margin:0;margin-inline-end:auto" data-action="remove-installment" data-value="${row.date}">Remove</button>`:'<span style="flex:1"></span>'}
+      <button class="quiet" style="width:auto;margin:0" data-action="close-modal">Cancel</button>
+      <button class="primary" style="width:auto;margin:0" data-action="save-installment" data-value="${row?.date||''}">Save</button></div>`);
+  document.getElementById('installment-amount').select();
+}
+
+// Everything that depends on what has been typed so far. Re-rendered on each keystroke.
+function scheduleBelow() {
+  const d=draft(),s=draftSched(),ev=evalDraftSchedule(),ready=schedSheetReady(),isLiab=s.mode==='loanEmi';
+  let html='';
+  if(s.mode==='sip'&&s.pastBy==='list'&&s.installments.length>0&&d.symbol&&sipPricesLoading())html+='<p class="subtle" style="margin:0 0 10px">Getting past prices…</p>';
+  if(ready){
+    const figures=scheduleFigures(ev,d.currency,{rateMode:s.loanInputMode==='rate'}),curve=scheduleCurve(ev,isLiab);
+    if(curve||figures.length)html+=`<div class="sched-preview${isLiab?' is-liab':''}">${curve}${figures.length?figureGrid(figures):''}</div>`;
+    if(ev.kind==='fd'&&ev.matured)html+=`<button type="button" class="secondary" style="margin-top:10px" data-action="renew-fd">Renew from ${longDate(ev.maturityDate)}</button>`;
+  }
+  return html;
+}
+const schedStatus = () => schedSheetReady()?'All required details are ready.':'Complete the required fields with valid values.';
 
 function scheduleBuilderView() {
-  const d=draft(),s=draftSched(),meta=scheduleTypeCopy(state.kind,d.type);
-  if(s.mode==='none')s.mode=meta.defaultMode;
-  const ev=evalDraftSchedule();
-  const isRd=s.mode==='rd';
+  const d=draft(),s=draftSched(),meta=scheduleTypeCopy(state.kind,d.type),ev=evalDraftSchedule(),ready=schedSheetReady();
   return `<header class="app-header has-leading">
     <button class="icon-button" data-action="close-schedule-sheet" aria-label="Back to holding">${icon('back','dir-flip')}</button>
-    <h1 class="header-screen-title" style="font-size:1.05em;margin-inline-end:auto">${escapeHTML(meta.builderTitle)}</h1>
+    <h1 class="header-screen-title" style="font-size:1.05em;margin-inline-end:auto">${meta.title}</h1>
   </header>
   <div class="app-scroll"><div class="page">
-    <p class="app-eyebrow">${escapeHTML(meta.builderEyebrow)}</p>
-    ${renderSchedulePreviewBox(d,ev,{showCurve:true})}
-    ${isRd?field('amount',`Installment amount (${d.currency})`,'e.g. 10000',{number:true,hint:`Paid ${ScheduleEngine.FREQ_LABELS[s.frequency].toLowerCase()}`})
-      :(s.mode==='fd'||s.mode==='loanEmi')?field('amount',s.mode==='loanEmi'?`Outstanding principal (${d.currency})`:`Deposit principal (${d.currency})`,'0.00',{number:true,hint:s.mode==='loanEmi'?'Balance as of the start date below':'Initial one-time deposit amount'}):''}
-    ${renderScheduleInputs(d,s,ev,{includePreview:false,showDepositSwitcher:true})}
-    <button type="button" class="quiet" style="margin-top:4px" data-action="clear-schedule">Remove schedule (use manual value)</button>
+    ${d.type==='bankDeposit'?`<div class="sched-mode-strip" role="group" aria-label="Deposit type">
+      ${[['fd','Fixed deposit (FD)'],['rd','Recurring (RD)']].map(([k,label])=>`<button type="button" data-action="set-sched-mode" data-value="${k}" aria-pressed="${s.mode===k}">${label}</button>`).join('')}</div>`:''}
+    ${scheduleInputs(d,s)}
+    <div data-live="sched-past">${sipPast()}</div>
+    <div data-live="sched-below">${scheduleBelow()}</div>
+    ${state.scheduleBackup?.schedule.mode!=='none'?`<button type="button" class="quiet" style="margin-top:10px" data-action="stop-schedule">Stop schedule, keep today’s value</button>`:''}
   </div></div>
   <footer class="app-footer">
-    <div class="footer-actions">
-      <button type="button" class="primary" data-action="apply-schedule-sheet">Done &middot; Back to ${state.kind}</button>
+    <div class="footer-estimate">
+      <div class="footer-estimate-copy"><span class="label">${meta.isLiab?'Outstanding amount':'Estimated value'}</span><span class="calculation" data-live="sched-caption">${ready?scheduleCaption(ev,d):''}</span></div>
+      <output class="estimated${meta.isLiab?' is-liab':''} tabular num-ltr" data-live="sched-value" aria-live="off">${ready?escapeHTML(estimateValue()):'—'}</output>
     </div>
+    <div class="footer-actions"><button type="button" class="primary" data-action="apply-schedule-sheet"${ready?'':' disabled'}>Apply schedule</button></div>
+    <p class="save-hint" data-live="sched-status">${schedStatus()}</p>
   </footer>`;
 }
 function quoteMatches(query) {
@@ -4376,14 +4341,16 @@ function marketPickerContent() {
 function marketFields() {
   const d=draft(),s=draftSched(),type=d.type,label=type==='crypto'?'Coin or ticker':'Company or Ticker',error=state.errors.symbol;
   const sipOn=draftScheduleActive()&&s.mode==='sip';
-  const qtyHint=sipOn
-    ?'Existing units held (0 allowed for a new SIP)'
+  const included=sipOn&&s.reconciledDate;
+  const qtyHint=included?`Includes SIP installments up to ${longDate(included)}.`
+    :sipOn&&s.listedThrough&&addDaysIso(s.startDate,3)<oldestListed()?'Units from before the oldest listed installment. Use 0 if you had none.'
+    :sipOn?'Units from before this SIP. Use 0 if you had none.'
     :type==='crypto'?'Fractional coins supported (e.g. 0.25)':type==='mutualFund'?'Units held (e.g. 15.5)':'Shares held (e.g. 10)';
   return `<div class="field"><span id="symbol-label">${label}</span>
       <button class="picker" id="field-symbol" type="button" data-action="market-picker" data-entry-step aria-haspopup="dialog"${error?' aria-invalid="true"':''}>${marketPickerContent()}</button>
       <small class="hint">${escapeHTML(marketHelperHint())}</small><small class="error" id="error-symbol">${error||''}</small>
     </div>
-    ${field('quantity',sipOn?'Existing quantity':'Quantity',sipOn?'0':type==='crypto'?'e.g. 0.25':type==='mutualFund'?'e.g. 15':'e.g. 10',{number:true,hint:qtyHint})}
+    ${field('quantity',sipOn?'Existing units':'Quantity',sipOn?'0':type==='crypto'?'e.g. 0.25':type==='mutualFund'?'e.g. 15':'e.g. 10',{number:true,hint:qtyHint})}
     <button class="inline-button" type="button" data-action="fetch" aria-disabled="${state.busy}"${!d.symbol.trim()?' disabled':''}>${icon('refresh')}<span id="fetch-label">${guidedTour.active?'Fetch latest price':state.busy?'Getting example price...':d.quoteAttempted?'Refresh example price':'Fetch example price'}</span></button>
     <div id="quote-feedback">${d.quoteMessage?`<div class="banner${d.price===null?' warning':''}">${icon('info')}<span>${escapeHTML(d.quoteMessage)}</span></div>`:''}</div>
     ${customNameField()}
@@ -4424,19 +4391,18 @@ function metalFields() {
 function detailFields({canvas=false}={}) {
   const d=draft(),s=draftSched(),type=currentType(),flat=state.kind==='liability'||type.mode==='flat';
   const mode=draftScheduleActive()?s.mode:'none';
-  const amountLabel=mode==='fd'?'Deposit principal'
-    :mode==='rd'?`${ScheduleEngine.FREQ_LABELS[s.frequency]||'Monthly'} deposit`
+  const amountLabel=mode==='fd'?'Deposit amount'
+    :mode==='rd'?'Installment'
     :mode==='loanEmi'?'Outstanding principal'
     :(state.kind==='liability'?'Outstanding amount':'Value');
-  const amountHint=mode==='fd'?'Your initial deposit — interest accrues automatically from the deposit date.'
-    :mode==='rd'?`Paid ${(ScheduleEngine.FREQ_LABELS[s.frequency]||'monthly').toLowerCase()} — today’s accrued RD value is computed below.`
-    :mode==='loanEmi'?'Remaining principal as of the start date — reduces automatically with each EMI.'
+  const amountHint=mode==='fd'?'The amount you deposited. Interest is added automatically.'
+    :mode==='rd'?'The amount you pay each time. Today’s value is shown below.'
+    :mode==='loanEmi'?`What you owed on ${longDate(s.startDate)}. Today’s balance is shown below.`
     :(state.kind==='liability'?'The amount you still owe. Zero is allowed.':'Your estimate of its value today. Zero is allowed.');
   let html='';
   if(canvas&&flat) html+=field('amount',amountLabel,'0.00',{number:true,prominent:true,hint:amountHint});
   if(canvas) html+=`<div class="fields-grid" id="holding-start-fields">${typeSelect()}${currencySelect()}</div>`;
   else html+=currencySelect();
-  html+=renderTopModeStripIfModesVariant();
   if(usesExchange()) html+=exchangeSelect();
   if(metals()) return html+metalFields();
   if(!market()) html+=field('name','Name',NAME_EXAMPLES[state.kind][type.id]||'e.g. Emergency fund');
@@ -4483,7 +4449,7 @@ function reviewView() {
   if(market()) rows.push(['Ticker',quoteSymbol()],['Quantity',d.quantity],['Price',d.price===null?'Not available':rawMoney(d.price,d.currency,2)]);
   if(usesExchange()&&activeExchange()) rows.push(['Exchange',activeExchange().label]);
   if(metals()) rows.push(...preciousDetails(d));
-  if(draftScheduleActive()){const ev=evalDraftSchedule();rows.push(['Schedule',scheduleSummaryPillText(d,ev)]);}
+  if(draftScheduleActive()){const ev=evalDraftSchedule();rows.push(['Schedule',scheduleSummary(ev,d.currency)]);}
   if(d.notes.trim()) rows.push(['Notes',d.notes.trim()]);
   return `${editorAppBar()}<div class="app-scroll"><div class="page">
     ${state.variant==='B'?'<div class="progress" aria-label="Step 3 of 3"><span class="done"></span><span class="done"></span><span class="done"></span></div><p class="step-label">03 / 03 &nbsp; A final look</p>':'<p class="app-eyebrow">One last look</p>'}
@@ -4498,97 +4464,46 @@ function reviewView() {
 /* Holding Glance, Saved Summary, SIP Reconcile, & Branded Dialogs */
 function renderGlanceScheduleBox(holding,ev) {
   if(!ev.active||ev.error)return '';
-  const isLiab=ev.kind==='loanEmi';
-  const fmt=v=>state.hidden?'••••':rawMoney(v,holding.currency,0);
-  let title='',statusChip='',statusClass='',metrics=[],prog=ev.progress,startLbl='',endLbl='',extraBtn='';
-  if(ev.kind==='fd'){
-    title='Fixed deposit interest';
-    statusChip=ev.matured?'Matured':ev.upcoming?'Upcoming':`${ev.ratePct}% p.a.`;
-    statusClass=ev.matured?'is-done':ev.upcoming?'is-warm':'';
-    metrics=[
-      ['Principal',fmt(ev.principal)],
-      ['Interest accrued',state.hidden?'••••':`+${rawMoney(ev.interestEarned,holding.currency,0)}`],
-      ['Compounding',ev.compLabel],
-      ev.maturityDate?['Matures '+formatShortDate(ev.maturityDate,{withYear:true,allowToday:false}),fmt(ev.maturityValue)]:['Deposit date',formatShortDate(ev.startDate,{withYear:true,allowToday:false})]
-    ];
-    startLbl=formatShortDate(ev.startDate,{withYear:true,allowToday:false});
-    endLbl=ev.maturityDate?formatShortDate(ev.maturityDate,{withYear:true,allowToday:false}):'Open';
-  }else if(ev.kind==='rd'){
-    title='Recurring deposit';
-    statusChip=ev.matured?'Matured':ev.totalCount?`${ev.completedCount}/${ev.totalCount} paid`:`${ev.completedCount} paid`;
-    statusClass=ev.matured?'is-done':'';
-    metrics=[
-      ['Installment',state.hidden?'••••':`${rawMoney(ev.installment,holding.currency,0)}${ev.freqShort}`],
-      ['Deposited so far',fmt(ev.totalDeposited)],
-      ['Interest accrued',state.hidden?'••••':`+${rawMoney(ev.interestEarned,holding.currency,0)}`],
-      ev.maturityDate?['Matures '+formatShortDate(ev.maturityDate,{withYear:true,allowToday:false}),fmt(ev.maturityValue)]:['Next deposit',ev.nextDate?formatShortDate(ev.nextDate,{withYear:true,allowToday:false}):'—']
-    ];
-    startLbl=formatShortDate(ev.startDate,{withYear:true,allowToday:false});
-    endLbl=ev.maturityDate?formatShortDate(ev.maturityDate,{withYear:true,allowToday:false}):'Ongoing';
-  }else if(ev.kind==='sip'){
-    title='Systematic Investment Plan (SIP)';
-    statusChip=ev.completed?'Completed':state.hidden?'SIP active':`${rawMoney(ev.sipAmount,holding.currency,0)}${ev.freqShort}`;
-    statusClass=ev.completed?'is-done':'';
-    metrics=[
-      ['Base units',state.hidden?'••••':`${ev.baseUnits}`],
-      ['Est. SIP units',state.hidden?'••••':ev.hasPrice?`+${ev.estSipUnits.toFixed(2)} (${ev.pendingCount} SIPs)`:'Quote pending'],
-      ['SIP invested',fmt(ev.sipInvested)],
-      ['Next SIP',ev.completed?'Done':ev.nextDate?formatShortDate(ev.nextDate,{withYear:true,allowToday:false}):'—']
-    ];
-    startLbl=formatShortDate(ev.startDate,{withYear:true,allowToday:false});
-    endLbl=ev.totalCount?`${ev.totalCount} installments`:'Ongoing';
-    extraBtn=`<button type="button" class="secondary" style="margin-top:10px;min-height:42px;font-size:0.76em" data-action="open-reconcile-sip" data-id="${holding.id}">${icon('check')}Reconcile units with broker</button>`;
-  }else if(ev.kind==='loanEmi'){
-    title='EMI repayment schedule';
-    statusChip=ev.paidOff?'Paid off':`${ev.remainingMonths} mo left`;
-    statusClass=ev.paidOff?'is-done':'is-liab';
-    metrics=[
-      ['Monthly EMI',fmt(ev.monthlyEmi)],
-      ['Implied rate',`${ev.impliedRatePct.toFixed(2)}% p.a.`],
-      ['Principal paid down',state.hidden?'••••':`↓ ${rawMoney(ev.principalPaid,holding.currency,0)}`],
-      ['Next EMI split',ev.paidOff?'Cleared':state.hidden?'••••':`${rawMoney(ev.nextPrincipal,holding.currency,0)} prin · ${rawMoney(ev.nextInterest,holding.currency,0)} int`]
-    ];
-    startLbl=`Start · ${fmt(ev.startingPrincipal)}`;
-    endLbl=`Payoff · ${formatShortDate(ev.payoffDate,{withYear:true,allowToday:false})}`;
-  }
+  const isLiab=ev.kind==='loanEmi',done=ev.matured||ev.completed||ev.paidOff;
+  const title={fd:'Fixed deposit',rd:'Recurring deposit',sip:'SIP',loanEmi:'EMI repayment schedule'}[ev.kind];
+  const chip=ev.matured?'Matured':ev.completed?'Completed':ev.paidOff?'Paid off':ev.upcoming?'Upcoming'
+    :ev.kind==='fd'?`${ev.ratePct}% p.a.`:ev.kind==='rd'?paidOf(ev)
+    :ev.kind==='sip'?(state.hidden?ScheduleEngine.FREQ_LABELS[ev.frequency]:perPeriod(ev.sipAmount,holding.currency,ev.frequency)):monthsLeft(ev.remainingMonths);
+  const endDate=ev.maturityDate||ev.payoffDate||ev.endDate;
+  const note=ev.matured?`Matured on ${longDate(ev.maturityDate)}. Edit to renew or record withdrawal.`
+    :ev.paidOff?`Loan balance reached zero on ${longDate(ev.payoffDate)}.`
+    :ev.kind==='sip'&&ev.pendingCount&&state.connection!=='online'?'Some installments use the latest price until their closing price is available.':'';
   return `<div class="sched-glance-box${isLiab?' is-liab':''}">
-    <div class="sched-glance-head">
-      <strong>${escapeHTML(title)}</strong>
-      <span class="sched-status-chip ${statusClass}">${escapeHTML(statusChip)}</span>
-    </div>
-    ${prog!==null?`<div class="sched-progress-wrap">
-      <div class="sched-progress-track"><div class="sched-progress-fill${isLiab?' is-liab':''}" style="width:${Math.round(prog*100)}%"></div></div>
-      <div class="sched-progress-labels tabular"><span>${escapeHTML(startLbl)}</span><span>${Math.round(prog*100)}%</span><span>${escapeHTML(endLbl)}</span></div>
-    </div>`:''}
-    <div class="sched-preview-grid tabular">
-      ${metrics.map(([k,v])=>`<div class="sched-metric"><small>${escapeHTML(k)}</small><strong class="num-ltr">${escapeHTML(v)}</strong></div>`).join('')}
-    </div>
-    ${ev.matured?`<p class="subtle" style="margin:8px 0 0;line-height:1.45">Matured on ${escapeHTML(formatShortDate(ev.maturityDate,{withYear:true,allowToday:false}))}. Edit to renew or record withdrawal.</p>`:''}
-    ${ev.paidOff?`<p class="subtle" style="margin:8px 0 0;line-height:1.45">Loan balance reached zero on ${escapeHTML(formatShortDate(ev.payoffDate,{withYear:true,allowToday:false}))}.</p>`:''}
-    ${extraBtn}
+    <div class="sched-glance-head"><strong>${title}</strong><span class="sched-status-chip${done?' is-done':isLiab?' is-liab':''}">${escapeHTML(chip)}</span></div>
+    ${ev.progress!==null&&endDate?`<div class="sched-progress-track"><div class="sched-progress-fill${isLiab?' is-liab':''}" style="width:${Math.round(ev.progress*100)}%"></div></div>
+      <div class="sched-ends tabular"><span class="num-ltr">${escapeHTML(longDate(ev.startDate))}</span><span class="num-ltr">${escapeHTML(longDate(endDate))}</span></div>`:''}
+    ${figureGrid(scheduleFigures(ev,holding.currency,{details:true,hidden:state.hidden}))}
+    ${note?`<p class="subtle" style="margin:8px 0 0;line-height:1.45">${escapeHTML(note)}</p>`:''}
+    ${ev.kind==='sip'&&!state.hidden?`<button type="button" class="inline-button" style="margin-top:4px" data-action="open-correct-units" data-id="${holding.id}">Correct units</button>`:''}
   </div>`;
 }
 
-function showReconcileSipDialog(id) {
+// Empty while an installment has no price: nobody knows what it bought.
+const countedUnits = ev => ev.hasPrice||!ev.pendingCount?exactUnits(ev.totalEstUnits):'';
+function showCorrectUnitsDialog(id) {
   const h=state.holdings.find(x=>x.id===id);if(!h)return;
-  const ev=evalHolding(h);
-  const suggested=ev.hasPrice?ev.totalEstUnits.toFixed(2):String(h.quantity||0);
-  showDialog(`<p class="app-eyebrow">SIP reconciliation · ${escapeHTML(h.symbol||h.name)}</p>
-    <h2 id="dialog-title">Reconcile actual units</h2>
-    <p class="app-copy">SIP installments estimate units using the latest price. Enter your broker statement's exact total units to lock them in — future SIPs will accrue from ${escapeHTML(formatShortDate(effectiveDate(),{withYear:true,allowToday:false}))}.</p>
+  const ev=evalHolding(h),suggested=countedUnits(ev);
+  showDialog(`<p class="app-eyebrow">${escapeHTML(h.symbol||h.name)}</p>
+    <h2 id="dialog-title">Correct units</h2>
+    <p class="app-copy">${totalUnitsHint(h.schedule)}</p>
     <div class="review-panel" style="padding:8px 14px">
-      <div class="review-line"><dt>Base units</dt><dd class="tabular">${escapeHTML(String(ev.baseUnits))}</dd></div>
-      <div class="review-line"><dt>Est. SIP units (${ev.pendingCount})</dt><dd class="tabular">${ev.hasPrice?`+${ev.estSipUnits.toFixed(2)}`:'—'}</dd></div>
+      <div class="review-line"><dt>Existing units</dt><dd class="tabular">${escapeHTML(exactUnits(ev.baseUnits))}</dd></div>
+      <div class="review-line"><dt>SIP units (${ev.pendingCount})</dt><dd class="tabular">${ev.hasPrice?`+${exactUnits(ev.estSipUnits)}`:'—'}</dd></div>
     </div>
-    <label class="field"><span>Actual total units held</span>
-      <input id="reconcile-units-input" inputmode="decimal" value="${escapeHTML(suggested)}" placeholder="e.g. ${escapeHTML(suggested)}">
-      <small class="error" id="reconcile-units-err"></small>
+    <label class="field"><span>Total units held</span>
+      <input id="correct-units-input" inputmode="decimal" value="${escapeHTML(suggested)}">
+      <small class="error" id="correct-units-err"></small>
     </label>
-    <button class="primary" data-action="confirm-reconcile-sip" data-id="${id}">Save reconciled units</button>
-    <button class="quiet" data-action="holding-details" data-id="${id}">Cancel</button>`);
+    <div class="row" style="justify-content:flex-end;gap:8px"><button class="quiet" style="width:auto;margin:0" data-action="holding-details" data-id="${id}">Cancel</button>
+      <button class="primary" style="width:auto;margin:0" data-action="confirm-correct-units" data-id="${id}">Save</button></div>`);
 }
 
-function holdingGlanceContent(holding,{status,notice='',actions}) {
+function holdingGlanceContent(holding,{status,notice='',action,lesserActions}) {
   const type=(holding.kind==='asset'?ASSETS:LIABILITIES).find(t=>t.id===holding.type);
   const ev=evalHolding(holding);
   const effAmt=effectiveHoldingAmount(holding);
@@ -4597,33 +4512,35 @@ function holdingGlanceContent(holding,{status,notice='',actions}) {
   const secTotal=state.holdings.filter(h=>h.portfolio===holding.portfolio&&h.kind===holding.kind&&h.priced).reduce((s,h)=>s+convertTo(effectiveHoldingAmount(h),h.currency),0);
   const shareRatio=holding.priced&&secTotal>0?convertTo(effAmt,holding.currency)/secTotal:null;
   const provenance=ev.active&&!ev.error
-    ?(ev.kind==='fd'?(ev.matured?'Matured · Fixed deposit':'Auto-accruing · Fixed deposit')
-      :ev.kind==='rd'?(ev.matured?'Matured · Recurring deposit':'Auto-accruing · Recurring deposit')
-      :ev.kind==='sip'?(holding.priced?'Market quote + SIP':'SIP · Quote pending')
-      :(ev.paidOff?'Paid off · Loan EMI':'Amortizing · Loan EMI'))
+    ?(ev.kind==='sip'?`Market quote + SIP${holding.priced?'':' · Price pending'}`:'Calculated from schedule')
     :(type.mode==='market'?(holding.priced?'Market quote · 18m ago':'Quote pending'):(type.mode==='metal'&&!holding.useTotalValue&&!holding.customPrice?'Market quote · 18m ago':'Manual valuation · Saved'));
   const rows=[['Portfolio',holding.portfolio],['Type',type.label],['Currency',holding.currency]];
   if(holding.quoteName&&holding.customName?.trim()) rows.push(['Market listing',holding.quoteName]);
   if(holding.symbol){
-    const qtyDisplay=ev.active&&ev.kind==='sip'&&ev.hasPrice?`${ev.totalEstUnits.toFixed(2)} est. (${ev.baseUnits} base)`:holding.quantity;
+    const bought=ev.active&&ev.kind==='sip'&&ev.hasPrice&&ev.pendingCount>0;
+    const qtyDisplay=bought?`${unitsLabel(ev.totalEstUnits)}${ev.baseUnits>0?` (${unitsLabel(ev.baseUnits)} + ${unitsLabel(ev.estSipUnits)} SIP)`:''}`:holding.quantity;
     rows.push(['Ticker',holding.symbol],['Quantity',state.hidden?'••••':qtyDisplay],['Unit price',holding.priced?val(holding.price):'Pending']);
+    if(bought)rows.push(['Average SIP price',val(ev.avgBuyPrice)]);
   }
   if(type.mode==='metal') rows.push(...preciousDetails(holding,state.hidden));
   if(converted) rows.push([`In ${state.baseCurrency}`,state.hidden?'••••':converted]);
   if(holding.notes) rows.push(['Notes',holding.notes]);
 
-  return `<div class="row between" style="margin-bottom:4px">
-      <span class="badge-pill subtle-pill">${escapeHTML(provenance)}</span>
+  // A schedule makes the details longer than a phone, so its main action stays in reach below them.
+  const pinned=ev.active&&!ev.error;
+  return `<div class="row between">
+      <span class="row" style="gap:8px">${status?`<span class="check-badge${holding.kind==='liability'?' is-liab':''}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span>`:''}<span class="app-eyebrow" style="margin:0">${escapeHTML(status||`${holding.kind} / ${type.label}`)}</span></span>
       <button class="icon-button detail-close" data-action="close-modal" aria-label="Close">${icon('close')}</button>
     </div>
-    ${status?`<div class="row" style="gap:8px;margin-top:4px"><span class="check-badge${holding.kind==='liability'?' is-liab':''}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span><p class="app-eyebrow" style="margin:0">${escapeHTML(status)}</p></div>`:''}
-    <h2 id="dialog-title" style="margin:4px 0 2px">${escapeHTML(holding.name)}</h2>
+    <h2 id="dialog-title" style="margin:2px 0 7px">${escapeHTML(holding.name)}</h2>
+    <span class="badge-pill subtle-pill">${escapeHTML(provenance)}</span>
     <p class="success-value${holding.kind==='liability'?' is-liab':''} tabular num-ltr" style="${holding.kind==='liability'?'color:var(--neg)':''}">${holding.priced?escapeHTML(val(effAmt)):'Price pending'}</p>
     ${shareRatio!==null&&!state.hidden?`<div style="margin:8px 0 12px"><div class="row between subtle"><span>Share of ${holding.kind==='asset'?'assets':'liabilities'}</span><strong class="tabular">${pct1(shareRatio)}</strong></div><div class="share-bar-track"><div class="share-bar-fill" style="width:${Math.min(100,shareRatio*100)}%;${holding.kind==='liability'?'background:var(--neg)':''}"></div></div></div>`:''}
     ${renderGlanceScheduleBox(holding,ev)}
     <dl class="review-panel">${rows.map(([l,tx])=>`<div class="review-line"><dt>${l}</dt><dd>${escapeHTML(tx)}</dd></div>`).join('')}</dl>
     ${notice}
-    <div style="display:grid;gap:8px;margin-top:12px">${actions}</div>`;
+    <div style="display:grid;gap:8px;margin-top:12px">${pinned?'':action}${lesserActions}</div>
+    ${pinned?`<div class="dialog-pinned">${action}</div>`:''}`;
 }
 
 function showOkanzoAboutDialog() {
@@ -4965,7 +4882,7 @@ function render(keepScroll=false) {
   trendRegistry.clear();
   activeTrendScrub=null;
   const app=document.getElementById('app');
-  const viewKey=state.screen==='editor'?(state.scheduleSheetOpen?'editor:sheet':`editor:${state.uxVariant}:${state.variant}:${state.phase}:${state.kind}`):state.screen==='settings'?`settings:${state.settingsSection||'root'}`:state.screen;
+  const viewKey=state.screen==='editor'?(state.scheduleSheetOpen?'editor:sheet':`editor:${state.variant}:${state.phase}:${state.kind}`):state.screen==='settings'?`settings:${state.settingsSection||'root'}`:state.screen;
   const changedView=app.dataset.view!==viewKey;
   app.classList.remove('enter-view','enter-forward','enter-back');
   if(changedView){
@@ -5026,15 +4943,25 @@ function render(keepScroll=false) {
 function updateLive() {
   document.querySelectorAll('[data-live="amount"]').forEach(n=>{n.textContent=estimateValue();});
   document.querySelectorAll('[data-live="calculation"]').forEach(n=>{n.innerHTML=calculation();});
-  const ev=evalDraftSchedule();
-  document.querySelectorAll('[data-live="sched-preview"]').forEach(box=>{
-    const showCurve=box.classList.contains('sched-builder-hero');
-    box.outerHTML=renderSchedulePreviewBox(draft(),ev,{showCurve});
-  });
-  document.querySelectorAll('[data-live="loan-derived"]').forEach(el=>{
-    const s=draftSched(),d=draft();
-    el.textContent=ev.active&&!ev.error?(s.loanInputMode==='rate'?rawMoney(ev.monthlyEmi,d.currency,0):`${ev.impliedRatePct.toFixed(2)}%`):'—';
-  });
+  const summary=draftScheduleActive()&&document.querySelector('[data-live="sched-summary"]');
+  if(summary){const ev=evalDraftSchedule();summary.textContent=scheduleSummary(ev,draft().currency);summary.style.color=ev.message?'var(--danger)':'';}
+  if(state.scheduleSheetOpen){
+    const ready=schedSheetReady(),errors=schedSheetErrors(),live=key=>document.querySelector(`[data-live="${key}"]`);
+    live('sched-below').innerHTML=scheduleBelow();
+    // Never under the fingers of someone typing in it.
+    if(!live('sched-past').contains(document.activeElement))live('sched-past').innerHTML=sipPast();
+    live('sched-caption').textContent=ready?scheduleCaption(evalDraftSchedule(),draft()):'';
+    live('sched-value').textContent=ready?estimateValue():'—';
+    live('sched-status').textContent=schedStatus();
+    document.querySelector('[data-action="apply-schedule-sheet"]').disabled=!ready;
+    document.querySelectorAll('[id^="error-sched-"]').forEach(el=>{
+      const prop=el.id.slice('error-sched-'.length),box=document.getElementById('box-sched-'+prop);
+      el.textContent=errors[prop]||'';
+      if(errors[prop])box.dataset.invalid='true';else delete box.dataset.invalid;
+    });
+    exposeState();
+    return;
+  }
   const invalid=Object.keys(draftErrors()).length>0;
   document.querySelectorAll('#app [data-action="save"],#app [data-action="review"]').forEach(b=>{b.disabled=state.busy||invalid;});
   const saveHelp=document.getElementById('save-help');if(saveHelp)saveHelp.textContent=saveHint(invalid);
@@ -5187,10 +5114,11 @@ function invalidateQuote() {
 }
 function changeType(value) {
   if(value===draft().type)return;
+  const sameSchedule=[['stock','mutualFund'],['loan','mortgage']].some(pair=>pair.includes(draft().type)&&pair.includes(value));
+  if(!sameSchedule)stopDraftSchedule();
   const prevM=market(),prevMet=metals();invalidateQuote();draft().type=value;
   if(prevM||market()){draft().symbol='';draft().customName='';draft().customNameOpen=false;}
   if(prevMet||metals()){draft().metal='';draft().purity='';draft().quantity='';draft().amount='';draft().pricePerGram='';draft().customPrice=false;draft().useTotalValue=false;}
-  draft().schedule=defaultScheduleDraft(state.todayDate);
   state.scheduleSheetOpen=false;
   state.errors={};draft().dirty=true;
 }
@@ -5202,13 +5130,6 @@ function begin(kind,type,clear=false,material='') {
   state.screen='editor';state.phase=state.variant==='B'?'type':'details';
   state.errors={};state.message='';render();focusEditorStart();
 }
-function switchUxVariant(value) {
-  if(!Object.hasOwn(UX_VARIANTS,value))return;
-  state.uxVariant=value;
-  if(value!=='sheet')state.scheduleSheetOpen=false;
-  syncUrl();render(true);
-  announce(`Switched to ${UX_VARIANTS[value].num}. ${UX_VARIANTS[value].name}. Draft preserved.`);
-}
 function switchVariant(value) {
   if(!Object.hasOwn(CONCEPTS,value))return;
   state.request++;state.busy=false;state.addOpen=false;state.variant=value;
@@ -5217,7 +5138,7 @@ function switchVariant(value) {
 }
 function syncUrl() {
   const url=new URL(location.href);
-  url.searchParams.set('ux',state.uxVariant);
+  url.searchParams.delete('ux');
   url.searchParams.set('variant',state.variant);
   url.searchParams.set('style',state.style);
   url.searchParams.set('mode',state.mode);
@@ -5234,70 +5155,74 @@ function syncUrl() {
   history.replaceState(null,'',url);
 }
 
+const roundedMoney = value => String(Math.round(value*100)/100);
+
+function openScheduleSheet() {
+  const d=draft(),s=draftSched();
+  state.scheduleBackup={schedule:structuredClone(s),amount:d.amount,quantity:d.quantity,dirty:d.dirty};
+  const isNew=s.mode==='none';
+  if(isNew)s.mode=scheduleTypeCopy(state.kind,d.type).defaultMode;
+  if(s.mode==='sip')loadSipPast(isNew);
+  s.principal=s.mode==='rd'?'':d.amount;
+  s.installmentAmount=s.mode==='rd'?d.amount:'';
+  state.scheduleBaseline=JSON.stringify(s);
+  state.loanSwitch=null;
+  state.scheduleSheetOpen=true;render();
+}
+function discardScheduleEdits() {
+  const d=draft(),b=state.scheduleBackup;
+  Object.assign(d,{schedule:b.schedule,amount:b.amount,quantity:b.quantity,dirty:b.dirty});
+  state.scheduleSheetOpen=false;closeDialog();render(true);
+}
+// Stopping keeps the value the schedule had reached; only the terms go away.
+function stopDraftSchedule() {
+  const d=draft(),ev=evalDraftSchedule();
+  if(!ev.active)return;
+  if(ev.kind==='sip')d.quantity=String(Math.round(ev.totalEstUnits*10000)/10000);
+  else if(!ev.error)d.amount=roundedMoney(ev.currentValue);
+  d.schedule=defaultScheduleDraft(state.todayDate);d.dirty=true;
+}
+
 function openGuidedScenario86(name) {
   closeDialog();
-  state.scheduleSheetOpen=false;
-  state.request++;state.busy=false;state.addOpen=false;state.errors={};state.message='';
-  if(name==='glance-fd'){
-    state.screen='home';state.homeTab='asset';state.expanded[groupKey('asset','bankDeposit')]=true;render();
-    holdingDetails(8);return;
-  }
-  if(name==='glance-loan'){
-    state.screen='home';state.homeTab='liability';state.expanded[groupKey('liability','mortgage')]=true;render();
-    holdingDetails(4);return;
-  }
-  if(name==='reconcile'){
-    state.screen='home';state.homeTab='asset';state.expanded[groupKey('asset','mutualFund')]=true;render();
-    showReconcileSipDialog(11);return;
-  }
-  if(name==='manual'){
-    state.kind='asset';
-    state.drafts.asset={...initialDraft('asset','INR',state.todayDate),type:'bankDeposit',name:'Emergency savings',amount:'180000',dirty:true};
-    state.screen='editor';state.phase='details';render();return;
-  }
-  if(name==='fd'){
-    state.kind='asset';
-    const d=initialDraft('asset','INR',state.todayDate);
-    Object.assign(d,{type:'bankDeposit',name:'SBI 2-Year Fixed Deposit',amount:'400000',dirty:true,
-      schedule:{...defaultScheduleDraft(state.todayDate),mode:'fd',open:true,startDate:'2026-03-09',ratePct:'7.1',durationValue:'24',durationUnit:'months',compounding:'quarterly'}});
-    state.drafts.asset=d;state.screen='editor';state.phase='details';render();return;
-  }
-  if(name==='rd'){
-    state.kind='asset';
-    const d=initialDraft('asset','INR',state.todayDate);
-    Object.assign(d,{type:'bankDeposit',name:'Monthly Vacation RD',amount:'15000',dirty:true,
-      schedule:{...defaultScheduleDraft(state.todayDate),mode:'rd',open:true,installmentAmount:'15000',frequency:'monthly',startDate:'2026-01-01',ratePct:'6.8',durationValue:'24',durationUnit:'months',compounding:'quarterly'}});
-    state.drafts.asset=d;state.screen='editor';state.phase='details';render();return;
-  }
-  if(name==='fund-sip'){
-    state.kind='asset';
-    const d=initialDraft('asset','INR',state.todayDate);
-    Object.assign(d,{type:'mutualFund',exchange:'nse',symbol:'NIFTYBEES.NS',quoteName:'Nippon India ETF Nifty 50 BeES',currency:'INR',quantity:'0',price:274.5,quoteAttempted:true,dirty:true,
-      schedule:{...defaultScheduleDraft(state.todayDate),mode:'sip',open:true,sipAmount:'12000',frequency:'monthly',startDate:'2026-05-05',sipDurationValue:'60',sipDurationUnit:'months'}});
-    state.drafts.asset=d;state.screen='editor';state.phase='details';render();return;
-  }
-  if(name==='stock-sip'){
-    state.kind='asset';
-    const d=initialDraft('asset','INR',state.todayDate);
-    Object.assign(d,{type:'stock',exchange:'nse',symbol:'RELIANCE.NS',quoteName:'Reliance Industries (NSE)',currency:'INR',quantity:'25',price:1344.2,quoteAttempted:true,dirty:true,
-      schedule:{...defaultScheduleDraft(state.todayDate),mode:'sip',open:true,sipAmount:'20000',frequency:'monthly',startDate:'2026-07-05',sipDurationValue:'',sipDurationUnit:'months'}});
-    state.drafts.asset=d;state.screen='editor';state.phase='details';render();return;
-  }
-  if(name==='loan-emi'){
-    state.kind='liability';
-    const d=initialDraft('liability','INR',state.todayDate);
-    Object.assign(d,{type:'loan',name:'Education loan',amount:'1200000',dirty:true,
-      schedule:{...defaultScheduleDraft(state.todayDate),mode:'loanEmi',open:true,loanInputMode:'emi',emi:'18500',tenureValue:'84',tenureUnit:'months',startDate:'2026-04-05'}});
-    state.drafts.liability=d;state.screen='editor';state.phase='details';render();return;
-  }
-  if(name==='edge-underpay'){
-    state.kind='liability';
-    const d=initialDraft('liability','INR',state.todayDate);
-    Object.assign(d,{type:'loan',name:'Under-paying EMI test',amount:'1000000',dirty:true,
-      schedule:{...defaultScheduleDraft(state.todayDate),mode:'loanEmi',open:true,loanInputMode:'emi',emi:'5000',tenureValue:'60',tenureUnit:'months',startDate:'2026-06-05'}});
-    state.drafts.liability=d;state.screen='editor';state.phase='details';
-    state.errors=draftErrors();render();return;
-  }
+  Object.assign(state,{scheduleSheetOpen:false,busy:false,addOpen:false,errors:{},message:''});state.request++;
+  const newDraft=(kind,values,schedule,sheet=true)=>{
+    state.kind=kind;
+    state.drafts[kind]={...initialDraft(kind,'INR',state.todayDate),...values,dirty:true};
+    Object.assign(state.drafts[kind].schedule,schedule);
+    state.screen='editor';state.phase='details';
+    if(sheet)openScheduleSheet();else render();
+  };
+  const glance=(kind,type,id)=>{state.screen='home';state.homeTab=kind;state.expanded[groupKey(kind,type)]=true;render();holdingDetails(id);};
+  const editSaved=id=>{editHolding(id);openScheduleSheet();};
+  const fund={type:'mutualFund',exchange:'nse',symbol:'NIFTYBEES.NS',quoteName:'Nippon India ETF Nifty 50 BeES',currency:'INR',price:274.5,quoteAttempted:true};
+  ({
+    'glance-fd':()=>glance('asset','bankDeposit',8),
+    'glance-rd':()=>glance('asset','bankDeposit',13),
+    'glance-sip':()=>glance('asset','mutualFund',11),
+    'glance-loan':()=>glance('liability','mortgage',4),
+    'correct-units':()=>{glance('asset','mutualFund',11);showCorrectUnitsDialog(11);},
+    manual:()=>newDraft('asset',{type:'bankDeposit',name:'Emergency savings',amount:'180000'},{},false),
+    empty:()=>newDraft('asset',{type:'bankDeposit',name:'New deposit'},{}),
+    fd:()=>newDraft('asset',{type:'bankDeposit',name:'SBI 2-year deposit',amount:'400000'},{mode:'fd',startDate:'2026-03-09',ratePct:'7.1',durationValue:'24'}),
+    rd:()=>newDraft('asset',{type:'bankDeposit',name:'Holiday deposit',amount:'15000'},{mode:'rd',startDate:'2026-01-01',ratePct:'6.8',durationValue:'24'}),
+    'fund-sip':()=>{newDraft('asset',{...fund,quantity:''},{});draftSched().sipAmount='12000';render();},
+    'sip-existing':()=>{newDraft('asset',{...fund,quantity:''},{});Object.assign(draftSched(),{sipAmount:'15000',startDate:'2026-04-05'});render();},
+    'sip-list':()=>{
+      newDraft('asset',{...fund,quantity:''},{});
+      const s=draftSched();
+      Object.assign(s,{sipAmount:'15000',startDate:'2026-04-05',pastBy:'list'});
+      // One was skipped and one was larger, which no schedule can know.
+      s.installments=ScheduleEngine.scheduledSipDates(draftSip().sip,effectiveDate()).filter(date=>date!=='2026-08-05')
+        .map(date=>({date,amount:date==='2026-10-05'?25000:15000}));
+      render();
+    },
+    'raise-sip':()=>{editSaved(7);draftSched().sipAmount='400';render();},
+    'loan-emi':()=>newDraft('liability',{type:'loan',name:'Education loan',amount:'1200000'},{mode:'loanEmi',emi:'18500',tenureValue:'84',startDate:'2026-04-05'}),
+    'low-emi':()=>newDraft('liability',{type:'loan',name:'Personal loan',amount:'1000000'},{mode:'loanEmi',emi:'5000',tenureValue:'60',startDate:'2026-06-05'}),
+    renew:()=>{state.simMonths=24;editSaved(8);},
+    stop:()=>editSaved(13)
+  })[name]?.();
 }
 
 function draftErrors() {
@@ -5327,24 +5252,9 @@ function draftErrors() {
     }
   }
   if(schedOn){
-    if(!ScheduleEngine.parseIso(s.startDate))errors.schedStartDate='Enter a valid date.';
-    if(s.mode==='fd'||s.mode==='rd'){
-      if(!numeric(s.ratePct)||Number(s.ratePct)>100)errors.schedRate='Enter rate between 0 and 100% p.a.';
-      if(s.mode==='rd'&&!positiveDecimal(s.durationValue))errors.schedDuration='Enter a positive duration.';
-      else if(s.durationValue.trim()!==''&&!positiveDecimal(s.durationValue))errors.schedDuration='Enter a positive duration or leave blank.';
-    }else if(s.mode==='sip'){
-      if(!positiveDecimal(s.sipAmount))errors.schedSipAmount='Enter a positive SIP amount.';
-      if(s.sipDurationValue.trim()!==''&&!positiveDecimal(s.sipDurationValue))errors.schedDuration='Enter a positive duration or leave blank.';
-    }else if(s.mode==='loanEmi'){
-      if(!positiveDecimal(s.tenureValue))errors.schedTenure='Enter remaining tenure.';
-      if(s.loanInputMode==='rate'){
-        if(!numeric(s.loanRatePct)||Number(s.loanRatePct)>100)errors.schedLoanRate='Enter rate between 0 and 100% p.a.';
-      }else{
-        if(!positiveDecimal(s.emi))errors.schedEmi='Enter a positive monthly EMI.';
-      }
-      const ev=evalDraftSchedule();
-      if(ev.error&&(ev.error==='underpaying'||ev.error==='extreme'))errors.schedEmi=ev.message;
-    }
+    const ev=evalDraftSchedule();
+    if(ev.error)errors.schedule=ev.message||'Complete the schedule.';
+    else if(usesAmount()&&!positiveDecimal(d.amount))errors.amount='Enter an amount greater than 0';
   }
   if(!Number.isFinite(amount())||amount()>MAX_PRECISE_AMOUNT)errors[usesAmount()?'amount':'quantity']='Total value exceeds safe numeric precision.';
   return errors;
@@ -5401,9 +5311,9 @@ function buildPersistedSchedule(d) {
   const s=d.schedule;
   if(!s||!s.mode||s.mode==='none'||!ScheduleEngine.supportsSchedule(state.kind,d.type))return undefined;
   if(s.mode==='fd')return {mode:'fd',startDate:s.startDate,ratePct:Number(s.ratePct)||0,durationValue:s.durationValue?Number(s.durationValue):'',durationUnit:s.durationUnit||'months',compounding:s.compounding||'quarterly'};
-  if(s.mode==='rd')return {mode:'rd',installmentAmount:Number(d.amount)||0,frequency:s.frequency||'monthly',startDate:s.startDate,ratePct:Number(s.ratePct)||0,durationValue:Number(s.durationValue)||12,durationUnit:s.durationUnit||'months',compounding:s.compounding||'quarterly'};
-  if(s.mode==='sip')return {mode:'sip',sipAmount:Number(s.sipAmount)||0,frequency:s.frequency||'monthly',startDate:s.startDate,durationValue:s.sipDurationValue?Number(s.sipDurationValue):'',durationUnit:s.sipDurationUnit||'months',...(s.reconciledDate?{reconciledDate:s.reconciledDate}:{})};
-  if(s.mode==='loanEmi')return {mode:'loanEmi',inputMode:s.loanInputMode||'emi',emi:Number(s.emi)||0,ratePct:Number(s.loanRatePct)||0,tenureValue:Number(s.tenureValue)||12,tenureUnit:s.tenureUnit||'months',startDate:s.startDate};
+  if(s.mode==='rd')return {mode:'rd',installmentAmount:Number(d.amount)||0,frequency:s.frequency||'monthly',startDate:s.startDate,ratePct:Number(s.ratePct)||0,durationValue:Number(s.durationValue),durationUnit:s.durationUnit||'months',compounding:s.compounding||'quarterly'};
+  if(s.mode==='sip')return {mode:'sip',sipAmount:Number(s.sipAmount)||0,frequency:s.frequency||'monthly',startDate:s.startDate,durationValue:s.sipDurationValue?Number(s.sipDurationValue):'',durationUnit:s.sipDurationUnit||'months',installments:s.installments,...(s.reconciledDate?{reconciledDate:s.reconciledDate}:{}),...(s.listedThrough?{listedThrough:s.listedThrough}:{})};
+  if(s.mode==='loanEmi')return {mode:'loanEmi',inputMode:s.loanInputMode||'emi',emi:Number(s.emi)||0,ratePct:Number(s.loanRatePct)||0,tenureValue:Number(s.tenureValue),tenureUnit:s.tenureUnit||'months',startDate:s.startDate};
   return undefined;
 }
 
@@ -5412,21 +5322,16 @@ function scheduleToDraft(h) {
   const s=h.schedule;
   if(!s||!s.mode||s.mode==='none')return base;
   return {
-    ...base,mode:s.mode,open:true,startDate:s.startDate||state.todayDate,
-    ratePct:s.ratePct!==undefined?String(s.ratePct):base.ratePct,
-    durationValue:s.durationValue!==undefined&&s.durationValue!==''?String(s.durationValue):'',
-    durationUnit:s.durationUnit||'months',compounding:s.compounding||'quarterly',
-    frequency:s.frequency||'monthly',
-    installmentAmount:s.installmentAmount!==undefined?String(s.installmentAmount):'',
+    ...base,mode:s.mode,startDate:s.startDate||state.todayDate,
+    ratePct:s.ratePct!==undefined?String(s.ratePct):'',
+    durationValue:s.mode!=='sip'&&s.durationValue?String(s.durationValue):'',durationUnit:s.durationUnit||'months',
+    compounding:s.compounding||'quarterly',frequency:s.frequency||'monthly',
     sipAmount:s.sipAmount!==undefined?String(s.sipAmount):'',
-    sipDurationValue:s.mode==='sip'&&s.durationValue!==undefined&&s.durationValue!==''?String(s.durationValue):'',
-    sipDurationUnit:s.mode==='sip'?(s.durationUnit||'months'):'months',
-    reconciledDate:s.reconciledDate||'',
-    loanInputMode:s.inputMode||'emi',
-    emi:s.emi!==undefined&&s.emi!==0?String(s.emi):'',
-    loanRatePct:s.ratePct!==undefined?String(s.ratePct):base.loanRatePct,
-    tenureValue:s.tenureValue!==undefined?String(s.tenureValue):base.tenureValue,
-    tenureUnit:s.tenureUnit||'months'
+    sipDurationValue:s.mode==='sip'&&s.durationValue?String(s.durationValue):'',sipDurationUnit:s.mode==='sip'?(s.durationUnit||'months'):'months',
+    reconciledDate:s.reconciledDate||'',listedThrough:s.listedThrough||'',installments:structuredClone(s.installments||[]),
+    loanInputMode:s.inputMode||'emi',emi:s.emi?String(s.emi):'',
+    loanRatePct:s.mode==='loanEmi'&&s.ratePct?String(s.ratePct):'',
+    tenureValue:s.tenureValue?String(s.tenureValue):'',tenureUnit:s.tenureUnit||'months'
   };
 }
 
@@ -5462,8 +5367,8 @@ function showSavedSummary() {
   showDialog(holdingGlanceContent(holding,{
     status:`${holding.kind==='asset'?'Asset':'Liability'} ${change}`,
     notice:holding.priced?'':`<div class="banner warning">${icon('info')}<span><strong>Saved without a latest price.</strong>Excluded from net worth until refreshed.</span></div>`,
-    actions:`<button class="primary" data-action="close-modal">Back to portfolio</button>
-      <button class="secondary" data-action="add-another">${icon('plus')}Add another holding</button>
+    action:'<button class="primary" data-action="close-modal">Back to portfolio</button>',
+    lesserActions:`<button class="secondary" data-action="add-another">${icon('plus')}Add another holding</button>
       <button class="quiet" data-action="undo">Undo this ${change==='updated'?'update':'addition'}</button>`
   }));
 }
@@ -5471,8 +5376,8 @@ function showSavedSummary() {
 function holdingDetails(id) {
   const holding=state.holdings.find(h=>h.id===id);if(!holding)return;
   showDialog(holdingGlanceContent(holding,{
-    actions:`<button class="primary" data-action="edit-holding" data-id="${id}">Edit ${holding.kind}</button>
-      <button class="secondary danger-button" data-action="request-delete" data-id="${id}">Delete ${holding.kind}</button>`
+    action:`<button class="primary" data-action="edit-holding" data-id="${id}">Edit ${holding.kind}</button>`,
+    lesserActions:`<button class="secondary danger-button" data-action="request-delete" data-id="${id}">Delete ${holding.kind}</button>`
   }));
 }
 
@@ -5611,75 +5516,79 @@ document.addEventListener('click',event=>{
   const btn=event.target.closest('[data-action]');if(!btn||btn.disabled)return;
   const action=btn.dataset.action,value=btn.dataset.value;
 
-  if(action==='ux-variant')switchUxVariant(value);
-  else if(action==='previous-ux'||action==='next-ux'){const k=Object.keys(UX_VARIANTS),i=k.indexOf(state.uxVariant);switchUxVariant(k[(i+(action==='next-ux'?1:k.length-1))%k.length]);}
-  else if(action==='set-sim-months'){state.simMonths=Math.max(0,Math.min(48,Number(value)||0));render(true);announce(`Simulated date set to ${formatShortDate(effectiveDate(),{withYear:true,allowToday:false})}.`);}
+  if(action==='set-sim-months'){state.simMonths=Math.max(0,Math.min(48,Number(value)||0));render(true);announce(`Simulated date set to ${formatShortDate(effectiveDate(),{withYear:true,allowToday:false})}.`);}
   else if(action==='s86')openGuidedScenario86(value);
-  else if(action==='toggle-sched-disclosure'){
-    const s=draftSched(),meta=scheduleTypeCopy(state.kind,draft().type);
-    if(s.open){s.open=false;}
-    else{
-      s.open=true;
-      if(s.mode==='none')s.mode=meta.defaultMode;
-      if(s.mode==='rd'&&draft().amount&&!s.installmentAmount)s.installmentAmount=draft().amount;
-      if(s.mode==='loanEmi'&&!s.emi&&Number(draft().amount)>0){
-        const est=ScheduleEngine.computeEmiFromRate(Number(draft().amount),8.5,ScheduleEngine.toMonths(s.tenureValue,s.tenureUnit)||120);
-        if(est)s.emi=String(Math.round(est));
-      }
-    }
-    draft().dirty=true;state.errors={};render(true);
+  else if(action==='open-schedule-sheet')openScheduleSheet();
+  else if(action==='close-schedule-sheet'){
+    if(JSON.stringify(draftSched())===state.scheduleBaseline)discardScheduleEdits();
+    else showDialog(`<h2 id="dialog-title">Discard changes?</h2><p class="app-copy">This schedule has not been applied.</p>
+      <button class="primary" data-action="close-modal">Keep editing</button><button class="quiet" data-action="discard-schedule-edits">Discard</button>`);
   }
-  else if(action==='open-schedule-sheet'){
-    const s=draftSched(),meta=scheduleTypeCopy(state.kind,draft().type);
-    if(s.mode==='none')s.mode=meta.defaultMode;
-    if(s.mode==='rd'&&draft().amount&&!s.installmentAmount)s.installmentAmount=draft().amount;
-    state.scheduleSheetOpen=true;draft().dirty=true;render();
-  }
-  else if(action==='close-schedule-sheet'||action==='apply-schedule-sheet'){
-    state.scheduleSheetOpen=false;state.errors={};render(true);
-  }
-  else if(action==='clear-schedule'){
-    const d=draft();
-    d.schedule=defaultScheduleDraft(state.todayDate);
-    state.scheduleSheetOpen=false;d.dirty=true;state.errors={};render(true);
-    announce('Schedule removed; holding uses manual value.');
-  }
-  else if(action==='set-sched-mode'){
+  else if(action==='discard-schedule-edits')discardScheduleEdits();
+  else if(action==='apply-schedule-sheet'){
     const d=draft(),s=draftSched();
-    s.mode=value;s.open=value!=='none';
-    if(value==='rd'&&d.amount&&!s.installmentAmount)s.installmentAmount=d.amount;
-    if(value==='sip'&&!s.sipAmount)s.sipAmount='10000';
-    if(value==='loanEmi'&&!s.emi&&Number(d.amount)>0){
-      const est=ScheduleEngine.computeEmiFromRate(Number(d.amount),8.5,ScheduleEngine.toMonths(s.tenureValue,s.tenureUnit)||120);
-      if(est)s.emi=String(Math.round(est));
-    }
-    d.dirty=true;state.errors={};render(true);
+    if(!schedSheetReady())return;
+    if(s.mode==='sip'){
+      const {quantity,sip}=draftSip();
+      d.quantity=String(quantity);
+      Object.assign(s,{reconciledDate:sip.reconciledDate||'',listedThrough:sip.listedThrough||''});
+    }else d.amount=s.mode==='rd'?s.installmentAmount:s.principal;
+    state.scheduleSheetOpen=false;d.dirty=true;state.errors={};render(true);
   }
+  else if(action==='stop-schedule'){
+    discardScheduleEdits();stopDraftSchedule();render(true);
+    announce('Schedule stopped. Today’s value is kept.');
+  }
+  else if(action==='renew-fd'){
+    const s=draftSched(),ev=evalDraftSchedule();
+    s.principal=roundedMoney(ev.maturityValue);s.startDate=ev.maturityDate;render(true);
+  }
+  else if(action==='add-installment')showInstallmentDialog();
+  else if(action==='edit-installment')showInstallmentDialog(value);
+  else if(action==='save-installment'){
+    const s=draftSched(),date=document.getElementById('installment-date').value,amount=document.getElementById('installment-amount').value.trim();
+    const error=!positiveDecimal(amount)?'Enter an amount greater than 0':!date||date>effectiveDate()?'Choose a date up to today'
+      :date!==value&&s.installments.some(x=>x.date===date)?'This date is already on the list.':'';
+    if(error){document.getElementById('installment-error').textContent=error;return;}
+    s.installments=[...s.installments.filter(x=>x.date!==value),{date,amount:Number(amount)}];
+    if(value&&value===state.existingFor&&date<value)state.existingFor=date; // the same one, only a bit earlier
+    state.removedInstallments=null;closeDialog();render(true);
+  }
+  else if(action==='remove-installment'){const s=draftSched();s.installments=s.installments.filter(x=>x.date!==value);closeDialog();render(true);}
+  else if(action==='remove-installments'){const s=draftSched();state.removedInstallments=s.installments;s.installments=[];state.allInstallments=false;render(true);}
+  else if(action==='restore-installments'){draftSched().installments=state.removedInstallments;state.removedInstallments=null;render(true);}
+  else if(action==='show-all-installments'){state.allInstallments=true;render(true);}
+  else if(action==='add-scheduled-installments'){
+    const s=draftSched();
+    s.installments=[...s.installments,...unlistedDates().map(date=>({date,amount:Number(s.sipAmount)}))];
+    state.removedInstallments=null;render(true);
+  }
+  else if(action==='retry-sip-prices')announce('Still offline. Using the latest price for now.');
+  else if(action==='set-sched-mode'){draftSched().mode=value;render(true);}
   else if(action==='set-sched-prop'){
     const prop=btn.dataset.prop,s=draftSched();
-    if(prop){
-      if(prop==='loanInputMode'&&value==='rate'&&s.loanInputMode==='emi'){
-        const ev=evalDraftSchedule();
-        if(ev.active&&!ev.error&&Number.isFinite(ev.impliedRatePct))s.loanRatePct=ev.impliedRatePct.toFixed(2);
-      }else if(prop==='loanInputMode'&&value==='emi'&&s.loanInputMode==='rate'){
-        const ev=evalDraftSchedule();
-        if(ev.active&&!ev.error&&Number.isFinite(ev.monthlyEmi))s.emi=String(Math.round(ev.monthlyEmi));
-      }
-      s[prop]=value;draft().dirty=true;state.errors={};render(true);
+    if(prop==='loanInputMode'&&value!==s.loanInputMode){
+      const ev=evalDraftSchedule(),{emi,loanRatePct}=s,entries=()=>JSON.stringify([s.emi,s.loanRatePct,s.principal,s.startDate,s.tenureValue,s.tenureUnit]);
+      if(state.loanSwitch?.entries===entries())Object.assign(s,state.loanSwitch.undo);
+      else if(value==='rate')s.loanRatePct=ev.error?'':ev.impliedRatePct.toFixed(2);
+      else s.emi=ev.error?'':String(Math.ceil(ev.monthlyEmi*100-1e-9)/100);
+      state.loanSwitch={entries:entries(),undo:{emi,loanRatePct}};
     }
+    s[prop]=value;
+    if(prop==='pastBy')growTotal();
+    render(true);
   }
-  else if(action==='open-reconcile-sip'){showReconcileSipDialog(Number(btn.dataset.id));}
-  else if(action==='confirm-reconcile-sip'){
-    const id=Number(btn.dataset.id),h=state.holdings.find(x=>x.id===id);
-    const raw=(document.getElementById('reconcile-units-input')?.value||'').trim();
-    const err=document.getElementById('reconcile-units-err');
-    if(!h)return;
-    if(!numeric(raw)){if(err)err.textContent='Enter a valid non-negative number of units.';return;}
-    h.quantity=raw;
-    if(h.priced&&h.price)h.amount=Math.round(Number(raw)*h.price*100)/100;
-    if(h.schedule)h.schedule.reconciledDate=effectiveDate();
+  else if(action==='open-correct-units')showCorrectUnitsDialog(Number(btn.dataset.id));
+  else if(action==='confirm-correct-units'){
+    const h=state.holdings.find(x=>x.id===Number(btn.dataset.id)),raw=document.getElementById('correct-units-input').value.trim();
+    if(raw&&raw===countedUnits(evalHolding(h))){holdingDetails(h.id);return;}
+    if(!numeric(raw)){document.getElementById('correct-units-err').textContent='Enter a valid non-negative number of units';return;}
+    // What the installments paid so far stays on record, in case the user goes back to the list.
+    const paid=ScheduleEngine.countedInstallments(h.schedule,effectiveDate()),known=new Set(paid.map(x=>x.date));
+    h.schedule.installments=[...(h.schedule.installments||[]).filter(x=>!known.has(x.date)),...paid];
+    h.quantity=raw;h.schedule.reconciledDate=effectiveDate();
     upsertTodaySnapshot(h.portfolio);
-    closeDialog();state.message=`Reconciled ${h.name} to ${raw} units as of ${formatShortDate(effectiveDate(),{withYear:true,allowToday:false})}.`;
+    closeDialog();state.message=`Updated ${h.name} to ${raw} units.`;
     render(true);announce(state.message);
   }
   else if(action==='variant')switchVariant(value);
@@ -5771,7 +5680,7 @@ document.addEventListener('click',event=>{
     const sample=state.holdings.find(h=>h.portfolio===state.portfolio)||state.holdings[0];
     if(sample){
       state.saved=sample;
-      showDialog(holdingGlanceContent(sample,{status:'Asset added',actions:`<button class="primary" data-action="close-modal">Back to portfolio</button><button class="secondary" data-action="add-another">${icon('plus')}Add another holding</button>`}));
+      showDialog(holdingGlanceContent(sample,{status:'Asset added',action:'<button class="primary" data-action="close-modal">Back to portfolio</button>',lesserActions:`<button class="secondary" data-action="add-another">${icon('plus')}Add another holding</button>`}));
     }
   }
   else if(action==='refresh-fx'){state.fxUpdatedLabel='Updated just now';motion.fxSpin=true;render(true);announce('Exchange rates updated.');}
@@ -5995,7 +5904,7 @@ document.addEventListener('click',event=>{
   else if(action==='reset'){
     state.request++;state.busy=false;state.refreshingBanner=false;state.portfolios=seedPortfolios();state.holdings=seedHoldings();
     state.drafts={asset:initialDraft('asset','INR'),liability:initialDraft('liability','INR')};
-    Object.assign(state,{uxVariant:'sheet',scheduleSheetOpen:false,simMonths:0,screen:'home',settingsSection:null,portfolio:'Personal',defaultPortfolio:'Personal',lockedPortfolios:[],baseCurrency:'INR',showUsdOnHome:false,simpleNetWorth:true,kind:'asset',homeTab:'asset',filterOpen:false,quickFind:'',filterCollapsed:{},portfolioMenuOpen:false,portfolioCardMenu:null,phase:'type',errors:{},saved:null,message:'',addOpen:false,hidden:false,connection:'online',preferred:['nse','bse','us'],expanded:{'Personal:asset:bankDeposit':true,'Personal:asset:mutualFund':true,'Personal:liability:mortgage':true,'Personal:liability:loan':true},sorts:{},undoOriginal:null,nextId:100,quoteFetches:0,todayDate:'2026-12-09',netWorthHistoryEnabled:true,snapshotCadence:'daily',trendRange:'3M',trendHistoryPreset:'rich',trendShowSeries:false,trendHomeCardOpen:true,trendPinnedIndex:null,importKind:'v2'});
+    Object.assign(state,{scheduleSheetOpen:false,simMonths:0,screen:'home',settingsSection:null,portfolio:'Personal',defaultPortfolio:'Personal',lockedPortfolios:[],baseCurrency:'INR',showUsdOnHome:false,simpleNetWorth:true,kind:'asset',homeTab:'asset',filterOpen:false,quickFind:'',filterCollapsed:{},portfolioMenuOpen:false,portfolioCardMenu:null,phase:'type',errors:{},saved:null,message:'',addOpen:false,hidden:false,connection:'online',preferred:['nse','bse','us'],expanded:{'Personal:asset:bankDeposit':true,'Personal:asset:mutualFund':true,'Personal:liability:mortgage':true,'Personal:liability:loan':true},sorts:{},undoOriginal:null,nextId:100,quoteFetches:0,todayDate:'2026-12-09',netWorthHistoryEnabled:true,snapshotCadence:'daily',trendRange:'3M',trendHistoryPreset:'rich',trendShowSeries:false,trendHomeCardOpen:true,trendPinnedIndex:null,importKind:'v2'});
     state.snapshots=seedAllSnapshots('rich');
     closeDialog();syncUrl();render();announce('All fictional data reset.');
   }
@@ -6026,13 +5935,7 @@ document.addEventListener('input',event=>{
       if(cleaned!==input.value)input.value=cleaned;
     }
     s[schedProp]=input.value;
-    draft().dirty=true;
-    for(const k of ['schedRate','schedDuration','schedStartDate','schedSipAmount','schedEmi','schedLoanRate','schedTenure']){
-      delete state.errors[k];
-      const errEl=document.getElementById('error-sched-'+schedProp);if(errEl)errEl.textContent='';
-    }
-    const errs=draftErrors();
-    if(errs.schedEmi){const el=document.getElementById('error-sched-emi');if(el)el.textContent=errs.schedEmi;}
+    if(schedProp==='existingUnits')state.existingFor=oldestListed();
     updateLive();
     return;
   }
@@ -6048,7 +5951,6 @@ document.addEventListener('input',event=>{
     if(counter){counter.textContent=`${nameCharacters(input.value).length}/${NAME_LIMIT}`;counter.classList.toggle('at-limit',nameCharacters(input.value).length===NAME_LIMIT);}
   }
   draft()[key]=input.value;draft().dirty=true;
-  if(key==='amount'&&draftSched().mode==='rd')draftSched().installmentAmount=input.value;
   if(key==='pricePerGram'){draft().customPrice=true;draft().price=numeric(input.value)?Number(input.value):null;}
   if(state.errors[key]){
     const msg=draftErrors()[key];
@@ -6066,7 +5968,6 @@ document.addEventListener('change',event=>{
   const el=event.target;
   if(el.dataset.schedSelect){
     draftSched()[el.dataset.schedSelect]=el.value;
-    draft().dirty=true;
     render(true);
     return;
   }
@@ -6141,11 +6042,6 @@ document.addEventListener('keydown',event=>{
         event.preventDefault();state.trendPinnedIndex=next;applyTrendInspection(chartId,next,{pinned:true,announcePoint:true});exposeState();return;
       }
     }
-  }
-  if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
-    event.preventDefault();
-    const k=Object.keys(UX_VARIANTS),i=k.indexOf(state.uxVariant);
-    switchUxVariant(k[(i+(event.key==='ArrowRight'?1:k.length-1))%k.length]);
   }
 });
 

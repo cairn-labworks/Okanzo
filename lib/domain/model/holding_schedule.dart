@@ -24,18 +24,17 @@ enum ScheduleType {
   }
 }
 
-/// Contribution cadence for Recurring Deposits and SIPs.
+/// How often an installment of a Recurring Deposit or SIP is due.
 enum ScheduleFrequency {
-  weekly('WEEKLY', 'Weekly', '/wk'),
-  biweekly('BIWEEKLY', 'Bi-weekly', '/2wk'),
-  monthly('MONTHLY', 'Monthly', '/mo'),
-  quarterly('QUARTERLY', 'Quarterly', '/qtr');
+  weekly('WEEKLY', 'Weekly'),
+  biweekly('BIWEEKLY', 'Bi-weekly'),
+  monthly('MONTHLY', 'Monthly'),
+  quarterly('QUARTERLY', 'Quarterly');
 
-  const ScheduleFrequency(this.storageName, this.label, this.shortSuffix);
+  const ScheduleFrequency(this.storageName, this.label);
 
   final String storageName;
   final String label;
-  final String shortSuffix;
 
   static ScheduleFrequency fromName(Object? raw) {
     if (raw is String) {
@@ -75,13 +74,14 @@ enum CompoundingFrequency {
 
 /// Unit for deposit duration, SIP duration, or loan tenure.
 enum DurationUnit {
-  months('MONTHS', 'Mo'),
-  years('YEARS', 'Yr');
+  months('MONTHS', 'months', 1),
+  years('YEARS', 'years', 12);
 
-  const DurationUnit(this.storageName, this.shortLabel);
+  const DurationUnit(this.storageName, this.label, this.inMonths);
 
   final String storageName;
-  final String shortLabel;
+  final String label;
+  final int inMonths;
 
   static DurationUnit fromName(Object? raw) {
     if (raw is String) {
@@ -95,10 +95,10 @@ enum DurationUnit {
 
 /// How the user defines a Loan / Mortgage EMI schedule.
 enum LoanInputMode {
-  /// User enters Monthly EMI + Outstanding tenure; effective annual rate is implied.
+  /// The user enters the EMI and the time left. The interest rate follows.
   emi('EMI'),
 
-  /// User enters Interest rate (% p.a.) + Outstanding tenure; monthly EMI is computed.
+  /// The user enters the interest rate and the time left. The EMI follows.
   rate('RATE');
 
   const LoanInputMode(this.storageName);
@@ -117,9 +117,9 @@ enum LoanInputMode {
 
 /// A single resolved SIP installment purchase using historical market pricing.
 ///
-/// Storing the execution price per cycle ensures each installment buys units at
-/// the market price on that cycle's trading date so that accumulated units
-/// valued at today's market price accurately differ from total invested cash.
+/// Storing the execution price per installment ensures each one buys units at
+/// the market price on its own trading date so that accumulated units valued at
+/// today's market price accurately differ from total invested cash.
 class SipLot {
   const SipLot({
     required this.date,
@@ -129,6 +129,13 @@ class SipLot {
     this.priceDate,
     this.isHistorical = true,
   });
+
+  /// What an installment cost while nobody knows yet what it bought.
+  const SipLot.unpriced({required this.date, required this.investedAmount})
+    : executionPrice = 0,
+      units = 0,
+      priceDate = null,
+      isHistorical = false;
 
   factory SipLot.fromJson(Map<String, Object?> json) {
     final double invested = (json['investedAmount'] as num?)?.toDouble() ?? 0.0;
@@ -149,13 +156,14 @@ class SipLot {
   /// Scheduled SIP installment date (`YYYY-MM-DD`).
   final String date;
 
-  /// Fixed amount invested on this cycle, in the holding's currency.
+  /// What this installment cost, in the holding's currency.
   final double investedAmount;
 
   /// Market price per unit on [priceDate] (or [date]), in the holding's currency.
+  /// Zero while it is unknown.
   final double executionPrice;
 
-  /// Units purchased on this cycle (`investedAmount / executionPrice`).
+  /// Units this installment bought (`investedAmount / executionPrice`).
   final double units;
 
   /// Actual market trading date (`YYYY-MM-DD`) whose close price was used.
@@ -163,6 +171,30 @@ class SipLot {
 
   /// True when [executionPrice] came from historical daily close data.
   final bool isHistorical;
+
+  bool get isPriced => executionPrice > 0 && units > 0;
+
+  /// Whether [executionPrice] is the close of a trading day from [date] on that
+  /// is over on the day [todayIso], so that it does not have to be looked up
+  /// again.
+  bool isFinal(String todayIso) =>
+      isHistorical &&
+      executionPrice > 0 &&
+      priceDate != null &&
+      priceDate!.compareTo(date) >= 0 &&
+      priceDate!.compareTo(todayIso) < 0;
+
+  /// This installment had it cost [amount], bought at the same price.
+  SipLot withAmount(double amount) => amount == investedAmount
+      ? this
+      : SipLot(
+          date: date,
+          investedAmount: amount,
+          executionPrice: executionPrice,
+          units: executionPrice > 0 ? amount / executionPrice : 0,
+          priceDate: priceDate,
+          isHistorical: isHistorical,
+        );
 
   Map<String, Object?> toJson() => <String, Object?>{
     'date': date,
@@ -208,6 +240,7 @@ class HoldingSchedule {
     this.frequency = ScheduleFrequency.monthly,
     this.contributionAmount,
     this.reconciledDate,
+    this.listedThrough,
     this.sipLots = const <SipLot>[],
     this.loanInputMode = LoanInputMode.emi,
     this.emiAmount,
@@ -228,9 +261,9 @@ class HoldingSchedule {
                   lot.investedAmount.isFinite &&
                   lot.investedAmount > 0 &&
                   lot.executionPrice.isFinite &&
-                  lot.executionPrice > 0 &&
+                  lot.executionPrice >= 0 &&
                   lot.units.isFinite &&
-                  lot.units > 0,
+                  lot.units >= 0,
             )
             .toList(growable: false) ??
         const <SipLot>[];
@@ -243,7 +276,8 @@ class HoldingSchedule {
       compounding: CompoundingFrequency.fromName(json['compounding']),
       frequency: ScheduleFrequency.fromName(json['frequency']),
       contributionAmount: (json['contributionAmount'] as num?)?.toDouble(),
-      reconciledDate: _nonEmpty(json['reconciledDate']),
+      reconciledDate: _day(json['reconciledDate']),
+      listedThrough: _day(json['listedThrough']),
       sipLots: lots,
       loanInputMode: LoanInputMode.fromName(json['loanInputMode']),
       emiAmount: (json['emiAmount'] as num?)?.toDouble(),
@@ -297,18 +331,24 @@ class HoldingSchedule {
   final CompoundingFrequency compounding;
   final ScheduleFrequency frequency;
 
-  /// Periodic SIP amount in the holding's currency (for [ScheduleType.sip]).
+  /// Periodic SIP amount in the holding's currency (for [ScheduleType.sip]). It
+  /// applies to installments without a record in [sipLots].
   /// For [ScheduleType.recurringDeposit], the periodic deposit amount lives in
   /// `AssetEntity.manualValue` to avoid double-counting.
   final double? contributionAmount;
 
-  /// Local ISO date (`YYYY-MM-DD`) when SIP units were last reconciled with a
-  /// broker statement. Cycles on or before this date are included in
-  /// `AssetEntity.quantity`.
+  /// `AssetEntity.quantity` already includes the SIP installments up to this
+  /// day (`YYYY-MM-DD`), because the user gave the total units they held.
   final String? reconciledDate;
 
-  /// Cached historical execution lots for [ScheduleType.sip], keyed by cycle
-  /// date. Persisted so offline valuation keeps exact historical units.
+  /// Up to this day (`YYYY-MM-DD`) the past of a SIP is what [sipLots] says,
+  /// whatever the terms make due: the user listed it. Null while nobody did.
+  final String? listedThrough;
+
+  /// What each past [ScheduleType.sip] installment paid and the price it bought
+  /// at, keyed by its date. A record outranks [contributionAmount], so raising a
+  /// SIP leaves its history alone. See
+  /// [ScheduleCalculator.countedSipInstallments] for which of them count.
   final List<SipLot> sipLots;
 
   final LoanInputMode loanInputMode;
@@ -317,7 +357,7 @@ class HoldingSchedule {
   int? get durationMonths {
     final int? value = durationValue;
     if (value == null || value <= 0) return null;
-    return durationUnit == DurationUnit.years ? value * 12 : value;
+    return value * durationUnit.inMonths;
   }
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -333,6 +373,7 @@ class HoldingSchedule {
       'frequency': frequency.storageName,
     if (contributionAmount != null) 'contributionAmount': contributionAmount,
     if (reconciledDate != null) 'reconciledDate': reconciledDate,
+    if (listedThrough != null) 'listedThrough': listedThrough,
     if (sipLots.isNotEmpty)
       'sipLots': <Object?>[for (final SipLot lot in sipLots) lot.toJson()],
     if (type == ScheduleType.loanEmi)
@@ -342,56 +383,36 @@ class HoldingSchedule {
 
   String toJsonString() => jsonEncode(toJson());
 
+  /// Other terms only change in the Builder Sheet, which makes a new schedule.
   HoldingSchedule copyWith({
-    ScheduleType? type,
-    String? startDate,
-    double? annualRatePercent,
-    bool clearAnnualRate = false,
-    int? durationValue,
-    bool clearDuration = false,
-    DurationUnit? durationUnit,
-    CompoundingFrequency? compounding,
-    ScheduleFrequency? frequency,
     double? contributionAmount,
-    bool clearContributionAmount = false,
     String? reconciledDate,
-    bool clearReconciledDate = false,
+    String? listedThrough,
     List<SipLot>? sipLots,
-    LoanInputMode? loanInputMode,
-    double? emiAmount,
-    bool clearEmiAmount = false,
   }) => HoldingSchedule(
-    type: type ?? this.type,
-    startDate: startDate ?? this.startDate,
-    annualRatePercent: clearAnnualRate
-        ? null
-        : (annualRatePercent ?? this.annualRatePercent),
-    durationValue: clearDuration ? null : (durationValue ?? this.durationValue),
-    durationUnit: durationUnit ?? this.durationUnit,
-    compounding: compounding ?? this.compounding,
-    frequency: frequency ?? this.frequency,
-    contributionAmount: clearContributionAmount
-        ? null
-        : (contributionAmount ?? this.contributionAmount),
-    reconciledDate: clearReconciledDate
-        ? null
-        : (reconciledDate ?? this.reconciledDate),
+    type: type,
+    startDate: startDate,
+    annualRatePercent: annualRatePercent,
+    durationValue: durationValue,
+    durationUnit: durationUnit,
+    compounding: compounding,
+    frequency: frequency,
+    contributionAmount: contributionAmount ?? this.contributionAmount,
+    reconciledDate: reconciledDate ?? this.reconciledDate,
+    listedThrough: listedThrough ?? this.listedThrough,
     sipLots: sipLots ?? this.sipLots,
-    loanInputMode: loanInputMode ?? this.loanInputMode,
-    emiAmount: clearEmiAmount ? null : (emiAmount ?? this.emiAmount),
+    loanInputMode: loanInputMode,
+    emiAmount: emiAmount,
   );
 
-  /// Whether two SIP schedules have identical investment rules so cached
-  /// historical lots remain valid.
-  bool hasSameSipTerms(HoldingSchedule other) =>
-      type == ScheduleType.sip &&
-      other.type == ScheduleType.sip &&
-      startDate == other.startDate &&
-      frequency == other.frequency &&
-      contributionAmount == other.contributionAmount &&
-      durationValue == other.durationValue &&
-      durationUnit == other.durationUnit &&
-      reconciledDate == other.reconciledDate;
+  /// This schedule without the prices its installments were bought at, which
+  /// belong to one ticker and currency. What each of them cost stays.
+  HoldingSchedule withoutSipPrices() => copyWith(
+    sipLots: <SipLot>[
+      for (final SipLot lot in sipLots)
+        SipLot.unpriced(date: lot.date, investedAmount: lot.investedAmount),
+    ],
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -406,6 +427,7 @@ class HoldingSchedule {
           frequency == other.frequency &&
           contributionAmount == other.contributionAmount &&
           reconciledDate == other.reconciledDate &&
+          listedThrough == other.listedThrough &&
           _listEquals(sipLots, other.sipLots) &&
           loanInputMode == other.loanInputMode &&
           emiAmount == other.emiAmount;
@@ -421,13 +443,14 @@ class HoldingSchedule {
     frequency,
     contributionAmount,
     reconciledDate,
+    listedThrough,
     Object.hashAll(sipLots),
     loanInputMode,
     emiAmount,
   );
 
-  static String? _nonEmpty(Object? value) =>
-      value is String && value.trim().isNotEmpty ? value.trim() : null;
+  static String? _day(Object? value) =>
+      value is String && parseIsoDate(value) != null ? value.trim() : null;
 
   static bool _listEquals<T>(List<T> a, List<T> b) {
     if (identical(a, b)) return true;
@@ -439,7 +462,7 @@ class HoldingSchedule {
   }
 }
 
-/// Normalized trajectory sample for the Builder Sheet preview curve.
+/// One point of the curve in the Builder Sheet.
 class CurvePoint {
   const CurvePoint({required this.fraction, required this.value});
 
@@ -453,16 +476,14 @@ class LoanRateSolution {
   const LoanRateSolution({
     this.annualRatePercent,
     this.monthlyRate,
-    this.errorCode,
     this.errorMessage,
   });
 
   final double? annualRatePercent;
   final double? monthlyRate;
-  final String? errorCode;
   final String? errorMessage;
 
-  bool get isValid => errorCode == null && annualRatePercent != null;
+  bool get isValid => errorMessage == null;
 }
 
 /// Complete computed valuation for a scheduled holding as of a given date.
@@ -474,7 +495,7 @@ class ScheduleValuation {
     this.interestOrGain = 0.0,
     this.gainPercent,
     this.annualRatePercent,
-    this.maturityOrPayoffDate,
+    this.endDate,
     this.maturityValue,
     this.nextEventDate,
     this.completedCount = 0,
@@ -484,20 +505,32 @@ class ScheduleValuation {
     this.todayFraction = 0.5,
     this.isCompleted = false,
     this.isUpcoming = false,
-    this.baseUnits = 0.0,
+    this.existingUnits = 0.0,
     this.sipUnits = 0.0,
-    this.historicalCycleCount = 0,
-    this.estimatedCycleCount = 0,
+    this.estimatedInstallmentCount = 0,
     this.sipMarketValue,
     this.averageBuyPrice,
     this.monthlyEmi,
     this.principalPaid = 0.0,
-    this.interestPaid = 0.0,
-    this.nextPrincipal = 0.0,
-    this.nextInterest = 0.0,
     this.curvePoints = const <CurvePoint>[],
     this.errorMessage,
+    this.isIncomplete = false,
   });
+
+  /// While something is missing, which is not a mistake.
+  const ScheduleValuation.incomplete({
+    required ScheduleType type,
+    required double currentValue,
+    double principalOrInvested = 0.0,
+    double existingUnits = 0.0,
+  }) : this(
+         type: type,
+         currentValue: currentValue,
+         principalOrInvested: principalOrInvested,
+         existingUnits: existingUnits,
+         errorMessage: 'Complete the required fields with valid values.',
+         isIncomplete: true,
+       );
 
   final ScheduleType type;
 
@@ -507,7 +540,7 @@ class ScheduleValuation {
   /// FD principal, RD total deposited, SIP total invested, or Loan starting principal.
   final double principalOrInvested;
 
-  /// FD/RD accrued interest, SIP unrealized gain/loss, or Loan principal paid down.
+  /// FD/RD interest so far, SIP gain or loss, or Loan principal repaid.
   final double interestOrGain;
 
   /// Unrealized gain/loss percentage for SIP (e.g. `9.8` for +9.8%).
@@ -516,10 +549,11 @@ class ScheduleValuation {
   /// Effective annual interest rate (% p.a.) for FD, RD, or Loan EMI.
   final double? annualRatePercent;
 
-  /// Maturity date (FD/RD) or payoff date (Loan EMI) in `YYYY-MM-DD`.
-  final String? maturityOrPayoffDate;
+  /// Maturity (FD/RD), payoff (Loan EMI), or last installment of a fixed-length
+  /// SIP, in `YYYY-MM-DD`. Null while the schedule has no end.
+  final String? endDate;
 
-  /// Projected value at maturity (FD/RD) or 1-year projection for open-ended FD.
+  /// Projected value at maturity, or one year from today for an open-ended FD.
   final double? maturityValue;
 
   /// Next installment / SIP / EMI date (`YYYY-MM-DD`), or null if completed.
@@ -529,7 +563,8 @@ class ScheduleValuation {
   final int? totalCount;
   final int? remainingCount;
 
-  /// Progress in `[0.0, 1.0]`, or null for ongoing open-ended schedules.
+  /// How far a schedule is on its way to [endDate], in `[0.0, 1.0]`, or null
+  /// when it has no end. An RD or SIP counts installments, an FD or loan time.
   final double? progress;
 
   /// Horizontal fraction `[0.0, 1.0]` for placing the Today marker on the curve.
@@ -540,51 +575,57 @@ class ScheduleValuation {
   final bool isUpcoming;
 
   // SIP-specific metrics
-  final double baseUnits;
+  final double existingUnits;
   final double sipUnits;
-  final int historicalCycleCount;
-  final int estimatedCycleCount;
+  final int estimatedInstallmentCount;
   final double? sipMarketValue;
   final double? averageBuyPrice;
 
   // Loan EMI-specific metrics
   final double? monthlyEmi;
   final double principalPaid;
-  final double interestPaid;
-  final double nextPrincipal;
-  final double nextInterest;
 
+  /// Values from the start to [endDate] (one year from today for an open-ended
+  /// deposit), or to today for a SIP. Empty unless the caller asked for a curve,
+  /// because Home evaluates every row. A SIP also needs a price and at least two
+  /// counted installments.
   final List<CurvePoint> curvePoints;
+
+  /// What is wrong or missing, in English.
   final String? errorMessage;
+  final bool isIncomplete;
 
   bool get hasError => errorMessage != null;
-  double get totalUnits => baseUnits + sipUnits;
-  bool get hasEstimatedSipCycles => estimatedCycleCount > 0;
-  bool get usesHistoricalSipPricing =>
-      historicalCycleCount > 0 && estimatedCycleCount == 0;
+  double get totalUnits => existingUnits + sipUnits;
+  bool get hasEstimatedInstallments => estimatedInstallmentCount > 0;
 }
 
-/// Pure financial schedule calculator for Fixed Deposits, Recurring Deposits,
-/// Market SIPs (with historical cycle-date prices), and Loan EMI amortization.
+/// Works out what a Fixed Deposit, a Recurring Deposit, a SIP or a loan repaid
+/// by EMI is worth on a given day.
 class ScheduleCalculator {
   const ScheduleCalculator._();
 
   static const int maxDurationMonths = 1200;
-  static const int _maxGeneratedCycles = 1200;
+  static const String durationTooLong =
+      'Duration cannot exceed 100 years (1,200 months).';
+  static const int _maxInstallments = 1200;
+
+  /// 25 samples are dense enough to draw the curve without smoothing tricks.
+  static const int _curveSegments = 24;
 
   /// Evaluates a Fixed Deposit as of [asOf].
   static ScheduleValuation evaluateFixedDeposit({
     required double principal,
     required HoldingSchedule schedule,
     DateTime? asOf,
+    bool includeCurve = false,
   }) {
     final DateTime today = _dateOnly(asOf ?? DateTime.now());
     final DateTime? start = parseIsoDate(schedule.startDate);
     if (start == null || !principal.isFinite || principal < 0) {
-      return ScheduleValuation(
+      return ScheduleValuation.incomplete(
         type: ScheduleType.fixedDeposit,
         currentValue: principal.isFinite ? math.max(0.0, principal) : 0.0,
-        errorMessage: 'Enter a valid deposit date and amount.',
       );
     }
     final double ratePct = (schedule.annualRatePercent ?? 0.0).clamp(
@@ -597,49 +638,30 @@ class ScheduleCalculator {
         type: ScheduleType.fixedDeposit,
         currentValue: principal,
         principalOrInvested: principal,
-        errorMessage: 'Duration cannot exceed 100 years (1,200 months).',
+        errorMessage: durationTooLong,
       );
     }
     final DateTime? maturity = months != null
         ? addCalendarMonths(start, months)
         : null;
-    final int? totalDays = maturity != null
-        ? math.max(1, _daysBetween(start, maturity))
-        : null;
     final bool upcoming = today.isBefore(start);
     final bool matured = maturity != null && !today.isBefore(maturity);
     final DateTime effective = upcoming ? start : (matured ? maturity : today);
-    final int elapsedDays = math.max(0, _daysBetween(start, effective));
+    final double elapsedMonths = _monthsBetween(start, effective);
+    // Up to maturity or, without one, to this day next year. That leaves nothing
+    // for a deposit that starts even later.
+    final double horizonMonths =
+        months?.toDouble() ??
+        _monthsBetween(start, addCalendarMonths(today, 12));
+    final double elapsedShare = horizonMonths == 0
+        ? 0.0
+        : (elapsedMonths / horizonMonths).clamp(0.0, 1.0);
+    double valueAfter(double elapsed) =>
+        _compound(principal, ratePct, schedule.compounding, elapsed);
 
-    final double currentValue = _compound(
-      principal,
-      ratePct,
-      schedule.compounding,
-      elapsedDays / 365.0,
-    );
+    final double currentValue = valueAfter(elapsedMonths);
     final double interestEarned = math.max(0.0, currentValue - principal);
-    final int horizonDays = totalDays ?? 365;
-    final double maturityValue = _compound(
-      principal,
-      ratePct,
-      schedule.compounding,
-      horizonDays / 365.0,
-    );
-    final double? progress = totalDays != null
-        ? (elapsedDays / totalDays).clamp(0.0, 1.0)
-        : null;
-    final List<CurvePoint> curve = <CurvePoint>[
-      for (int i = 0; i <= 8; i++)
-        CurvePoint(
-          fraction: i / 8.0,
-          value: _compound(
-            principal,
-            ratePct,
-            schedule.compounding,
-            (horizonDays * (i / 8.0)) / 365.0,
-          ),
-        ),
-    ];
+    final double maturityValue = valueAfter(horizonMonths);
 
     return ScheduleValuation(
       type: ScheduleType.fixedDeposit,
@@ -647,13 +669,20 @@ class ScheduleCalculator {
       principalOrInvested: principal,
       interestOrGain: interestEarned,
       annualRatePercent: ratePct,
-      maturityOrPayoffDate: maturity != null ? formatIsoDate(maturity) : null,
+      endDate: maturity != null ? formatIsoDate(maturity) : null,
       maturityValue: maturityValue,
-      progress: progress,
-      todayFraction: progress ?? (elapsedDays / 365.0).clamp(0.0, 1.0),
+      progress: months != null ? elapsedShare : null,
+      todayFraction: elapsedShare,
       isCompleted: matured,
       isUpcoming: upcoming,
-      curvePoints: curve,
+      curvePoints: <CurvePoint>[
+        if (includeCurve && horizonMonths > 0)
+          for (int i = 0; i <= _curveSegments; i++)
+            CurvePoint(
+              fraction: i / _curveSegments,
+              value: valueAfter(horizonMonths * i / _curveSegments),
+            ),
+      ],
     );
   }
 
@@ -662,14 +691,14 @@ class ScheduleCalculator {
     required double installmentAmount,
     required HoldingSchedule schedule,
     DateTime? asOf,
+    bool includeCurve = false,
   }) {
     final DateTime today = _dateOnly(asOf ?? DateTime.now());
     final DateTime? start = parseIsoDate(schedule.startDate);
     if (start == null || !installmentAmount.isFinite || installmentAmount < 0) {
-      return const ScheduleValuation(
+      return const ScheduleValuation.incomplete(
         type: ScheduleType.recurringDeposit,
         currentValue: 0.0,
-        errorMessage: 'Enter a valid start date and deposit amount.',
       );
     }
     final double ratePct = (schedule.annualRatePercent ?? 0.0).clamp(
@@ -681,7 +710,7 @@ class ScheduleCalculator {
       return const ScheduleValuation(
         type: ScheduleType.recurringDeposit,
         currentValue: 0.0,
-        errorMessage: 'Duration cannot exceed 100 years (1,200 months).',
+        errorMessage: durationTooLong,
       );
     }
     final int? rawTotalCount = plannedInstallmentCount(
@@ -689,7 +718,7 @@ class ScheduleCalculator {
       schedule.frequency,
     );
     final int? totalCount = rawTotalCount != null
-        ? math.min(rawTotalCount, _maxGeneratedCycles)
+        ? math.min(rawTotalCount, _maxInstallments)
         : null;
     final DateTime? maturity = totalCount != null
         ? stepScheduleDate(start, schedule.frequency, totalCount)
@@ -698,96 +727,56 @@ class ScheduleCalculator {
     final bool matured = maturity != null && !today.isBefore(maturity);
     final DateTime effective = upcoming ? start : (matured ? maturity : today);
 
+    DateTime installmentDate(int index) =>
+        stepScheduleDate(start, schedule.frequency, index);
+    final int cap = totalCount ?? _maxInstallments;
     int completedCount = 0;
-    double totalDeposited = 0.0;
-    double currentValue = 0.0;
-    DateTime? nextDate;
-    final int cap = totalCount ?? _maxGeneratedCycles;
     if (!upcoming) {
-      for (int i = 0; i < cap; i++) {
-        final DateTime cycleDate = stepScheduleDate(
-          start,
-          schedule.frequency,
-          i,
-        );
-        if (cycleDate.isAfter(effective)) {
-          nextDate = cycleDate;
-          break;
-        }
+      while (completedCount < cap &&
+          !installmentDate(completedCount).isAfter(effective)) {
         completedCount++;
-        totalDeposited += installmentAmount;
-        final double years =
-            math.max(0, _daysBetween(cycleDate, effective)) / 365.0;
-        currentValue += _compound(
+      }
+    }
+
+    // Time is always measured from the start. Month-end installments (31 Jan,
+    // 28 Feb, 31 Mar) are only whole months apart when seen from there.
+    final int horizonCount = totalCount ?? 12;
+    final double elapsedMonths = _monthsBetween(start, effective);
+    final double horizonMonths = _monthsBetween(
+      start,
+      installmentDate(horizonCount),
+    );
+    final List<double> dueAfter = <double>[
+      for (int i = 0; i < math.max(completedCount, horizonCount); i++)
+        _monthsBetween(start, installmentDate(i)),
+    ];
+    double valueAfter(double elapsed, int count) {
+      double value = 0.0;
+      for (int i = 0; i < count; i++) {
+        value += _compound(
           installmentAmount,
           ratePct,
           schedule.compounding,
-          years,
+          elapsed - dueAfter[i],
         );
       }
-      if (nextDate == null &&
-          !matured &&
-          (totalCount == null || completedCount < totalCount)) {
-        nextDate = stepScheduleDate(start, schedule.frequency, completedCount);
-      }
-    } else {
-      nextDate = start;
+      return value;
     }
 
-    double? maturityValue;
-    if (totalCount != null && maturity != null) {
-      double projected = 0.0;
-      for (int i = 0; i < totalCount; i++) {
-        final DateTime cycleDate = stepScheduleDate(
-          start,
-          schedule.frequency,
-          i,
-        );
-        final double years =
-            math.max(0, _daysBetween(cycleDate, maturity)) / 365.0;
-        projected += _compound(
-          installmentAmount,
-          ratePct,
-          schedule.compounding,
-          years,
-        );
-      }
-      maturityValue = projected;
-    }
-
+    final double totalDeposited = completedCount * installmentAmount;
+    final double currentValue = valueAfter(elapsedMonths, completedCount);
     final double interestEarned = math.max(0.0, currentValue - totalDeposited);
+    final double? maturityValue = totalCount != null
+        ? valueAfter(horizonMonths, totalCount)
+        : null;
+    final DateTime? nextDate =
+        totalCount != null && completedCount >= totalCount
+        ? null
+        : installmentDate(completedCount);
     final double? progress = totalCount != null && totalCount > 0
         ? (completedCount / totalCount).clamp(0.0, 1.0)
         : null;
-    final int horizonDays = maturity != null
-        ? math.max(1, _daysBetween(start, maturity))
-        : 365;
-    final int curveInstallments = totalCount ?? 12;
-    final List<CurvePoint> curve = <CurvePoint>[
-      for (int s = 0; s <= 8; s++)
-        () {
-          final double frac = s / 8.0;
-          final DateTime sampleDate = start.add(
-            Duration(days: (horizonDays * frac).round()),
-          );
-          double val = 0.0;
-          for (int i = 0; i < curveInstallments; i++) {
-            final DateTime cycleDate = stepScheduleDate(
-              start,
-              schedule.frequency,
-              i,
-            );
-            if (cycleDate.isAfter(sampleDate)) break;
-            val += _compound(
-              installmentAmount,
-              ratePct,
-              schedule.compounding,
-              math.max(0, _daysBetween(cycleDate, sampleDate)) / 365.0,
-            );
-          }
-          return CurvePoint(fraction: frac, value: val);
-        }(),
-    ];
+    final int curveStride = (horizonCount / _curveSegments).ceil();
 
     return ScheduleValuation(
       type: ScheduleType.recurringDeposit,
@@ -795,7 +784,7 @@ class ScheduleCalculator {
       principalOrInvested: totalDeposited,
       interestOrGain: interestEarned,
       annualRatePercent: ratePct,
-      maturityOrPayoffDate: maturity != null ? formatIsoDate(maturity) : null,
+      endDate: maturity != null ? formatIsoDate(maturity) : null,
       maturityValue: maturityValue,
       nextEventDate: nextDate != null ? formatIsoDate(nextDate) : null,
       completedCount: completedCount,
@@ -804,164 +793,150 @@ class ScheduleCalculator {
           ? math.max(0, totalCount - completedCount)
           : null,
       progress: progress,
-      todayFraction: maturity != null
-          ? (_daysBetween(start, effective) / horizonDays).clamp(0.0, 1.0)
-          : 0.5,
+      todayFraction: (elapsedMonths / horizonMonths).clamp(0.0, 1.0),
       isCompleted: matured,
       isUpcoming: upcoming,
-      curvePoints: curve,
+      curvePoints: <CurvePoint>[
+        if (includeCurve) ...<CurvePoint>[
+          // The balance steps up on every due date. Sampling just before each
+          // one keeps the line even, all the way to maturity.
+          for (int i = 0; i < horizonCount; i += curveStride)
+            CurvePoint(
+              fraction: dueAfter[i] / horizonMonths,
+              value: valueAfter(dueAfter[i], i),
+            ),
+          CurvePoint(
+            fraction: 1.0,
+            value: valueAfter(horizonMonths, horizonCount),
+          ),
+        ],
+      ],
     );
   }
 
-  /// Generates all SIP cycle dates (`YYYY-MM-DD`) due on or before [asOf],
-  /// excluding dates on or before [HoldingSchedule.reconciledDate].
-  static List<String> dueSipCycleDates(
+  /// How many days a weekend and a holiday can move a SIP installment.
+  static const int sipLeewayDays = 3;
+
+  /// The days (`YYYY-MM-DD`) up to [asOf] on which the terms of a SIP ask for an
+  /// installment, earliest first, whether or not one was paid.
+  static List<String> scheduledSipDates(
     HoldingSchedule schedule, {
     DateTime? asOf,
   }) {
     final DateTime today = _dateOnly(asOf ?? DateTime.now());
     final DateTime? start = parseIsoDate(schedule.startDate);
-    if (start == null || today.isBefore(start)) return const <String>[];
-    final DateTime? reconciled = parseIsoDate(schedule.reconciledDate);
-    final int? totalCount = plannedInstallmentCount(
-      schedule.durationMonths,
-      schedule.frequency,
-    );
-    final int cap = totalCount != null
-        ? math.min(totalCount, _maxGeneratedCycles)
-        : _maxGeneratedCycles;
+    if (start == null) return const <String>[];
+    final int cap = _plannedSipInstallments(schedule) ?? _maxInstallments;
     final List<String> dates = <String>[];
     for (int i = 0; i < cap; i++) {
-      final DateTime cycleDate = stepScheduleDate(start, schedule.frequency, i);
-      if (cycleDate.isAfter(today)) break;
-      if (reconciled == null || cycleDate.isAfter(reconciled)) {
-        dates.add(formatIsoDate(cycleDate));
-      }
+      final DateTime date = stepScheduleDate(start, schedule.frequency, i);
+      if (date.isAfter(today)) break;
+      dates.add(formatIsoDate(date));
     }
     return dates;
   }
 
+  /// The days (`YYYY-MM-DD`) of the SIP installments that count on [asOf],
+  /// earliest first. Up to [HoldingSchedule.listedThrough] those are the ones on
+  /// record, wherever they fall, and after it the ones the terms ask for. One
+  /// that the units already include never counts.
+  static List<String> countedSipInstallments(
+    HoldingSchedule schedule, {
+    DateTime? asOf,
+  }) {
+    final String todayIso = formatIsoDate(asOf ?? DateTime.now());
+    final String included = schedule.reconciledDate ?? '';
+    final String listed = schedule.listedThrough ?? '';
+    return <String>[
+      for (final String date in _recordsOf(schedule).keys)
+        if (date.compareTo(included) > 0 &&
+            date.compareTo(listed) <= 0 &&
+            date.compareTo(todayIso) <= 0)
+          date,
+      for (final String date in scheduledSipDates(schedule, asOf: asOf))
+        if (date.compareTo(included) > 0 && date.compareTo(listed) > 0) date,
+    ]..sort();
+  }
+
+  static int? _plannedSipInstallments(HoldingSchedule schedule) {
+    final int? planned = plannedInstallmentCount(
+      schedule.durationMonths,
+      schedule.frequency,
+    );
+    return planned == null ? null : math.min(planned, _maxInstallments);
+  }
+
   /// Evaluates a Stock or Mutual Fund / ETF SIP as of [asOf].
   ///
-  /// Uses cached per-cycle historical [SipLot]s whenever present so each
-  /// installment buys units at that cycle's market close price (`amount /
-  /// historicalClose`), then values all accumulated units at [currentPrice].
-  /// Cycles without a cached historical lot (for example offline or newly due
-  /// cycles awaiting refresh) fall back transparently to [currentPrice] and are
-  /// tracked in [ScheduleValuation.estimatedCycleCount].
+  /// A recorded [SipLot] is authoritative for its date: its own amount and units
+  /// count, whatever [HoldingSchedule.contributionAmount] is today. Installments
+  /// without a record (for example newly due ones awaiting refresh) invest the
+  /// current amount. Until a price is recorded, units are bought at
+  /// [currentPrice]. Installments still waiting for their closing price are
+  /// tracked in [ScheduleValuation.estimatedInstallmentCount].
   static ScheduleValuation evaluateSip({
-    required double baseUnits,
+    required double existingUnits,
     required double? currentPrice,
     required HoldingSchedule schedule,
     DateTime? asOf,
+    bool includeCurve = false,
   }) {
     final DateTime today = _dateOnly(asOf ?? DateTime.now());
     final DateTime? start = parseIsoDate(schedule.startDate);
     final double sipAmount = schedule.contributionAmount ?? 0.0;
     final bool hasPrice =
         currentPrice != null && currentPrice.isFinite && currentPrice > 0;
-    final double safeBaseUnits = baseUnits.isFinite && baseUnits > 0
-        ? baseUnits
+    final double existing = existingUnits.isFinite && existingUnits > 0
+        ? existingUnits
         : 0.0;
 
     if (start == null || !sipAmount.isFinite || sipAmount <= 0) {
-      return ScheduleValuation(
+      return ScheduleValuation.incomplete(
         type: ScheduleType.sip,
-        currentValue: hasPrice ? safeBaseUnits * currentPrice : 0.0,
-        baseUnits: safeBaseUnits,
-        errorMessage: 'Enter a valid SIP start date and contribution amount.',
+        currentValue: hasPrice ? existing * currentPrice : 0.0,
+        existingUnits: existing,
       );
     }
     if (schedule.durationMonths != null &&
         schedule.durationMonths! > maxDurationMonths) {
       return ScheduleValuation(
         type: ScheduleType.sip,
-        currentValue: hasPrice ? safeBaseUnits * currentPrice : 0.0,
-        baseUnits: safeBaseUnits,
-        errorMessage: 'Duration cannot exceed 100 years (1,200 months).',
+        currentValue: hasPrice ? existing * currentPrice : 0.0,
+        existingUnits: existing,
+        errorMessage: durationTooLong,
       );
     }
 
-    final DateTime? reconciled = parseIsoDate(schedule.reconciledDate);
-    final int? rawTotalCount = plannedInstallmentCount(
-      schedule.durationMonths,
-      schedule.frequency,
-    );
-    final int? totalCount = rawTotalCount != null
-        ? math.min(rawTotalCount, _maxGeneratedCycles)
-        : null;
-    final bool upcoming = today.isBefore(start);
-    final int cap = totalCount ?? _maxGeneratedCycles;
-
-    int totalDueSinceStart = 0;
-    DateTime? nextDate;
-    final List<String> activeCycles = <String>[];
-    if (!upcoming) {
-      for (int i = 0; i < cap; i++) {
-        final DateTime cycleDate = stepScheduleDate(
-          start,
-          schedule.frequency,
-          i,
-        );
-        if (cycleDate.isAfter(today)) {
-          nextDate = cycleDate;
-          break;
-        }
-        totalDueSinceStart++;
-        if (reconciled == null || cycleDate.isAfter(reconciled)) {
-          activeCycles.add(formatIsoDate(cycleDate));
-        }
-      }
-      if (nextDate == null &&
-          (totalCount == null || totalDueSinceStart < totalCount)) {
-        nextDate = stepScheduleDate(
-          start,
-          schedule.frequency,
-          totalDueSinceStart,
-        );
-      }
-    } else {
-      nextDate = start;
-    }
-
-    final Map<String, SipLot> lotByDate = <String, SipLot>{
-      for (final SipLot lot in schedule.sipLots) lot.date: lot,
-    };
+    final int? totalCount = _plannedSipInstallments(schedule);
+    final int dueCount = scheduledSipDates(schedule, asOf: today).length;
+    final List<String> counted = countedSipInstallments(schedule, asOf: today);
+    final Map<String, SipLot> records = _recordsOf(schedule);
 
     double sipInvested = 0.0;
     double sipUnits = 0.0;
-    int historicalCycles = 0;
-    int estimatedCycles = 0;
-    final List<double> cumulativeLotValues = <double>[];
+    int estimatedCount = 0;
+    final List<double> curveValues = <double>[];
 
-    for (final String cycleIso in activeCycles) {
-      final SipLot? cached = lotByDate[cycleIso];
-      if (cached != null &&
-          (cached.investedAmount - sipAmount).abs() < 0.01 &&
-          cached.executionPrice > 0 &&
-          cached.units > 0) {
-        sipInvested += cached.investedAmount;
-        sipUnits += cached.units;
-        if (cached.isHistorical) {
-          historicalCycles++;
-        } else {
-          estimatedCycles++;
-        }
+    for (final String date in counted) {
+      final SipLot? recorded = records[date];
+      if (recorded != null && recorded.isPriced) {
+        sipInvested += recorded.investedAmount;
+        sipUnits += recorded.units;
+        if (!recorded.isHistorical) estimatedCount++;
       } else {
-        sipInvested += sipAmount;
+        final double paid = recorded?.investedAmount ?? sipAmount;
+        sipInvested += paid;
         if (hasPrice) {
-          sipUnits += sipAmount / currentPrice;
+          sipUnits += paid / currentPrice;
         }
-        estimatedCycles++;
+        estimatedCount++;
       }
-      if (hasPrice) {
-        cumulativeLotValues.add((safeBaseUnits + sipUnits) * currentPrice);
-      } else {
-        cumulativeLotValues.add(sipInvested);
+      if (includeCurve && hasPrice) {
+        curveValues.add((existing + sipUnits) * currentPrice);
       }
     }
 
-    final double totalUnits = safeBaseUnits + sipUnits;
+    final double totalUnits = existing + sipUnits;
     final double? sipMarketValue = hasPrice ? sipUnits * currentPrice : null;
     final double currentValue = hasPrice ? totalUnits * currentPrice : 0.0;
     final double sipGainLoss = sipMarketValue != null
@@ -971,36 +946,10 @@ class ScheduleCalculator {
         ? (sipGainLoss / sipInvested) * 100.0
         : null;
     final double? avgBuyPrice = sipUnits > 0 ? sipInvested / sipUnits : null;
-    final bool completed =
-        totalCount != null && totalDueSinceStart >= totalCount;
+    final bool completed = totalCount != null && dueCount >= totalCount;
     final double? progress = totalCount != null && totalCount > 0
-        ? (totalDueSinceStart / totalCount).clamp(0.0, 1.0)
+        ? dueCount / totalCount
         : null;
-
-    // Build curve from historical lots when available, or projected accumulation.
-    final List<CurvePoint> curve = <CurvePoint>[];
-    final double baseVal = hasPrice ? safeBaseUnits * currentPrice : 0.0;
-    if (cumulativeLotValues.length >= 2) {
-      final int n = cumulativeLotValues.length;
-      curve.add(CurvePoint(fraction: 0.0, value: baseVal));
-      for (int i = 0; i < n; i++) {
-        curve.add(
-          CurvePoint(fraction: (i + 1) / n, value: cumulativeLotValues[i]),
-        );
-      }
-    } else {
-      final int horizonCount =
-          totalCount ?? math.max(12, activeCycles.length + 6);
-      for (int i = 0; i <= 8; i++) {
-        final double frac = i / 8.0;
-        curve.add(
-          CurvePoint(
-            fraction: frac,
-            value: baseVal + (sipAmount * horizonCount * frac),
-          ),
-        );
-      }
-    }
 
     return ScheduleValuation(
       type: ScheduleType.sip,
@@ -1008,60 +957,55 @@ class ScheduleCalculator {
       principalOrInvested: sipInvested,
       interestOrGain: sipGainLoss,
       gainPercent: gainPercent,
-      nextEventDate: completed || nextDate == null
-          ? null
-          : formatIsoDate(nextDate),
-      completedCount: activeCycles.length,
-      totalCount: totalCount,
-      remainingCount: totalCount != null
-          ? math.max(0, totalCount - totalDueSinceStart)
+      endDate: totalCount != null
+          ? formatIsoDate(
+              stepScheduleDate(start, schedule.frequency, totalCount - 1),
+            )
           : null,
+      nextEventDate: completed
+          ? null
+          : formatIsoDate(
+              stepScheduleDate(start, schedule.frequency, dueCount),
+            ),
+      completedCount: counted.length,
+      totalCount: totalCount,
+      remainingCount: totalCount != null ? totalCount - dueCount : null,
       progress: progress,
-      todayFraction: cumulativeLotValues.length >= 2
-          ? 1.0
-          : (progress ??
-                (activeCycles.length / math.max(1, activeCycles.length + 6))
-                    .clamp(0.0, 0.85)),
+      todayFraction: 1.0,
       isCompleted: completed,
-      isUpcoming: upcoming,
-      baseUnits: safeBaseUnits,
+      isUpcoming: today.isBefore(start),
+      existingUnits: existing,
       sipUnits: sipUnits,
-      historicalCycleCount: historicalCycles,
-      estimatedCycleCount: estimatedCycles,
+      estimatedInstallmentCount: estimatedCount,
       sipMarketValue: sipMarketValue,
       averageBuyPrice: avgBuyPrice,
-      curvePoints: curve,
+      curvePoints: <CurvePoint>[
+        if (curveValues.length >= 2)
+          for (int i = 0; i < curveValues.length; i++)
+            CurvePoint(
+              fraction: i / (curveValues.length - 1),
+              value: curveValues[i],
+            ),
+      ],
     );
   }
 
   /// Solves the effective annual interest rate (% p.a.) implied by a
-  /// reducing-balance loan's [principal], [monthlyEmi], and [tenureMonths].
+  /// reducing-balance loan's [principal], [monthlyEmi], and [tenureMonths], all
+  /// of which must be positive.
   static LoanRateSolution solveImpliedLoanRate({
     required double principal,
     required double monthlyEmi,
     required int tenureMonths,
   }) {
-    if (!principal.isFinite ||
-        principal <= 0 ||
-        !monthlyEmi.isFinite ||
-        monthlyEmi <= 0 ||
-        tenureMonths <= 0) {
-      return const LoanRateSolution(
-        errorCode: 'incomplete',
-        errorMessage: 'Enter principal, monthly EMI, and remaining tenure.',
-      );
-    }
+    assert(principal > 0 && monthlyEmi > 0 && tenureMonths > 0);
     if (tenureMonths > maxDurationMonths) {
-      return const LoanRateSolution(
-        errorCode: 'tenure',
-        errorMessage: 'Tenure cannot exceed 100 years (1,200 months).',
-      );
+      return const LoanRateSolution(errorMessage: durationTooLong);
     }
     final double totalPaid = monthlyEmi * tenureMonths;
     if (totalPaid < principal - 0.01) {
       return const LoanRateSolution(
-        errorCode: 'underpaying',
-        errorMessage: 'EMI × tenure is less than the outstanding principal. Increase EMI or tenure.',
+        errorMessage: 'This EMI is too low to repay the loan in that time.',
       );
     }
     if ((totalPaid - principal).abs() <= 0.01) {
@@ -1080,9 +1024,7 @@ class ScheduleCalculator {
     double hi = 0.5; // 600% p.a. upper bound
     if (emiAt(hi) < monthlyEmi) {
       return const LoanRateSolution(
-        errorCode: 'extreme',
-        errorMessage:
-            'Implied interest rate exceeds 600% p.a. Check EMI and tenure.',
+        errorMessage: 'This EMI is too high for that time. Check both.',
       );
     }
     for (int iter = 0; iter < 64; iter++) {
@@ -1125,6 +1067,7 @@ class ScheduleCalculator {
     required double principal,
     required HoldingSchedule schedule,
     DateTime? asOf,
+    bool includeCurve = false,
   }) {
     final DateTime today = _dateOnly(asOf ?? DateTime.now());
     final DateTime? start = parseIsoDate(schedule.startDate);
@@ -1134,13 +1077,12 @@ class ScheduleCalculator {
         principal <= 0 ||
         tenureMonths == null ||
         tenureMonths <= 0) {
-      return ScheduleValuation(
+      return ScheduleValuation.incomplete(
         type: ScheduleType.loanEmi,
         currentValue: principal.isFinite ? math.max(0.0, principal) : 0.0,
         principalOrInvested: principal.isFinite
             ? math.max(0.0, principal)
             : 0.0,
-        errorMessage: 'Enter outstanding principal, start date, and tenure.',
       );
     }
     if (tenureMonths > maxDurationMonths) {
@@ -1148,7 +1090,7 @@ class ScheduleCalculator {
         type: ScheduleType.loanEmi,
         currentValue: principal,
         principalOrInvested: principal,
-        errorMessage: 'Tenure cannot exceed 100 years (1,200 months).',
+        errorMessage: durationTooLong,
       );
     }
 
@@ -1172,11 +1114,10 @@ class ScheduleCalculator {
         tenureMonths: tenureMonths,
       );
       if (computed == null || !computed.isFinite) {
-        return ScheduleValuation(
+        return ScheduleValuation.incomplete(
           type: ScheduleType.loanEmi,
           currentValue: principal,
           principalOrInvested: principal,
-          errorMessage: 'Could not calculate monthly EMI.',
         );
       }
       monthlyEmi = computed;
@@ -1185,11 +1126,10 @@ class ScheduleCalculator {
     } else {
       final double? emi = schedule.emiAmount;
       if (emi == null || !emi.isFinite || emi <= 0) {
-        return ScheduleValuation(
+        return ScheduleValuation.incomplete(
           type: ScheduleType.loanEmi,
           currentValue: principal,
           principalOrInvested: principal,
-          errorMessage: 'Enter a positive monthly EMI.',
         );
       }
       final LoanRateSolution solved = solveImpliedLoanRate(
@@ -1225,12 +1165,13 @@ class ScheduleCalculator {
 
     double balance = principal;
     double principalPaid = 0.0;
-    double interestPaid = 0.0;
     final Set<int> sampleMonths = <int>{
-      for (int i = 1; i <= 7; i++) ((tenureMonths * i) / 8.0).round(),
+      if (includeCurve)
+        for (int i = 1; i < _curveSegments; i++)
+          (tenureMonths * i / _curveSegments).round(),
     };
     final List<CurvePoint> curve = <CurvePoint>[
-      CurvePoint(fraction: 0.0, value: principal),
+      if (includeCurve) CurvePoint(fraction: 0.0, value: principal),
     ];
 
     double simBal = principal;
@@ -1242,15 +1183,14 @@ class ScheduleCalculator {
       );
       simBal = math.max(0.0, simBal - mPrincipal);
       if (m <= elapsedMonths) {
-        interestPaid += mInterest;
         principalPaid += mPrincipal;
         balance = simBal;
       }
-      if (sampleMonths.contains(m)) {
+      if (m < tenureMonths && sampleMonths.contains(m)) {
         curve.add(CurvePoint(fraction: m / tenureMonths, value: simBal));
       }
     }
-    curve.add(const CurvePoint(fraction: 1.0, value: 0.0));
+    if (includeCurve) curve.add(const CurvePoint(fraction: 1.0, value: 0.0));
 
     final double zeroTolerance = math.max(1e-4, principal * 1e-11);
     if (elapsedMonths >= tenureMonths || balance < zeroTolerance) {
@@ -1261,15 +1201,11 @@ class ScheduleCalculator {
     final int remainingMonths = paidOff
         ? 0
         : math.max(0, tenureMonths - elapsedMonths);
-    final double nextInterest = paidOff ? 0.0 : balance * monthlyRate;
-    final double nextPrincipal = paidOff
-        ? 0.0
-        : math.min(balance, math.max(0.0, monthlyEmi - nextInterest));
     final DateTime payoffDate = addCalendarMonths(start, tenureMonths);
     final DateTime? nextEmiDate = paidOff
         ? null
         : addCalendarMonths(start, elapsedMonths + 1);
-    final double progress = (principalPaid / principal).clamp(0.0, 1.0);
+    final double elapsedShare = (elapsedMonths / tenureMonths).clamp(0.0, 1.0);
 
     return ScheduleValuation(
       type: ScheduleType.loanEmi,
@@ -1277,120 +1213,132 @@ class ScheduleCalculator {
       principalOrInvested: principal,
       interestOrGain: principalPaid,
       annualRatePercent: annualRatePct,
-      maturityOrPayoffDate: formatIsoDate(payoffDate),
+      endDate: formatIsoDate(payoffDate),
       nextEventDate: nextEmiDate != null ? formatIsoDate(nextEmiDate) : null,
       completedCount: elapsedMonths,
       totalCount: tenureMonths,
       remainingCount: remainingMonths,
-      progress: progress,
-      todayFraction: (elapsedMonths / tenureMonths).clamp(0.0, 1.0),
+      progress: elapsedShare,
+      todayFraction: elapsedShare,
       isCompleted: paidOff,
       isUpcoming: upcoming,
       monthlyEmi: monthlyEmi,
       principalPaid: principalPaid,
-      interestPaid: interestPaid,
-      nextPrincipal: nextPrincipal,
-      nextInterest: nextInterest,
       curvePoints: curve,
     );
   }
 
-  /// Returns true when [lot] represents a finalized historical trading-day
-  /// close for [cycleIso] (a trading day on or after [cycleIso] and strictly
-  /// before [todayIso]), so it should not be re-fetched on subsequent refreshes.
-  static bool isFinalizedHistoricalLot(
-    SipLot? lot, {
-    required String cycleIso,
-    required double sipAmount,
-    required String todayIso,
-  }) =>
-      lot != null &&
-      lot.isHistorical &&
-      (lot.investedAmount - sipAmount).abs() < 0.01 &&
-      lot.executionPrice > 0 &&
-      lot.priceDate != null &&
-      lot.priceDate!.compareTo(cycleIso) >= 0 &&
-      lot.priceDate!.compareTo(todayIso) < 0;
+  /// The counted SIP installments that still need their closing price, earliest
+  /// first.
+  static List<String> unpricedSipInstallments(
+    HoldingSchedule schedule, {
+    DateTime? asOf,
+  }) {
+    if (schedule.type != ScheduleType.sip) return const <String>[];
+    final DateTime today = asOf ?? DateTime.now();
+    final String todayIso = formatIsoDate(today);
+    final double amount = schedule.contributionAmount ?? 0.0;
+    final Map<String, SipLot> records = _recordsOf(schedule);
+    return <String>[
+      for (final String date in countedSipInstallments(schedule, asOf: today))
+        if (!(records[date]?.isFinal(todayIso) ?? amount <= 0)) date,
+    ];
+  }
 
-  /// Resolves historical daily closing prices onto each due SIP cycle date.
+  /// Resolves historical daily closing prices onto each counted SIP installment.
   ///
-  /// For each cycle date `d`, selects the first trading day on or after `d`
-  /// within a 10-day forward window (matching real-world execution when a cycle
-  /// lands on a weekend/holiday), falling back to the nearest trading day on or
+  /// For an installment on day `d`, selects the first trading day on or after `d`
+  /// within a 10-day forward window (matching real-world execution when it lands
+  /// on a weekend/holiday), falling back to the nearest trading day on or
   /// before `d` within 10 days (or [fallbackCurrentPrice] when `d` is today).
   ///
-  /// Only lots matched to a finalized trading day (`priceDate >= cycleDate` and
+  /// Only lots matched to a finalized trading day (`priceDate >= d` and
   /// `priceDate < today`) are marked `isHistorical: true` so weekend fallbacks
   /// and intraday same-day quotes automatically upgrade once the next trading
-  /// day closes.
+  /// day closes. Only the price of a record is ever replaced, never the amount.
+  /// Records of installments that do not count stay as they are.
   static List<SipLot> resolveSipLotsFromCloses({
     required HoldingSchedule schedule,
     required Map<String, double> dailyClosesByIsoDate,
     double? fallbackCurrentPrice,
     DateTime? asOf,
   }) {
-    final double sipAmount = schedule.contributionAmount ?? 0.0;
-    if (schedule.type != ScheduleType.sip || sipAmount <= 0) {
-      return const <SipLot>[];
-    }
     final DateTime today = _dateOnly(asOf ?? DateTime.now());
     final String todayIso = formatIsoDate(today);
-    final List<String> cycleDates = dueSipCycleDates(schedule, asOf: today);
-    if (cycleDates.isEmpty) return const <SipLot>[];
-
     final List<String> sortedTradingDays = dailyClosesByIsoDate.keys.toList()
       ..sort();
-    final Map<String, SipLot> existingByDate = <String, SipLot>{
-      for (final SipLot lot in schedule.sipLots) lot.date: lot,
-    };
+    final Map<String, SipLot> records = _recordsOf(schedule);
 
-    final List<SipLot> resolved = <SipLot>[];
-    for (final String cycleIso in cycleDates) {
-      final SipLot? existing = existingByDate[cycleIso];
-      if (isFinalizedHistoricalLot(
-        existing,
-        cycleIso: cycleIso,
-        sipAmount: sipAmount,
-        todayIso: todayIso,
-      )) {
-        resolved.add(existing!);
-        continue;
-      }
+    for (final String date in unpricedSipInstallments(schedule, asOf: today)) {
+      final double amount =
+          records[date]?.investedAmount ?? schedule.contributionAmount!;
       final ({String date, double price})? matched = _matchTradingClose(
-        cycleIso,
+        date,
         sortedTradingDays,
         dailyClosesByIsoDate,
       );
       if (matched != null && matched.price > 0) {
         final bool isFinalized =
-            matched.date.compareTo(cycleIso) >= 0 &&
+            matched.date.compareTo(date) >= 0 &&
             matched.date.compareTo(todayIso) < 0;
-        resolved.add(
-          SipLot(
-            date: cycleIso,
-            investedAmount: sipAmount,
-            executionPrice: matched.price,
-            units: sipAmount / matched.price,
-            priceDate: matched.date,
-            isHistorical: isFinalized,
-          ),
+        records[date] = SipLot(
+          date: date,
+          investedAmount: amount,
+          executionPrice: matched.price,
+          units: amount / matched.price,
+          priceDate: matched.date,
+          isHistorical: isFinalized,
         );
       } else if (fallbackCurrentPrice != null &&
           fallbackCurrentPrice.isFinite &&
           fallbackCurrentPrice > 0) {
-        resolved.add(
-          SipLot(
-            date: cycleIso,
-            investedAmount: sipAmount,
-            executionPrice: fallbackCurrentPrice,
-            units: sipAmount / fallbackCurrentPrice,
-            isHistorical: false,
-          ),
+        records[date] = SipLot(
+          date: date,
+          investedAmount: amount,
+          executionPrice: fallbackCurrentPrice,
+          units: amount / fallbackCurrentPrice,
+          isHistorical: false,
         );
       }
     }
-    return resolved;
+    return _byDate(records);
   }
+
+  /// Puts every installment [schedule] has counted on record. One without a
+  /// record cost the schedule's amount, and one without a price was bought at
+  /// [latestPrice], if that is known. Do this before either of them changes.
+  static HoldingSchedule recordSipInstallments(
+    HoldingSchedule schedule, {
+    double? latestPrice,
+    DateTime? asOf,
+  }) {
+    final double amount = schedule.contributionAmount ?? 0.0;
+    final bool hasPrice =
+        latestPrice != null && latestPrice.isFinite && latestPrice > 0;
+    final Map<String, SipLot> records = _recordsOf(schedule);
+    for (final String date in countedSipInstallments(schedule, asOf: asOf)) {
+      final SipLot record =
+          records[date] ?? SipLot.unpriced(date: date, investedAmount: amount);
+      if (record.investedAmount <= 0) continue;
+      records[date] = record.isPriced || !hasPrice
+          ? record
+          : SipLot(
+              date: date,
+              investedAmount: record.investedAmount,
+              executionPrice: latestPrice,
+              units: record.investedAmount / latestPrice,
+              isHistorical: false,
+            );
+    }
+    return schedule.copyWith(sipLots: _byDate(records));
+  }
+
+  static Map<String, SipLot> _recordsOf(HoldingSchedule sip) =>
+      <String, SipLot>{for (final SipLot lot in sip.sipLots) lot.date: lot};
+
+  static List<SipLot> _byDate(Map<String, SipLot> records) =>
+      records.values.toList()
+        ..sort((SipLot a, SipLot b) => a.date.compareTo(b.date));
 
   static ({String date, double price})? _matchTradingClose(
     String targetIso,
@@ -1413,7 +1361,7 @@ class ScheduleCalculator {
       }
     }
 
-    // Prefer the next trading day on or after cycle date within 10 calendar days.
+    // Prefer the next trading day on or after that date within 10 calendar days.
     if (lo < sortedDays.length) {
       final String candidateIso = sortedDays[lo];
       final DateTime? candidate = parseIsoDate(candidateIso);
@@ -1428,7 +1376,7 @@ class ScheduleCalculator {
     }
 
     // Fallback to the nearest preceding trading day within 10 calendar days
-    // (for example when today's cycle executes before market close).
+    // (for example when today's installment is due before market close).
     if (lo > 0) {
       final String prevIso = sortedDays[lo - 1];
       final DateTime? prev = parseIsoDate(prevIso);
@@ -1489,15 +1437,30 @@ class ScheduleCalculator {
     double principal,
     double annualRatePercent,
     CompoundingFrequency compounding,
-    double years,
+    double months,
   ) {
-    if (principal <= 0 || years <= 0 || annualRatePercent <= 0) {
+    if (principal <= 0 || months <= 0 || annualRatePercent <= 0) {
       return principal;
     }
     final double r = annualRatePercent / 100.0;
     final int n = compounding.periodsPerYear;
-    if (n == 0) return principal * (1.0 + r * years);
-    return principal * math.pow(1.0 + r / n, n * years).toDouble();
+    if (n == 0) return principal * (1.0 + r * months / 12.0);
+    return principal * math.pow(1.0 + r / n, n * months / 12.0).toDouble();
+  }
+
+  /// Interest time from [start] to [end]: whole calendar months plus the
+  /// elapsed share of the current one. Banks count every month as 1/12 year,
+  /// so a leap day inside the term must not add interest.
+  static double _monthsBetween(DateTime start, DateTime end) {
+    if (!end.isAfter(start)) return 0.0;
+    int months = (end.year - start.year) * 12 + end.month - start.month;
+    DateTime from = addCalendarMonths(start, months);
+    if (from.isAfter(end)) {
+      months--;
+      from = addCalendarMonths(start, months);
+    }
+    final DateTime to = addCalendarMonths(start, months + 1);
+    return months + _daysBetween(from, end) / _daysBetween(from, to);
   }
 
   static DateTime _dateOnly(DateTime value) =>

@@ -144,7 +144,6 @@ class _GuidedTourHoldingPreviewState extends State<GuidedTourHoldingPreview> {
           ),
         ),
         bottomNavigationBar: HoldingEditorFooter(
-          portfolioId: -1,
           asset: asset,
           amount: asset ? 2700 : 14500,
           currency: currency,

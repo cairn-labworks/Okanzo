@@ -15,8 +15,12 @@ import '../components/form_components.dart';
 import '../components/holding_editor_guard.dart';
 import '../components/holding_editor_chrome.dart';
 import '../components/holding_saved_summary_screen.dart';
-import '../components/schedule_builder_sheet.dart';
 import '../components/type_icons.dart';
+import '../schedule/schedule_builder_screen.dart';
+import '../schedule/schedule_copy.dart'
+    show existingUnitsHint, scheduleCaption, scheduleDate;
+import '../schedule/schedule_draft.dart';
+import '../schedule/schedule_entry_tile.dart';
 import 'asset_edit_view_model.dart';
 import 'asset_form_state.dart';
 import 'stock_exchange_field.dart';
@@ -116,55 +120,14 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
       : null;
 
   String _footerCalculation(BuildContext context, AssetFormState form) {
-    final ScheduleValuation? scheduleVal = form.evaluateSchedule();
-    if (scheduleVal != null && !scheduleVal.hasError) {
-      switch (scheduleVal.type) {
-        case ScheduleType.fixedDeposit:
-          final String base = CurrencyUtil.format(
-            scheduleVal.principalOrInvested,
-            form.currency,
-          );
-          final String interest = CurrencyUtil.format(
-            scheduleVal.interestOrGain,
-            form.currency,
-          );
-          return scheduleVal.isCompleted
-              ? '${'Matured'.tr(context)} · $base + $interest'
-              : '$base + $interest ${'interest'.tr(context)}';
-        case ScheduleType.recurringDeposit:
-          final String deposited = CurrencyUtil.format(
-            scheduleVal.principalOrInvested,
-            form.currency,
-          );
-          final String interest = CurrencyUtil.format(
-            scheduleVal.interestOrGain,
-            form.currency,
-          );
-          final String count = scheduleVal.totalCount != null
-              ? '${scheduleVal.completedCount}/${scheduleVal.totalCount}'
-              : '${scheduleVal.completedCount}';
-          return '$count · $deposited + $interest';
-        case ScheduleType.sip:
-          if (form.lastPrice == null) {
-            final String invested = CurrencyUtil.format(
-              scheduleVal.principalOrInvested,
-              form.currency,
-            );
-            return '${scheduleVal.completedCount} SIPs ($invested) · ${'price not fetched yet'.tr(context)}';
-          }
-          final String invested = CurrencyUtil.format(
-            scheduleVal.principalOrInvested,
-            form.currency,
-          );
-          final double gain = scheduleVal.interestOrGain;
-          final String sign = gain >= 0 ? '+' : '-';
-          final String pct = scheduleVal.gainPercent != null
-              ? ' ($sign${scheduleVal.gainPercent!.abs().toStringAsFixed(1)}%)'
-              : '';
-          return '${scheduleVal.totalUnits.toStringAsFixed(2)} ${'units'.tr(context)} · SIP $invested $sign${CurrencyUtil.format(gain.abs(), form.currency)}$pct';
-        case ScheduleType.loanEmi:
-          break;
-      }
+    final ScheduleValuation? valuation = form.evaluateSchedule();
+    if (valuation != null) {
+      return scheduleCaption(
+        valuation,
+        currency: form.currency,
+        unitPrice: form.lastPrice,
+        localize: (String text) => text.tr(context),
+      );
     }
     final String qty = form.quantity.trim().isEmpty
         ? '0'
@@ -296,33 +259,41 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
     AssetFormState form,
     AssetEditViewModel viewModel,
   ) async {
-    FocusScope.of(context).unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
     final ScheduleBuilderResult? result = await showScheduleBuilderSheet(
       context,
-      isAsset: true,
-      assetType: form.type,
-      currency: form.currency,
-      baseAmountText: form.manualValue,
-      baseUnits: double.tryParse(form.quantity.trim()) ?? 0.0,
+      ScheduleDraft(
+        assetType: form.type,
+        currency: form.currency,
+        amount: form.manualValue,
+        units: double.tryParse(form.quantity.trim()) ?? 0.0,
+        latestPrice: form.lastPrice,
+        applied: form.schedule,
+        today: DateTime.now(),
+      ),
       symbol: form.quoteSymbol,
-      currentPrice: form.lastPrice,
-      initialSchedule: form.schedule,
       assetRepository: AppScope.of(context).assetRepository,
     );
     if (!mounted || result == null) return;
-    if (result.removed) {
+    if (result.stopped) {
       viewModel.onScheduleChange(null);
+      _quantity.text = viewModel.form.quantity;
+      _manualValue.text = viewModel.form.manualValue;
       return;
     }
     viewModel.onScheduleChange(
       result.schedule,
       updatedManualValue: result.updatedAmountText,
+      updatedQuantity: result.updatedUnitsText,
       resolvedLatestPrice: result.resolvedLatestPrice,
       resolvedAssetName: result.resolvedAssetName,
     );
     if (result.updatedAmountText != null &&
         _manualValue.text != viewModel.form.manualValue) {
       _manualValue.text = viewModel.form.manualValue;
+    }
+    if (result.updatedUnitsText != null) {
+      _quantity.text = viewModel.form.quantity;
     }
   }
 
@@ -371,7 +342,6 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
             bottomNavigationBar: form.loading
                 ? null
                 : HoldingEditorFooter(
-                    portfolioId: widget.portfolioId,
                     asset: true,
                     amount: form.estimatedValue,
                     currency: form.currency,
@@ -394,10 +364,12 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
             body: form.loading
                 ? const Center(child: CircularProgressIndicator())
                 : ListView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 10,
-                    ),
+                    padding:
+                        const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 10,
+                        ) +
+                        sideInsetsOf(context),
                     children: <Widget>[
                       HoldingEditorHeading(
                         portfolioId: widget.portfolioId,
@@ -420,35 +392,16 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
                           onSubmitted: (_) => _focusNextRequired(),
                           autofocus: !form.isEditing,
                           label: switch (form.schedule?.type) {
-                            ScheduleType.fixedDeposit => 'Deposit principal'.tr(
-                              context,
-                            ),
-                            ScheduleType.recurringDeposit =>
-                              switch (form.schedule!.frequency) {
-                                ScheduleFrequency.monthly =>
-                                  'Monthly deposit'.tr(context),
-                                ScheduleFrequency.quarterly =>
-                                  'Quarterly deposit'.tr(context),
-                                ScheduleFrequency.weekly => 'Weekly deposit'.tr(
-                                  context,
-                                ),
-                                ScheduleFrequency.biweekly =>
-                                  'Biweekly deposit'.tr(context),
-                              },
-                            _ => 'Value'.tr(context),
-                          },
+                            ScheduleType.fixedDeposit => 'Deposit amount',
+                            ScheduleType.recurringDeposit => 'Installment',
+                            _ => 'Value',
+                          }.tr(context),
                           placeholder: '0.00',
                           supportingText: switch (form.schedule?.type) {
-                            ScheduleType.fixedDeposit =>
-                              'Your initial deposit — interest accrues automatically.'
-                                  .tr(context),
-                            ScheduleType.recurringDeposit =>
-                              'Paid each cycle — today’s accrued RD value is computed below.'
-                                  .tr(context),
-                            _ =>
-                              'Your estimate of its value today. Zero is allowed.'
-                                  .tr(context),
-                          },
+                            ScheduleType.fixedDeposit => 'The amount you deposited. Interest is added automatically.',
+                            ScheduleType.recurringDeposit => 'The amount you pay each time. Today’s value is shown below.',
+                            _ => 'Your estimate of its value today. Zero is allowed.',
+                          }.tr(context),
                           prefix: CurrencyUtil.symbol(form.currency),
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
@@ -550,7 +503,6 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
                       ..._valuationFields(form, viewModel),
                       if (form.supportsSchedule)
                         ScheduleEntryTile(
-                          isAsset: true,
                           assetType: form.type,
                           currency: form.currency,
                           schedule: form.schedule,
@@ -588,7 +540,12 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
                 _ => 'e.g. {symbol}'.tr(context).replaceAll('{symbol}', '10'),
               };
         final String quantityHint = form.hasActiveSip
-            ? 'Existing units held (0 allowed for a new SIP)'.tr(context)
+            ? existingUnitsHint(
+                form.schedule!,
+                formatDate: (String iso) =>
+                    scheduleDate(iso, Localizations.localeOf(context)),
+                localize: (String text) => text.tr(context),
+              )
             : switch (form.type) {
                 AssetType.crypto => 'Fractional coins supported (e.g. 0.25)'.tr(
                   context,
@@ -611,14 +568,15 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
             current: _quantityFocus,
           ),
           onSubmitted: (_) => _focusNextRequired(),
-          label: (form.hasActiveSip ? 'Existing quantity' : 'Quantity').tr(
+          label: (form.hasActiveSip ? 'Existing units' : 'Quantity').tr(
             context,
           ),
           placeholder: quantityPlaceholder,
           supportingText: invalidQuantity
-              ? 'Enter a positive number (decimals allowed, e.g. 0.25).'.tr(
-                  context,
-                )
+              ? (form.hasActiveSip
+                        ? 'Enter zero or a positive quantity'
+                        : 'Enter a positive number (decimals allowed, e.g. 0.25).')
+                    .tr(context)
               : quantityHint,
           isError: invalidQuantity,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -782,31 +740,15 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
             style: theme.textTheme.labelMedium,
           ),
           const SizedBox(height: 7),
-          SegmentedButton<bool>(
-            segments: [
-              ButtonSegment(value: false, label: Text('By weight'.tr(context))),
-              ButtonSegment(
-                value: true,
-                label: Text('Total value'.tr(context)),
-              ),
-            ],
-            selected: {form.useTotalValue},
-            showSelectedIcon: false,
-            expandedInsets: EdgeInsets.zero,
-            style: SegmentedButton.styleFrom(
-              selectedBackgroundColor: theme.colorScheme.primaryContainer,
-              selectedForegroundColor: theme.colorScheme.onPrimaryContainer,
-              backgroundColor: theme.colorScheme.surfaceContainerLow,
-              foregroundColor: theme.colorScheme.onSurfaceVariant,
-              minimumSize: const Size(0, 48),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(13),
-              ),
-              side: BorderSide(color: theme.colorScheme.outlineVariant),
-            ),
-            onSelectionChanged: (selection) {
+          SegmentedChoice<bool>(
+            options: <bool, String>{
+              false: 'By weight'.tr(context),
+              true: 'Total value'.tr(context),
+            },
+            selected: form.useTotalValue,
+            onSelected: (bool useTotalValue) {
               FocusScope.of(context).unfocus();
-              viewModel.onTotalValueChange(selection.single);
+              viewModel.onTotalValueChange(useTotalValue);
             },
           ),
           const SizedBox(height: 18),

@@ -32,6 +32,59 @@ Color canvasBoxBorderColor(ColorScheme colors) {
   )!;
 }
 
+/// Where text starts in an outlined text field: its padding of 13, and 4 that
+/// Material adds.
+const double _canvasTextInset = 17;
+
+Color _canvasFieldFill(BuildContext context) {
+  final ColorScheme colors = Theme.of(context).colorScheme;
+  final AppStyle style = AppStyle.of(context);
+  if (style.isGlass) {
+    return colors.surfaceContainerLowest.withValues(alpha: .65);
+  }
+  return style.isEnhanced
+      ? colors.surfaceContainerLowest
+      : colors.surfaceContainerLow;
+}
+
+class _CanvasFieldLabel extends StatelessWidget {
+  const _CanvasFieldLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Text(
+      text,
+      style: theme.textTheme.labelMedium?.copyWith(
+        color: theme.colorScheme.onSurface,
+        fontWeight: FontWeight.w500,
+      ),
+    );
+  }
+}
+
+/// One line of text that takes up its full height and shrinks to fit the width,
+/// so that a long date or hint is never cut off.
+class _FittedLine extends StatelessWidget {
+  const _FittedLine(this.text, {required this.style});
+
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height:
+        MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Text(text, maxLines: 1, style: style),
+    ),
+  );
+}
+
 /// Shared field with optional Canvas outlines and amount emphasis.
 class LabeledTextField extends StatelessWidget {
   const LabeledTextField({
@@ -55,6 +108,8 @@ class LabeledTextField extends StatelessWidget {
     this.canvas = false,
     this.showLabel = true,
     this.inputFormatters,
+    this.trailing,
+    this.scrollPadding = const EdgeInsets.all(20),
     super.key,
   });
 
@@ -78,6 +133,12 @@ class LabeledTextField extends StatelessWidget {
   final bool canvas;
   final bool showLabel;
   final List<TextInputFormatter>? inputFormatters;
+
+  /// A control inside the end of a [canvas] field, such as a menu of units.
+  final Widget? trailing;
+
+  /// What to keep in view around the cursor of a [canvas] field.
+  final EdgeInsets scrollPadding;
 
   static final List<TextInputFormatter> _decimalFormatters =
       <TextInputFormatter>[
@@ -149,7 +210,6 @@ class LabeledTextField extends StatelessWidget {
     if (canvas) {
       final ThemeData theme = Theme.of(context);
       final ColorScheme colors = theme.colorScheme;
-      final AppStyle style = AppStyle.of(context);
       final TextStyle? inputStyle = prominent
           ? theme.textTheme.displaySmall?.copyWith(
               color: effectiveProminentColor,
@@ -157,6 +217,9 @@ class LabeledTextField extends StatelessWidget {
               height: 1.3,
             )
           : theme.textTheme.bodyLarge;
+      final TextStyle? hintStyle = inputStyle?.copyWith(
+        color: colors.onSurfaceVariant,
+      );
       final OutlineInputBorder border = OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
         borderSide: BorderSide(color: colors.outline),
@@ -167,13 +230,7 @@ class LabeledTextField extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             if (showLabel) ...<Widget>[
-              Text(
-                label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: colors.onSurface,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
+              _CanvasFieldLabel(label),
               const SizedBox(height: 7),
             ],
             Semantics(
@@ -188,25 +245,24 @@ class LabeledTextField extends StatelessWidget {
                 maxLines: singleLine ? 1 : null,
                 maxLength: maxLength,
                 keyboardType: keyboardType,
+                scrollPadding: scrollPadding,
                 style: inputStyle,
                 inputFormatters: effectiveFormatters,
                 decoration: InputDecoration(
                   labelText: null,
-                  hintText: placeholder,
+                  hintText: trailing == null ? placeholder : null,
+                  hint: trailing == null || placeholder == null
+                      ? null
+                      : _FittedLine(placeholder!, style: hintStyle!),
                   prefixText: prefix,
                   prefixStyle: prominent ? inputStyle : null,
                   suffixText: suffix,
+                  suffixIcon: trailing,
                   helperText: supportingText,
                   errorText: isError ? supportingText : null,
-                  hintStyle: inputStyle?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
+                  hintStyle: hintStyle,
                   filled: !prominent,
-                  fillColor: style.isGlass
-                      ? colors.surfaceContainerLowest.withValues(alpha: .65)
-                      : style.isEnhanced
-                      ? colors.surfaceContainerLowest
-                      : colors.surfaceContainerLow,
+                  fillColor: _canvasFieldFill(context),
                   border: prominent
                       ? UnderlineInputBorder(
                           borderSide: BorderSide(color: colors.outline),
@@ -570,31 +626,234 @@ class PickerChip extends StatelessWidget {
   }
 }
 
+/// Shows a choice in a form and opens a picker for it. It takes the outline,
+/// fill and height of a canvas [LabeledTextField], so that the two are level in
+/// every theme style.
+class PickerField extends StatelessWidget {
+  const PickerField({
+    required this.label,
+    this.showLabel = true,
+    required this.value,
+    this.icon = Icons.expand_more,
+    this.supportingText,
+    this.isError = false,
+    required this.onPressed,
+    super.key,
+  });
+
+  final String label;
+
+  /// Whether [label] is drawn, or only announced by screen readers.
+  final bool showLabel;
+  final String value;
+  final IconData icon;
+  final String? supportingText;
+
+  /// Whether [supportingText] says what is wrong.
+  final bool isError;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final String? hint = supportingText;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (showLabel) ...<Widget>[
+            ExcludeSemantics(child: _CanvasFieldLabel(label)),
+            const SizedBox(height: 7),
+          ],
+          MergeSemantics(
+            child: Semantics(
+              button: true,
+              label: label,
+              child: Material(
+                color: _canvasFieldFill(context),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: BorderSide(
+                    color: isError ? colors.error : colors.outline,
+                  ),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: onPressed,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        _canvasTextInset,
+                        14,
+                        13,
+                        14,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: _FittedLine(
+                              value,
+                              style: theme.textTheme.bodyLarge!,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(
+                            icon,
+                            size: 16,
+                            applyTextScaling: true,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (hint != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                _canvasTextInset,
+                4,
+                _canvasTextInset,
+                0,
+              ),
+              child: Text(
+                hint,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: isError ? colors.error : colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Whether text is too large for things to sit side by side on a phone.
+bool usesLargeText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(14) > 18;
+
 class FormFieldPair extends StatelessWidget {
-  const FormFieldPair({required this.first, required this.second, super.key});
+  const FormFieldPair({
+    required this.first,
+    required this.second,
+    this.firstLabel,
+    this.secondLabel,
+    super.key,
+  }) : assert((firstLabel == null) == (secondLabel == null));
 
   final Widget first;
   final Widget second;
 
+  /// Labels to draw above fields that announce but do not draw their own. Side
+  /// by side, the fields then stay level when only one label needs two lines.
+  final String? firstLabel;
+  final String? secondLabel;
+
+  static Widget _sideBySide(
+    Widget first,
+    Widget second,
+    CrossAxisAlignment alignment,
+  ) => Row(
+    crossAxisAlignment: alignment,
+    children: <Widget>[
+      Expanded(child: first),
+      const SizedBox(width: 16),
+      Expanded(child: second),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (BuildContext context, BoxConstraints constraints) {
-      if (constraints.maxWidth >= 300 &&
-          MediaQuery.textScalerOf(context).scale(14) <= 18) {
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      final bool sideBySide =
+          constraints.maxWidth >= 300 && !usesLargeText(context);
+      final Widget? firstName = _label(firstLabel);
+      final Widget? secondName = _label(secondLabel);
+      if (sideBySide) {
+        final Widget fields = _sideBySide(
+          first,
+          second,
+          CrossAxisAlignment.start,
+        );
+        if (firstName == null || secondName == null) return fields;
+        return Column(
           children: <Widget>[
-            Expanded(child: first),
-            const SizedBox(width: 16),
-            Expanded(child: second),
+            _sideBySide(firstName, secondName, CrossAxisAlignment.end),
+            const SizedBox(height: 7),
+            fields,
           ],
         );
       }
       return Column(
-        children: <Widget>[first, const SizedBox(height: 16), second],
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (firstName != null) ...<Widget>[
+            firstName,
+            const SizedBox(height: 7),
+          ],
+          first,
+          const SizedBox(height: 16),
+          if (secondName != null) ...<Widget>[
+            secondName,
+            const SizedBox(height: 7),
+          ],
+          second,
+        ],
       );
     },
   );
+
+  static Widget? _label(String? text) =>
+      text == null ? null : ExcludeSemantics(child: _CanvasFieldLabel(text));
+}
+
+/// A few choices side by side, one of them selected.
+class SegmentedChoice<T extends Object> extends StatelessWidget {
+  const SegmentedChoice({
+    required this.options,
+    required this.selected,
+    required this.onSelected,
+    super.key,
+  });
+
+  /// The label of each choice, in reading order.
+  final Map<T, String> options;
+  final T selected;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    return SegmentedButton<T>(
+      segments: <ButtonSegment<T>>[
+        for (final MapEntry<T, String> option in options.entries)
+          ButtonSegment<T>(
+            value: option.key,
+            label: Text(option.value, textAlign: TextAlign.center),
+          ),
+      ],
+      selected: <T>{selected},
+      showSelectedIcon: false,
+      expandedInsets: EdgeInsets.zero,
+      style: SegmentedButton.styleFrom(
+        selectedBackgroundColor: colors.primaryContainer,
+        selectedForegroundColor: colors.onPrimaryContainer,
+        backgroundColor: colors.surfaceContainerLow,
+        foregroundColor: colors.onSurfaceVariant,
+        minimumSize: const Size(0, 48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      onSelectionChanged: (Set<T> selection) => onSelected(selection.single),
+    );
+  }
 }
 
 /// Paired secondary Cancel and primary Save actions for editor forms.

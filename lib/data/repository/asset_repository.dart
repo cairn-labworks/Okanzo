@@ -13,11 +13,16 @@ class SipPriceResolution {
     required this.schedule,
     this.latestPrice,
     this.name,
+    this.history,
   });
 
   final HoldingSchedule schedule;
   final double? latestPrice;
   final String? name;
+
+  /// The closing prices that were fetched or handed in. Pass them back as
+  /// `prefetchedHistory` to price the same dates again without a request.
+  final HistoricalPriceSeries? history;
 }
 
 /// Outcome of refreshing every market-linked price in a portfolio.
@@ -145,8 +150,8 @@ class AssetRepository {
       );
 
   /// Fetches Yahoo Finance daily closing prices for [symbol] covering every
-  /// due SIP cycle in [schedule] that does not yet have a cached historical
-  /// [SipLot], and resolves cycle-date unit purchases in [currency].
+  /// past installment of [schedule] that does not have its final price yet, and
+  /// records the units each of them bought, in [currency].
   Future<Result<SipPriceResolution>> resolveSipSchedule({
     required String symbol,
     required String currency,
@@ -156,45 +161,15 @@ class AssetRepository {
     DateTime? asOf,
     HistoricalPriceSeries? prefetchedHistory,
   }) async {
-    if (schedule.type != ScheduleType.sip) {
-      return Result<SipPriceResolution>.success(
-        SipPriceResolution(schedule: schedule, latestPrice: fallbackPrice),
-      );
-    }
     final DateTime today = asOf ?? DateTime.now();
-    final String todayIso = formatIsoDate(
-      DateTime.utc(today.year, today.month, today.day),
-    );
-    final double sipAmount = schedule.contributionAmount ?? 0.0;
-    final List<String> dueDates = ScheduleCalculator.dueSipCycleDates(
-      schedule,
-      asOf: today,
-    );
-    if (dueDates.isEmpty || sipAmount <= 0) {
-      return Result<SipPriceResolution>.success(
-        SipPriceResolution(
-          schedule: schedule.copyWith(sipLots: const <SipLot>[]),
-          latestPrice: fallbackPrice,
-        ),
-      );
-    }
-
-    final Map<String, SipLot> cachedByDate = <String, SipLot>{
-      for (final SipLot lot in schedule.sipLots) lot.date: lot,
-    };
-    final List<String> missingDates = _missingSipCycleDates(
-      schedule,
-      dueDates: dueDates,
-      todayIso: todayIso,
-    );
+    final List<String> missingDates =
+        ScheduleCalculator.unpricedSipInstallments(schedule, asOf: today);
     if (missingDates.isEmpty) {
-      final List<SipLot> trimmedLots = <SipLot>[
-        for (final String cycleIso in dueDates) cachedByDate[cycleIso]!,
-      ];
       return Result<SipPriceResolution>.success(
         SipPriceResolution(
-          schedule: schedule.copyWith(sipLots: trimmedLots),
+          schedule: schedule,
           latestPrice: fallbackPrice,
+          history: prefetchedHistory,
         ),
       );
     }
@@ -259,31 +234,32 @@ class AssetRepository {
         schedule: schedule.copyWith(sipLots: lots),
         latestPrice: latestConverted,
         name: series.name,
+        history: series,
       ),
     );
   }
 
-  /// Locks in actual broker-statement total units for a SIP holding and sets
-  /// `reconciledDate` to [asOf] (today) so future SIP cycles accrue cleanly
-  /// without double-counting past installments.
-  Future<AssetEntity> reconcileSipUnits(
+  /// Saves [units] as all that a SIP holding contains on the day [asOf], or
+  /// today. Only installments after that day are added to them. What earlier
+  /// ones paid stays on record, for a user who wants to list them again.
+  Future<void> correctSipUnits(
     AssetEntity asset,
-    double actualUnits, {
+    double units, {
     DateTime? asOf,
   }) async {
     final HoldingSchedule? schedule = asset.schedule;
-    final DateTime reconcileDay = asOf ?? DateTime.now();
-    final AssetEntity updated = asset.copyWith(
-      quantity: actualUnits,
-      schedule: schedule?.type == ScheduleType.sip
-          ? schedule!.copyWith(
-              reconciledDate: formatIsoDate(reconcileDay),
-              sipLots: const <SipLot>[],
-            )
-          : schedule,
+    final DateTime today = asOf ?? DateTime.now();
+    await save(
+      asset.copyWith(
+        quantity: units,
+        schedule: schedule?.type == ScheduleType.sip
+            ? ScheduleCalculator.recordSipInstallments(
+                schedule!,
+                asOf: today,
+              ).copyWith(reconciledDate: formatIsoDate(today))
+            : schedule,
+      ),
     );
-    await save(updated);
-    return updated;
   }
 
   Future<Result<double>> fetchMetalPrice(
@@ -488,11 +464,8 @@ class AssetRepository {
       for (int i = 0; i < workerCount; i++) worker(),
     ]);
 
-    // Deduplicate historical close lookups for SIP holdings with unresolved cycles.
+    // Deduplicate historical close lookups for SIP holdings with unresolved installments.
     final DateTime today = DateTime.now();
-    final String todayIso = formatIsoDate(
-      DateTime.utc(today.year, today.month, today.day),
-    );
     final Map<(String, bool), DateTime> sipHistoryStarts =
         <(String, bool), DateTime>{};
     for (final AssetEntity asset in assets) {
@@ -503,14 +476,9 @@ class AssetRepository {
       final (String, bool) key = _quoteKey(asset)!;
       final Result<StockQuote>? raw = rawQuotes[key];
       if (raw == null || raw.isFailure) continue;
-      final List<String> dueDates = ScheduleCalculator.dueSipCycleDates(
+      final List<String> missing = ScheduleCalculator.unpricedSipInstallments(
         asset.schedule!,
         asOf: today,
-      );
-      final List<String> missing = _missingSipCycleDates(
-        asset.schedule!,
-        dueDates: dueDates,
-        todayIso: todayIso,
       );
       if (missing.isEmpty) continue;
       final DateTime firstMissing = parseIsoDate(missing.first) ?? today;
@@ -655,27 +623,5 @@ class AssetRepository {
       total: assets.length,
       offline: updated == 0 && failed > 0 && offlineFailed == failed,
     );
-  }
-
-  static List<String> _missingSipCycleDates(
-    HoldingSchedule schedule, {
-    required List<String> dueDates,
-    required String todayIso,
-  }) {
-    final double sipAmount = schedule.contributionAmount ?? 0.0;
-    if (dueDates.isEmpty || sipAmount <= 0) return const <String>[];
-    final Map<String, SipLot> cachedByDate = <String, SipLot>{
-      for (final SipLot lot in schedule.sipLots) lot.date: lot,
-    };
-    return <String>[
-      for (final String cycleIso in dueDates)
-        if (!ScheduleCalculator.isFinalizedHistoricalLot(
-          cachedByDate[cycleIso],
-          cycleIso: cycleIso,
-          sipAmount: sipAmount,
-          todayIso: todayIso,
-        ))
-          cycleIso,
-    ];
   }
 }

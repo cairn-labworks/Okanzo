@@ -14,8 +14,11 @@ import '../components/form_components.dart';
 import '../components/holding_editor_guard.dart';
 import '../components/holding_editor_chrome.dart';
 import '../components/holding_saved_summary_screen.dart';
-import '../components/schedule_builder_sheet.dart';
 import '../components/type_icons.dart';
+import '../schedule/schedule_builder_screen.dart';
+import '../schedule/schedule_copy.dart' show scheduleCaption, scheduleDate;
+import '../schedule/schedule_draft.dart';
+import '../schedule/schedule_entry_tile.dart';
 import '../theme/theme.dart';
 import 'liability_edit_view_model.dart';
 import 'liability_form_state.dart';
@@ -127,30 +130,33 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
   }
 
   String? _footerCalculation(BuildContext context, LiabilityFormState form) {
-    final ScheduleValuation? ev = form.evaluateSchedule();
-    if (ev == null || ev.hasError) return null;
-    if (ev.isCompleted) return 'Paid off'.tr(context);
-    final String paid = CurrencyUtil.format(ev.principalPaid, form.currency);
-    final String rate = (ev.annualRatePercent ?? 0).toStringAsFixed(1);
-    return '${ev.remainingCount ?? 0} ${'mo left'.tr(context)} · ↓ $paid · ~$rate% p.a.';
+    final ScheduleValuation? valuation = form.evaluateSchedule();
+    if (valuation == null) return null;
+    return scheduleCaption(
+      valuation,
+      currency: form.currency,
+      localize: (String text) => text.tr(context),
+    );
   }
 
   Future<void> _openScheduleBuilder(
     LiabilityFormState form,
     LiabilityEditViewModel viewModel,
   ) async {
-    FocusScope.of(context).unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
     final ScheduleBuilderResult? result = await showScheduleBuilderSheet(
       context,
-      isAsset: false,
-      liabilityType: form.type,
-      currency: form.currency,
-      baseAmountText: form.amount,
-      initialSchedule: form.schedule,
+      ScheduleDraft(
+        currency: form.currency,
+        amount: form.amount,
+        applied: form.schedule,
+        today: DateTime.now(),
+      ),
     );
     if (!mounted || result == null) return;
-    if (result.removed) {
+    if (result.stopped) {
       viewModel.onScheduleChange(null);
+      _amount.text = viewModel.form.amount;
       return;
     }
     viewModel.onScheduleChange(
@@ -205,7 +211,6 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
             bottomNavigationBar: form.loading
                 ? null
                 : HoldingEditorFooter(
-                    portfolioId: widget.portfolioId,
                     asset: false,
                     amount: form.estimatedValue,
                     currency: form.currency,
@@ -223,10 +228,12 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
             body: form.loading
                 ? const Center(child: CircularProgressIndicator())
                 : ListView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 10,
-                    ),
+                    padding:
+                        const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 10,
+                        ) +
+                        sideInsetsOf(context),
                     children: <Widget>[
                       HoldingEditorHeading(
                         portfolioId: widget.portfolioId,
@@ -261,11 +268,17 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
                         ),
                         prominent: true,
                         prominentColor: FinanceColors.of(context).negative,
-                        supportingText:
-                            (form.schedule != null
-                                    ? 'Remaining principal as of the schedule start date'
-                                    : 'The amount you still owe')
-                                .tr(context),
+                        supportingText: form.schedule == null
+                            ? 'The amount you still owe'.tr(context)
+                            : 'What you owed on {date}. Today’s balance is shown below.'
+                                  .tr(context)
+                                  .replaceAll(
+                                    '{date}',
+                                    scheduleDate(
+                                      form.schedule!.startDate,
+                                      Localizations.localeOf(context),
+                                    ),
+                                  ),
                         onChanged: viewModel.onAmountChange,
                       ),
                       const SizedBox(height: 12),
@@ -289,6 +302,7 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
                           optionIcon: liabilityTypeIcon,
                           onSelected: (LiabilityType type) {
                             viewModel.onTypeChange(type);
+                            _amount.text = viewModel.form.amount;
                             _focusNextRequired();
                           },
                           compact: true,
@@ -318,8 +332,6 @@ class _LiabilityEditScreenState extends State<LiabilityEditScreen> {
                       ),
                       if (form.supportsSchedule)
                         ScheduleEntryTile(
-                          isAsset: false,
-                          liabilityType: form.type,
                           currency: form.currency,
                           schedule: form.schedule,
                           valuation: form.evaluateSchedule(),

@@ -3,6 +3,7 @@ import '../../domain/model/asset_type.dart';
 import '../../domain/model/holding_schedule.dart';
 import '../../domain/model/precious_metal.dart';
 import '../../domain/model/stock_exchange.dart';
+import '../../util/currency_util.dart';
 import '../../util/decimal_format.dart';
 
 /// Editable state of the asset form. Pure data + validation so it can be
@@ -78,10 +79,21 @@ class AssetFormState {
       ? exchange.qualify(symbol)
       : symbol.trim().toUpperCase();
 
-  HoldingSchedule? _clearedSipLotsIfNeeded() =>
-      schedule?.type == ScheduleType.sip && schedule!.sipLots.isNotEmpty
-      ? schedule!.copyWith(sipLots: const <SipLot>[])
-      : schedule;
+  /// The schedule once a new price is needed, for [ticker] and possibly in
+  /// another [currency]. Past prices belong to one ticker and currency. While
+  /// those stay, what a SIP has bought is recorded before the latest price goes.
+  HoldingSchedule? scheduleForQuote(String ticker, {String? currency}) {
+    final HoldingSchedule? active = schedule;
+    if (ticker != quoteSymbol || (currency ?? this.currency) != this.currency) {
+      return active?.withoutSipPrices();
+    }
+    return active == null || lastPrice == null
+        ? active
+        : ScheduleCalculator.recordSipInstallments(
+            active,
+            latestPrice: lastPrice,
+          );
+  }
 
   AssetFormState withSymbol(String value) {
     final StockExchange next = usesStockExchange && value.contains('.')
@@ -90,12 +102,13 @@ class AssetFormState {
     final String nextQuote = usesStockExchange
         ? next.qualify(value)
         : value.trim().toUpperCase();
+    final String? nextCurrency = next != exchange ? next.currency : null;
     return copyWith(
       symbol: value,
       exchange: next,
       name: type.isMarketLinked && nextQuote != quoteSymbol ? '' : null,
-      currency: next != exchange ? next.currency : null,
-      schedule: nextQuote != quoteSymbol ? _clearedSipLotsIfNeeded() : schedule,
+      currency: nextCurrency,
+      schedule: scheduleForQuote(nextQuote, currency: nextCurrency),
       clearLastPrice: true,
     );
   }
@@ -115,7 +128,7 @@ class AssetFormState {
       symbol: nextSymbol,
       name: type.isMarketLinked && nextQuote != ticker ? '' : null,
       currency: value.currency,
-      schedule: nextQuote != ticker ? _clearedSipLotsIfNeeded() : schedule,
+      schedule: scheduleForQuote(nextQuote, currency: value.currency),
       clearLastPrice: true,
     );
   }
@@ -141,13 +154,37 @@ class AssetFormState {
     }
     if (hasActiveSip) {
       return ScheduleCalculator.evaluateSip(
-        baseUnits: double.tryParse(quantity) ?? 0.0,
+        existingUnits: double.tryParse(quantity) ?? 0.0,
         currentPrice: lastPrice,
         schedule: active,
         asOf: asOf,
       );
     }
     return null;
+  }
+
+  /// Detaches the schedule while keeping the value it has reached by [asOf].
+  ///
+  /// The amount saved with a schedule is one of its terms, not what the holding
+  /// is worth (ADR 0002), so the calculated value has to be written back first.
+  /// When nothing can be calculated the amount stays as it was entered.
+  AssetFormState stopSchedule({DateTime? asOf}) {
+    final ScheduleValuation? reached = evaluateSchedule(asOf: asOf);
+    final AssetFormState detached = copyWith(clearSchedule: true);
+    if (reached == null || reached.hasError) return detached;
+    if (reached.type == ScheduleType.sip) {
+      if (reached.sipUnits <= 0) return detached;
+      return detached.copyWith(
+        quantity: formatRoundedInput(reached.totalUnits, 4),
+      );
+    }
+    if (double.tryParse(manualValue) == null) return detached;
+    return detached.copyWith(
+      manualValue: formatRoundedInput(
+        reached.currentValue,
+        CurrencyUtil.fractionDigits(currency),
+      ),
+    );
   }
 
   /// Live estimate of the asset's value in its own currency.
@@ -410,6 +447,11 @@ String filterDecimal(String input) {
 
 /// Renders a stored double back into the text field, dropping a trailing `.0`.
 String formatInput(double value) => formatPlainDecimal(value);
+
+/// Renders a calculated number for the text field with at most
+/// [fractionDigits] decimals.
+String formatRoundedInput(double value, int fractionDigits) =>
+    formatInput(double.parse(value.toStringAsFixed(fractionDigits)));
 
 const String numberPrecisionError =
     'This number can’t be saved exactly. Enter fewer digits.';

@@ -16,6 +16,7 @@ import 'package:okanzo/main.dart' as app;
 import 'package:okanzo/ui/components/form_components.dart';
 import 'package:okanzo/ui/components/holding_editor_chrome.dart';
 import 'package:okanzo/ui/components/holding_saved_summary_screen.dart';
+import 'package:okanzo/ui/theme/app_material.dart';
 import 'package:okanzo/util/currency_util.dart';
 import 'package:okanzo/util/screenshot_protection.dart';
 
@@ -237,7 +238,7 @@ void main() {
     final Rect summaryBounds = tester.getRect(
       find.descendant(
         of: find.byType(Dialog),
-        matching: find.byType(SingleChildScrollView),
+        matching: find.byType(AppSurface),
       ),
     );
     final Size screen = tester.view.physicalSize / tester.view.devicePixelRatio;

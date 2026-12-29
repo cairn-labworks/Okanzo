@@ -4,8 +4,7 @@ import '../../data/repository/currency_converter.dart';
 import '../../domain/model/asset_type.dart';
 import '../../domain/model/holding_schedule.dart';
 import '../../domain/model/liability_type.dart';
-import '../../util/currency_util.dart';
-import '../asset/asset_form_state.dart' show formatInput;
+import '../schedule/schedule_copy.dart';
 
 /// A single asset within a category, paired with its value already converted to
 /// the portfolio's base currency so the expanded row can show the same currency
@@ -136,9 +135,10 @@ class LiabilityCategoryGroup {
   final List<LiabilityLine> items;
 }
 
-/// The secondary line under an asset row: quantity, symbol and, when it differs
-/// from the base currency, the asset's own currency. When [hideBalances] is
-/// true, quantities are omitted so holding scale cannot be deduced from prices.
+/// The secondary line under an asset row: where its schedule stands, or its
+/// quantity and symbol, and the asset's own currency when that differs from the
+/// base currency. When [hideBalances] is true, money and quantities are left out
+/// so holding scale cannot be deduced from prices.
 String assetSubtitle(
   AssetEntity asset,
   String baseCurrency, {
@@ -147,81 +147,52 @@ String assetSubtitle(
   String Function(String) localize = _identityLabel,
   DateTime? asOf,
 }) {
-  final HoldingSchedule? schedule = asset.schedule;
-  final ScheduleValuation? evaluated = asset.evaluateSchedule(asOf: asOf);
-  if (schedule != null && evaluated != null && !evaluated.hasError) {
-    final String suffix = currencyNote(asset.currency, baseCurrency);
-    switch (schedule.type) {
-      case ScheduleType.fixedDeposit:
-        final String rate =
-            'FD · ${formatInput(evaluated.annualRatePercent ?? 0)}% p.a.';
-        final String extra = evaluated.isCompleted
-            ? ' · ${localize('Matured')}'
-            : (!hideBalances && evaluated.interestOrGain >= 0.5)
-            ? ' · +${CurrencyUtil.format(evaluated.interestOrGain, asset.currency)}'
-            : '';
-        return '$rate$extra$suffix'.trim();
-      case ScheduleType.recurringDeposit:
-        final String count = evaluated.totalCount != null
-            ? '${evaluated.completedCount}/${evaluated.totalCount}'
-            : '${evaluated.completedCount}';
-        final String core = evaluated.isCompleted
-            ? 'RD · ${localize('Matured')}'
-            : hideBalances
-            ? 'RD · $count'
-            : 'RD · ${CurrencyUtil.format(asset.manualValue ?? 0, asset.currency)}${schedule.frequency.shortSuffix} · $count';
-        return '$core$suffix'.trim();
-      case ScheduleType.sip:
-        final String symbol = asset.symbol?.toUpperCase() ?? '';
-        if (hideBalances) {
-          final String core = symbol.isNotEmpty ? '$symbol · SIP' : 'SIP';
-          return '$core$suffix'.trim();
-        }
-        final String baseQty = formatQuantity(evaluated.baseUnits);
-        final String sipPart = evaluated.sipUnits >= 0.01
-            ? ' + ${evaluated.sipUnits >= 10 ? evaluated.sipUnits.toStringAsFixed(1) : evaluated.sipUnits.toStringAsFixed(2)} SIP'
-            : ' · SIP ${CurrencyUtil.format(schedule.contributionAmount ?? 0, asset.currency)}${schedule.frequency.shortSuffix}';
-        final String core = symbol.isNotEmpty
-            ? '$baseQty$sipPart × $symbol'
-            : '$baseQty$sipPart $unitsLabel';
-        return '$core$suffix'.trim();
-      case ScheduleType.loanEmi:
-        break;
-    }
+  String marketUnits(String units) {
+    final String symbol = asset.symbol?.toUpperCase() ?? '';
+    if (hideBalances) return symbol;
+    return symbol.isNotEmpty ? '$units × $symbol' : '$units $unitsLabel';
   }
-  String core;
-  switch (asset.type.valuationMode) {
-    case ValuationMode.market:
-      final String symbol = asset.symbol?.toUpperCase() ?? '';
-      if (hideBalances) {
-        core = symbol;
-      } else {
-        final String qty = asset.quantity == null
-            ? '—'
-            : formatQuantity(asset.quantity!);
-        core = symbol.isNotEmpty ? '$qty × $symbol' : '$qty $unitsLabel';
-      }
-    case ValuationMode.quantity:
-      if (hideBalances) {
+
+  final ScheduleValuation? valuation = asset.evaluateSchedule(asOf: asOf);
+  final String core;
+  if (valuation != null && !valuation.hasError) {
+    core = scheduleSubtitle(
+      valuation,
+      currency: asset.currency,
+      units: valuation.type == ScheduleType.sip
+          ? marketUnits(scheduleUnits(valuation.totalUnits))
+          : '',
+      hideBalances: hideBalances,
+      localize: localize,
+    );
+  } else {
+    switch (asset.type.valuationMode) {
+      case ValuationMode.market:
+        core = marketUnits(
+          asset.quantity == null ? '—' : formatQuantity(asset.quantity!),
+        );
+      case ValuationMode.quantity:
+        if (hideBalances) {
+          core = '';
+        } else {
+          final String qty = asset.quantity == null
+              ? '—'
+              : formatQuantity(asset.quantity!);
+          core = '$qty ${asset.type.unitLabel ?? ''}'.trim();
+        }
+      case ValuationMode.metal:
+        core = [
+          if (asset.metal != null) localize(asset.metal!.label),
+          if (asset.metal?.grades[asset.purity] != null) asset.purity!,
+        ].join(' · ');
+      case ValuationMode.flat:
         core = '';
-      } else {
-        final String qty = asset.quantity == null
-            ? '—'
-            : formatQuantity(asset.quantity!);
-        core = '$qty ${asset.type.unitLabel ?? ''}'.trim();
-      }
-    case ValuationMode.metal:
-      core = [
-        if (asset.metal != null) localize(asset.metal!.label),
-        if (asset.metal?.grades[asset.purity] != null) asset.purity!,
-      ].join(' · ');
-    case ValuationMode.flat:
-      core = '';
+    }
   }
   return (core + currencyNote(asset.currency, baseCurrency)).trim();
 }
 
-/// The secondary line under a liability row: EMI schedule status and/or
+/// The secondary line under a liability row: where its repayment stands and/or
 /// non-base currency note.
 String liabilitySubtitle(
   LiabilityEntity liability,
@@ -230,17 +201,16 @@ String liabilitySubtitle(
   String Function(String) localize = _identityLabel,
   DateTime? asOf,
 }) {
-  final String suffix = currencyNote(liability.currency, baseCurrency);
-  final ScheduleValuation? evaluated = liability.evaluateSchedule(asOf: asOf);
-  if (evaluated != null && !evaluated.hasError) {
-    final String core = evaluated.isCompleted
-        ? 'EMI · ${localize('Paid off')}'
-        : hideBalances
-        ? 'EMI · ${evaluated.remainingCount ?? 0} ${localize('mo left')}'
-        : 'EMI ${CurrencyUtil.format(evaluated.monthlyEmi ?? 0, liability.currency)}/mo · ${evaluated.remainingCount ?? 0} ${localize('mo left')}';
-    return '$core$suffix'.trim();
-  }
-  return suffix.trim();
+  final ScheduleValuation? valuation = liability.evaluateSchedule(asOf: asOf);
+  final String core = valuation == null || valuation.hasError
+      ? ''
+      : scheduleSubtitle(
+          valuation,
+          currency: liability.currency,
+          hideBalances: hideBalances,
+          localize: localize,
+        );
+  return (core + currencyNote(liability.currency, baseCurrency)).trim();
 }
 
 String _identityLabel(String label) => label;
