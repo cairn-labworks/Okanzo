@@ -1947,6 +1947,50 @@ void main() {
       }
     });
 
+    testWidgets('held sideways, what is typed and every field can be seen', (
+      WidgetTester tester,
+    ) async {
+      for (final (AssetType?, String, HoldingSchedule) filled in _filledIn) {
+        await _openFilledIn(tester, filled, size: const Size(792, 360));
+        // Three navigation buttons take up the right side of the screen.
+        tester.view.padding = const FakeViewPadding(top: 31, right: 44);
+        await tester.pumpAndSettle();
+        final int fields = tester.widgetList(find.byType(TextField)).length;
+        for (int i = 0; i < fields; i++) {
+          final String reason = '${filled.$3.type}, field $i';
+          final Finder field = find.byType(TextField).at(i);
+          await tester.ensureVisible(field);
+          await tester.pumpAndSettle();
+          expect(
+            tester.getRect(field).right,
+            lessThan(792 - 44),
+            reason: reason,
+          );
+
+          await tester.tap(field);
+          tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+          await tester.pumpAndSettle();
+          final Finder input = find.descendant(
+            of: field,
+            matching: find.byType(EditableText),
+          );
+          final Rect box = tester.getRect(input);
+          expect(input.hitTestable(), findsOne, reason: reason);
+          expect(
+            box.top,
+            greaterThanOrEqualTo(tester.getRect(find.byType(AppBar)).bottom),
+            reason: reason,
+          );
+          expect(box.bottom, lessThanOrEqualTo(360 - 200), reason: reason);
+          expect(_applyButton.hitTestable(), findsNothing, reason: reason);
+
+          tester.view.viewInsets = FakeViewPadding.zero;
+          await tester.pumpAndSettle();
+          expect(_applyButton.hitTestable(), findsOne, reason: reason);
+        }
+      }
+    });
+
     testWidgets('a message under the field being typed in is not covered', (
       WidgetTester tester,
     ) async {

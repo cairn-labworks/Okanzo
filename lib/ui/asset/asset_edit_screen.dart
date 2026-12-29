@@ -363,10 +363,12 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
             body: form.loading
                 ? const Center(child: CircularProgressIndicator())
                 : ListView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 10,
-                    ),
+                    padding:
+                        const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 10,
+                        ) +
+                        sideInsetsOf(context),
                     children: <Widget>[
                       HoldingEditorHeading(
                         portfolioId: widget.portfolioId,

@@ -267,7 +267,9 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
         body: AbsorbPointer(
           absorbing: _applying,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 10, 24, 24),
+            padding:
+                const EdgeInsets.fromLTRB(24, 10, 24, 24) +
+                sideInsetsOf(context),
             child: Theme(
               // Half the width of a small phone is not much for a message.
               data: theme.copyWith(

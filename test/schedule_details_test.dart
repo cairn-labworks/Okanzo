@@ -28,6 +28,7 @@ import 'package:okanzo/l10n/app_localizations.dart';
 import 'package:okanzo/ui/asset/asset_edit_screen.dart';
 import 'package:okanzo/ui/asset/asset_form_state.dart'
     show numberPrecisionError;
+import 'package:okanzo/ui/components/form_components.dart';
 import 'package:okanzo/ui/components/holding_glance_dialog.dart';
 import 'package:okanzo/ui/home/category_groups.dart';
 import 'package:okanzo/ui/home/holding_details.dart';
@@ -258,7 +259,13 @@ class _Container extends Fake implements AppContainer {
   final StockSearchService stockSearchService = _Search();
 }
 
-Widget _app(Widget home, {Locale? locale, double textScale = 1}) => MaterialApp(
+/// A [page] fills the screen by itself, as the app opens it.
+Widget _app(
+  Widget home, {
+  Locale? locale,
+  double textScale = 1,
+  bool page = false,
+}) => MaterialApp(
   theme: buildTheme(brightness: Brightness.dark),
   locale: locale,
   supportedLocales: AppLocalizations.supportedLocales,
@@ -273,7 +280,7 @@ Widget _app(Widget home, {Locale? locale, double textScale = 1}) => MaterialApp(
         .copyWith(textScaler: TextScaler.linear(textScale)),
     child: child!,
   ),
-  home: Scaffold(body: home),
+  home: page ? home : Scaffold(body: home),
 );
 
 Widget _details({
@@ -1194,6 +1201,7 @@ void main() {
                     portfolioId: 1,
                     liabilityId: liability!.id,
                   ),
+            page: true,
           ),
         ),
       );
@@ -1291,6 +1299,50 @@ void main() {
         findsNWidgets(2),
         reason: 'the tile and the footer agree',
       );
+    });
+
+    testWidgets('show the amount being typed on a phone held sideways', (
+      WidgetTester tester,
+    ) async {
+      for (final (AssetEntity? asset, LiabilityEntity? liability, String label)
+          in <(AssetEntity?, LiabilityEntity?, String)>[
+            (_fixedDeposit, null, 'Deposit amount'),
+            (null, _loan, 'Outstanding principal'),
+          ]) {
+        await open(tester, asset: asset, liability: liability);
+        _useScreen(tester, const Size(792, 360));
+        tester.view.padding = const FakeViewPadding(top: 31, right: 44);
+        await tester.pumpAndSettle();
+        final Finder amount = find.descendant(
+          of: find.widgetWithText(LabeledTextField, label),
+          matching: find.byType(TextField),
+        );
+        await tester.scrollUntilVisible(
+          amount,
+          50,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(amount);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(amount).right, lessThan(792 - 44));
+
+        await tester.tap(amount);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+        await tester.pumpAndSettle();
+        final Finder input = find.descendant(
+          of: amount,
+          matching: find.byType(EditableText),
+        );
+        final Rect box = tester.getRect(input);
+        expect(input.hitTestable(), findsOne);
+        expect(
+          box.top,
+          greaterThanOrEqualTo(tester.getRect(find.byType(AppBar)).bottom),
+        );
+        expect(box.bottom, lessThanOrEqualTo(360 - 200));
+        tester.view.viewInsets = FakeViewPadding.zero;
+        await tester.pumpAndSettle();
+      }
     });
 
     testWidgets('only call an amount wrong, not one that is missing', (

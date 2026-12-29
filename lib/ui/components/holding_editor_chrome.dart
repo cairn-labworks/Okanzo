@@ -182,6 +182,11 @@ class _HoldingPortfolioLabelState extends State<HoldingPortfolioLabel> {
   );
 }
 
+/// What a navigation bar or cutout takes from the sides of a phone held
+/// sideways.
+EdgeInsets sideInsetsOf(BuildContext context) =>
+    MediaQuery.paddingOf(context).copyWith(top: 0, bottom: 0);
+
 /// The live value of a holding and the action that keeps it. The editors and
 /// the schedule sheet share it, so that the value never moves between them.
 class HoldingEditorFooter extends StatelessWidget {
@@ -225,12 +230,17 @@ class HoldingEditorFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
+    final double keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final double screenHeight = MediaQuery.sizeOf(context).height;
+    // On a phone held sideways, this would cover the field being typed in.
+    if (keyboard > 0 && screenHeight - keyboard < 260) {
+      return SizedBox(height: keyboard);
+    }
+    final double navigationBar = MediaQuery.paddingOf(context).bottom;
     final double? knownAmount = amountError == null ? amount : null;
     final double textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final bool tight =
-        compact &&
-        MediaQuery.viewInsetsOf(context).bottom > 0 &&
-        MediaQuery.sizeOf(context).height < 720 * textScale;
+        compact && keyboard > 0 && screenHeight < 720 * textScale;
     final Widget value = Text(
       knownAmount == null ? '—' : CurrencyUtil.format(knownAmount, currency),
       key: ValueKey<String>(
@@ -258,7 +268,7 @@ class HoldingEditorFooter extends StatelessWidget {
                   : null))
         : null;
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(bottom: keyboard),
       child: AppSurface(
         radius: 0,
         control: true,
@@ -269,11 +279,19 @@ class HoldingEditorFooter extends StatelessWidget {
                 : theme.scaffoldBackgroundColor,
             border: Border(top: BorderSide(color: colors.outlineVariant)),
           ),
-          child: SafeArea(
-            top: false,
-            minimum: tight
-                ? const EdgeInsets.fromLTRB(24, 8, 24, 10)
-                : const EdgeInsets.fromLTRB(24, 14, 24, 14),
+          child: Padding(
+            padding:
+                EdgeInsets.fromLTRB(
+                  24,
+                  tight ? 8 : 14,
+                  24,
+                  navigationBar > 0
+                      ? navigationBar + 8
+                      : tight
+                      ? 10
+                      : 14,
+                ) +
+                sideInsetsOf(context),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
