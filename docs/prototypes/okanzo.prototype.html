@@ -2632,27 +2632,40 @@ function draftSip() {
   if(!state.scheduleSheetOpen)return {quantity:d.quantity,sip:{...sip,reconciledDate:s.reconciledDate,listedThrough:s.listedThrough}};
   if(!sipHasPast())return {quantity:d.quantity,sip};
   if(s.pastBy==='list')return {quantity:asksForExistingUnits()?s.existingUnits:d.quantity,sip:{...sip,listedThrough:today}};
-  const kept=s.reconciledDate&&s.totalUnits===state.summedUnits;
+  const kept=s.reconciledDate&&s.totalUnits===state.grownTotal;
   return {quantity:kept?d.quantity:s.totalUnits,sip:{...sip,reconciledDate:kept?s.reconciledDate:today,listedThrough:today}};
 }
-// The total follows from the list and the units beside it, until the user types another.
-function sumUpUnits() {
-  const d=draft(),s=draftSched(),today=effectiveDate(),follows=s.totalUnits===state.summedUnits;
-  const total=ScheduleEngine.evaluateSip(Number(s.reconciledDate?d.quantity:s.existingUnits)||0,d.price,
-    {...draftSip().sip,reconciledDate:s.reconciledDate,listedThrough:today},today).totalEstUnits;
-  state.summedUnits=total>0||s.reconciledDate?exactUnits(total):'';
-  if(follows)s.totalUnits=state.summedUnits;
+// A total given before grows with the installments after it, until the user types another. A list is
+// never summed up into a total: its prices may be estimates, and a total is what the user really holds.
+function growTotal() {
+  const d=draft(),s=draftSched(),today=effectiveDate(),follows=s.totalUnits===state.grownTotal;
+  state.grownTotal=!s.reconciledDate?'':exactUnits(ScheduleEngine.evaluateSip(Number(d.quantity)||0,d.price,
+    {...draftSip().sip,reconciledDate:s.reconciledDate,listedThrough:today},today).totalEstUnits);
+  if(follows)s.totalUnits=state.grownTotal;
 }
 // Fills in what is known about the past when the sheet opens, including what was added since.
 function loadSipPast(isNew) {
   const d=draft(),s=draftSched(),today=effectiveDate(),held=Number(d.quantity)>0;
   const {sip}=draftSip(),began=!isNew&&(s.startDate<today||Boolean(s.reconciledDate||s.listedThrough));
-  s.existingUnits=!isNew&&held&&!s.reconciledDate?d.quantity:'';
+  s.existingUnits=began&&held&&!s.reconciledDate?d.quantity:'';
   if(began)s.installments=[...s.installments.filter(x=>s.reconciledDate&&x.date<=s.reconciledDate),...ScheduleEngine.countedInstallments(sip,today)];
   s.pastBy=began&&!s.reconciledDate?'list':'total';
-  s.totalUnits=isNew&&held?d.quantity:'';
-  Object.assign(state,{summedUnits:'',removedInstallments:null,allInstallments:false});
-  if(began)sumUpUnits();
+  s.totalUnits=!began&&held?d.quantity:'';
+  Object.assign(state,{grownTotal:'',removedInstallments:null,allInstallments:false});
+  if(began)growTotal();
+}
+// Scheduled installments that the list does not reach, at either end. A gap in between was skipped, and
+// one that a weekend or holiday moved by up to three days is still the same installment.
+function unlistedDates() {
+  const dates=ScheduleEngine.scheduledSipDates(draftSip().sip,effectiveDate()),listed=draftSched().installments.map(x=>x.date).sort();
+  if(!listed.length)return dates;
+  const first=addDaysIso(listed[0],-3),last=addDaysIso(listed.at(-1),3);
+  return dates.filter(date=>date<first||date>last);
+}
+// Says what the units on a statement must contain, so that no installment is missed or counted twice.
+function totalUnitsHint(sip) {
+  const last=ScheduleEngine.scheduledSipDates(sip,effectiveDate()).at(-1)||effectiveDate();
+  return `Enter all units you hold today, including every installment up to ${longDate(last)}. Later ones are added automatically.`;
 }
 
 function evalDraftSchedule(asOfIso=effectiveDate()) {
@@ -4214,28 +4227,28 @@ function sipPast() {
   const d=draft(),s=draftSched(),byList=s.pastBy==='list';
   const choice=`<div class="field" style="margin-bottom:0"><span>Units held so far</span><div class="sched-mode-strip" style="margin-bottom:12px" role="group" aria-label="Units held so far">
     ${[['total','Total units'],['list','Each installment']].map(([k,label])=>`<button type="button" data-action="set-sched-prop" data-prop="pastBy" data-value="${k}" aria-pressed="${s.pastBy===k}">${label}</button>`).join('')}</div></div>`;
-  if(!byList)return choice+schedInput('totalUnits','Total units held',{placeholder:'e.g. 412.35',labelled:false,hint:'Enter the total units on your latest statement. Future installments will be added to it.'});
+  if(!byList)return choice+schedInput('totalUnits','Total units held',{placeholder:'e.g. 412.35',labelled:false,hint:totalUnitsHint(draftSip().sip)});
   const rows=[...s.installments].sort((a,b)=>b.date.localeCompare(a.date)),shown=state.allInstallments?rows:rows.slice(0,5);
-  const scheduled=ScheduleEngine.scheduledSipDates(draftSip().sip,effectiveDate()).length;
+  const unlisted=unlistedDates();
   const act=(action,label,disabled=false)=>`<button type="button" class="inline-button" data-action="${action}"${disabled?' disabled':''}>${label}</button>`;
   return choice
-    +(asksForExistingUnits()?schedInput('existingUnits','Existing units',{placeholder:'e.g. 0',hint:'Units from before this SIP. Use 0 if you had none.'}):'')
+    +(asksForExistingUnits()?schedInput('existingUnits','Existing units',{placeholder:'e.g. 0',hint:'Units not bought by the installments below. Use 0 if there are none.'}):'')
     +(rows.length&&d.symbol&&state.connection!=='online'?`<div class="banner warning" style="margin:0 0 12px">${icon('info')}<span>Past prices unavailable. Using the latest price for now. <button type="button" class="inline-button" style="min-height:0" data-action="retry-sip-prices">Retry</button></span></div>`:'')
     +`<div class="sip-list tabular">${rows.length?shown.map(row=>`<button type="button" class="sip-row" data-action="edit-installment" data-value="${row.date}">
         <span class="grow"><strong class="num-ltr">${longDate(row.date)}</strong><small class="num-ltr">${installmentBought(row)}</small></span>
         <strong class="num-ltr">${rawMoney(row.amount,d.currency,0)}</strong>${icon('next','dir-flip')}</button>`).join('')
         +(shown.length<rows.length?`<button type="button" class="sip-row is-more" data-action="show-all-installments">Show all ${rows.length}</button>`:'')
       :'<p>Add each past installment with its date and amount. The closing price on that date is looked up for you.</p>'}</div>
+    ${rows.length&&unlisted.length?`<p class="subtle" style="margin:0 15px 2px">The installment of ${longDate(unlisted[0])} is not on the list, so it does not count.</p>`:''}
     <div class="sip-actions">${act('add-installment',`${icon('plus')}Add installment`)}
+      ${unlisted.length>1?act('add-scheduled-installments',`Add all ${unlisted.length} as scheduled`,!positiveDecimal(s.sipAmount)):''}
       ${rows.length>1?act('remove-installments','Remove all'):''}
-      ${!rows.length&&scheduled>1?act('add-scheduled-installments',`Add all ${scheduled} as scheduled`,!positiveDecimal(s.sipAmount)):''}
       ${!rows.length&&state.removedInstallments?act('restore-installments','Undo'):''}</div>`;
 }
-// The next one to add: a step after the newest on the list, for the same amount.
+// The next one to add: the one after the newest on the list, for the same amount.
 function nextInstallment() {
-  const s=draftSched(),today=effectiveDate(),dates=ScheduleEngine.scheduledSipDates(draftSip().sip,today);
-  const newest=[...s.installments].sort((a,b)=>b.date.localeCompare(a.date))[0];
-  return {date:dates.find(date=>!newest||date>newest.date)||today,amount:newest?.amount??(positiveDecimal(s.sipAmount)?s.sipAmount:'')};
+  const s=draftSched(),newest=[...s.installments].sort((a,b)=>b.date.localeCompare(a.date))[0];
+  return {date:unlistedDates().find(date=>!newest||date>newest.date)||effectiveDate(),amount:newest?.amount??(positiveDecimal(s.sipAmount)?s.sipAmount:'')};
 }
 function showInstallmentDialog(date='') {
   const row=draftSched().installments.find(x=>x.date===date),{date:day,amount}=row||nextInstallment();
@@ -4459,7 +4472,7 @@ function showCorrectUnitsDialog(id) {
   const ev=evalHolding(h),suggested=exactUnits(ev.totalEstUnits);
   showDialog(`<p class="app-eyebrow">${escapeHTML(h.symbol||h.name)}</p>
     <h2 id="dialog-title">Correct units</h2>
-    <p class="app-copy">Enter the total units on your latest statement. Future installments will be added to it.</p>
+    <p class="app-copy">${totalUnitsHint(h.schedule)}</p>
     <div class="review-panel" style="padding:8px 14px">
       <div class="review-line"><dt>Existing units</dt><dd class="tabular">${escapeHTML(exactUnits(ev.baseUnits))}</dd></div>
       <div class="review-line"><dt>SIP units (${ev.pendingCount})</dt><dd class="tabular">${ev.hasPrice?`+${exactUnits(ev.estSipUnits)}`:'—'}</dd></div>
@@ -5528,7 +5541,7 @@ document.addEventListener('click',event=>{
   else if(action==='show-all-installments'){state.allInstallments=true;render(true);}
   else if(action==='add-scheduled-installments'){
     const s=draftSched();
-    s.installments=ScheduleEngine.scheduledSipDates(draftSip().sip,effectiveDate()).map(date=>({date,amount:Number(s.sipAmount)}));
+    s.installments=[...s.installments,...unlistedDates().map(date=>({date,amount:Number(s.sipAmount)}))];
     state.removedInstallments=null;render(true);
   }
   else if(action==='retry-sip-prices')announce('Still offline. Using the latest price for now.');
@@ -5543,13 +5556,17 @@ document.addEventListener('click',event=>{
       state.loanSwitch={entries:entries(),undo:{emi,loanRatePct}};
     }
     s[prop]=value;
-    if(prop==='pastBy')sumUpUnits();
+    if(prop==='pastBy')growTotal();
     render(true);
   }
   else if(action==='open-correct-units')showCorrectUnitsDialog(Number(btn.dataset.id));
   else if(action==='confirm-correct-units'){
     const h=state.holdings.find(x=>x.id===Number(btn.dataset.id)),raw=document.getElementById('correct-units-input').value.trim();
+    if(raw===exactUnits(evalHolding(h).totalEstUnits)){holdingDetails(h.id);return;}
     if(!numeric(raw)){document.getElementById('correct-units-err').textContent='Enter a valid non-negative number of units';return;}
+    // What the installments paid so far stays on record, in case the user goes back to the list.
+    const paid=ScheduleEngine.countedInstallments(h.schedule,effectiveDate()),known=new Set(paid.map(x=>x.date));
+    h.schedule.installments=[...(h.schedule.installments||[]).filter(x=>!known.has(x.date)),...paid];
     h.quantity=raw;h.schedule.reconciledDate=effectiveDate();
     upsertTodaySnapshot(h.portfolio);
     closeDialog();state.message=`Updated ${h.name} to ${raw} units.`;

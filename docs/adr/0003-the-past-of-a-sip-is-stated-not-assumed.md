@@ -5,7 +5,9 @@ Okanzo filled in every past **Installment** of a **SIP** from its terms: always 
 ## Considered Options
 
 - **Assume the past and offer a correction.** We did this, and dropped it: whoever does not look never finds out.
-- **Fill in the list from the schedule and ask to confirm it.** One hurried tap turns that into the same assumption. It is an action on the empty list instead.
+- **Fill in the list from the schedule and ask to confirm it.** One hurried tap turns that into the same assumption. It is an action for the installments that are missing instead.
+- **Sum the list up into the total when the user switches.** While prices are missing that sum is an estimate, and saving it would freeze it. The user types the total or leaves it.
+- **Ask for the date of the statement.** Installments between that day and today would be assumed again. The total is what the user holds today, and the text names the last installment it must include.
 
 ## Consequences
 
