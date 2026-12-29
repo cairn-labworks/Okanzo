@@ -1294,8 +1294,8 @@ void main() {
       expect(_typed(tester, 'Existing units'), isEmpty);
       expect(
         find.text(
-          'Units not bought by the listed installments. '
-          'Use 0 if there are none.',
+          'Units from before the oldest listed installment. '
+          'Use 0 if you had none.',
         ),
         findsOneWidget,
       );

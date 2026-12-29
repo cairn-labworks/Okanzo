@@ -263,7 +263,7 @@ String existingUnitsHint(
       oldest.difference(start).inDays > ScheduleCalculator.sipLeewayDays) {
     // What the older installments bought is among these units.
     return localize(
-      'Units not bought by the listed installments. Use 0 if there are none.',
+      'Units from before the oldest listed installment. Use 0 if you had none.',
     );
   }
   if (start == null || included == null || included.isBefore(start)) {

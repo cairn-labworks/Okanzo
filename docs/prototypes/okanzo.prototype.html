@@ -4247,7 +4247,7 @@ function sipPast() {
   const unlisted=unlistedDates();
   const act=(action,label,disabled=false)=>`<button type="button" class="inline-button" data-action="${action}"${disabled?' disabled':''}>${label}</button>`;
   return choice
-    +(asksForExistingUnits()?schedInput('existingUnits','Existing units',{placeholder:'e.g. 0',hint:lacksOldest()?'Units not bought by the listed installments. Use 0 if there are none.':'Units from before this SIP. Use 0 if you had none.'}):'')
+    +(asksForExistingUnits()?schedInput('existingUnits','Existing units',{placeholder:'e.g. 0',hint:lacksOldest()?'Units from before the oldest listed installment. Use 0 if you had none.':'Units from before this SIP. Use 0 if you had none.'}):'')
     +(rows.length&&d.symbol&&state.connection!=='online'?`<div class="banner warning" style="margin:0 0 12px">${icon('info')}<span>Past prices unavailable. Using the latest price for now. <button type="button" class="inline-button" style="min-height:0" data-action="retry-sip-prices">Retry</button></span></div>`:'')
     +`<div class="sip-list tabular">${rows.length?shown.map(row=>`<button type="button" class="sip-row" data-action="edit-installment" data-value="${row.date}">
         <span class="grow"><strong class="num-ltr">${longDate(row.date)}</strong><small class="num-ltr">${installmentBought(row)}</small></span>
@@ -4343,7 +4343,7 @@ function marketFields() {
   const sipOn=draftScheduleActive()&&s.mode==='sip';
   const included=sipOn&&s.reconciledDate;
   const qtyHint=included?`Includes SIP installments up to ${longDate(included)}.`
-    :sipOn&&s.listedThrough&&addDaysIso(s.startDate,3)<oldestListed()?'Units not bought by the listed installments. Use 0 if there are none.'
+    :sipOn&&s.listedThrough&&addDaysIso(s.startDate,3)<oldestListed()?'Units from before the oldest listed installment. Use 0 if you had none.'
     :sipOn?'Units from before this SIP. Use 0 if you had none.'
     :type==='crypto'?'Fractional coins supported (e.g. 0.25)':type==='mutualFund'?'Units held (e.g. 15.5)':'Shares held (e.g. 10)';
   return `<div class="field"><span id="symbol-label">${label}</span>
