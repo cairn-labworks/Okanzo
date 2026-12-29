@@ -814,6 +814,9 @@ class ScheduleCalculator {
     );
   }
 
+  /// How many days a weekend and a holiday can move a SIP installment.
+  static const int sipLeewayDays = 3;
+
   /// The days (`YYYY-MM-DD`) up to [asOf] on which the terms of a SIP ask for an
   /// installment, earliest first, whether or not one was paid.
   static List<String> scheduledSipDates(

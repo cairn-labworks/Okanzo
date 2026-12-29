@@ -632,7 +632,9 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
         ScheduleField.existingUnits,
         'Existing units',
         placeholder: _example('0'),
-        hint: 'Units not bought by the listed installments. Use 0 if there are none.',
+        hint: _draft.lacksOldest
+            ? 'Units not bought by the listed installments. Use 0 if there are none.'
+            : 'Units from before this SIP. Use 0 if you had none.',
         showLabel: true,
       ).box,
   ];
@@ -671,7 +673,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(15, 10, 15, 0),
             child: Text(
-              (_draft.existingMayHoldUnlisted
+              (_draft.existingMayHoldNext
                       ? 'The installment of {date} is not on the list. If you paid it, add it or include its units in the existing units.'
                       : 'The installment of {date} is not on the list, so it does not count.')
                   .tr(context)

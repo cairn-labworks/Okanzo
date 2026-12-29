@@ -1315,10 +1315,16 @@ void main() {
         reason: 'the units were corrected before the first installment',
       );
 
+      final HoldingSchedule listed = schedule.copyWith(
+        listedThrough: '2016-08-31',
+      );
+      await open(tester, asset: _completedSip.copyWith(schedule: listed));
+      expect(find.text(before), findsOne);
+
       await open(
         tester,
         asset: _completedSip.copyWith(
-          schedule: schedule.copyWith(listedThrough: '2016-08-31'),
+          schedule: listed.copyWith(sipLots: listed.sipLots.sublist(1)),
         ),
       );
       expect(
@@ -1327,7 +1333,7 @@ void main() {
           'Use 0 if there are none.',
         ),
         findsOne,
-        reason: 'some can be from installments that are not on the list',
+        reason: 'the first installment is not on the list',
       );
     });
 

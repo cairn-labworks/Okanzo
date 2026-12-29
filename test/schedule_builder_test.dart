@@ -810,6 +810,10 @@ void main() {
     final Finder addAll = find.text('Add all 3 as scheduled');
     final Finder save = find.text('Save');
 
+    final Finder beforeSip = find.text(
+      'Units from before this SIP. Use 0 if you had none.',
+    );
+
     /// What is said about scheduled installments that are not on the list.
     String? missing(WidgetTester tester) => tester
         .widgetList<Text>(
@@ -1034,13 +1038,21 @@ void main() {
         // again.
         await _tap(tester, byInstallment);
         expect(_typed(tester, 'Existing units'), isEmpty);
-        await _tap(tester, addOne);
-        await _tap(tester, save);
-        await _tap(tester, _row('2026-10-05'));
-        await _tap(tester, find.text('Remove'));
+        // Nothing is listed yet, but these must not be all of the 120.
+        expect(beforeSip, findsOneWidget);
         await _enter(tester, 'Existing units', '20');
         await _tap(tester, addAll);
         expect(_value(tester), '₹51,000');
+        await _tap(tester, _row('2026-12-05'));
+        await _tap(tester, find.text('Remove'));
+        expect(
+          missing(tester),
+          'The installment of Dec 5, 2026 is not on the list, '
+          'so it does not count.',
+          reason: 'units from before the SIP cannot be from its last month',
+        );
+        await _tap(tester, addOne);
+        await _tap(tester, save);
         await _tap(tester, _applyButton);
         expect(sheet.result!.updatedUnitsText, '20');
         expect(sheet.result!.schedule!.reconciledDate, isNull);
@@ -1302,6 +1314,7 @@ void main() {
       await _tap(tester, find.text('Add all 7 as scheduled'));
       expect(missing(tester), isNull);
       expect(find.textContaining('as scheduled'), findsNothing);
+      expect(beforeSip, findsOneWidget);
       expect(_typed(tester, 'Existing units'), isEmpty);
       expect(_canApply(tester), isFalse);
       await _enter(tester, 'Existing units', '0');

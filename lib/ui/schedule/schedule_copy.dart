@@ -255,7 +255,13 @@ String existingUnitsHint(
 }) {
   final DateTime? start = parseIsoDate(sip.startDate);
   final DateTime? included = parseIsoDate(sip.reconciledDate);
-  if (included == null && sip.listedThrough != null) {
+  final DateTime? oldest = parseIsoDate(sip.sipLots.firstOrNull?.date);
+  if (included == null &&
+      sip.listedThrough != null &&
+      start != null &&
+      oldest != null &&
+      oldest.difference(start).inDays > ScheduleCalculator.sipLeewayDays) {
+    // What the older installments bought is among these units.
     return localize(
       'Units not bought by the listed installments. Use 0 if there are none.',
     );

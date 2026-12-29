@@ -439,11 +439,14 @@ class ScheduleDraft {
   /// A gap in between is an installment that was skipped.
   List<String> get unlistedDates {
     if (_paid.isEmpty) return scheduledDates;
-    // One that a weekend or holiday has moved is still the same installment.
-    String moved(String date, int days) =>
-        formatIsoDate(parseIsoDate(date)!.add(Duration(days: days)));
-    final String first = moved(_paid.firstKey()!, -3);
-    final String last = moved(_paid.lastKey()!, 3);
+    // One that was moved a little is still the same installment.
+    const Duration leeway = Duration(days: ScheduleCalculator.sipLeewayDays);
+    final String first = formatIsoDate(
+      parseIsoDate(_paid.firstKey()!)!.subtract(leeway),
+    );
+    final String last = formatIsoDate(
+      parseIsoDate(_paid.lastKey()!)!.add(leeway),
+    );
     return <String>[
       for (final String date in scheduledDates)
         if (date.compareTo(first) < 0 || date.compareTo(last) > 0) date,
@@ -461,10 +464,18 @@ class ScheduleDraft {
         dates.lastOrNull;
   }
 
-  /// Whether installments that are not on the list may have bought some of the
-  /// units beside it.
-  bool get existingMayHoldUnlisted =>
-      asksForExistingUnits && _number(ScheduleField.existingUnits) != 0;
+  /// Whether the list starts later than the SIP did. The units beside it may then
+  /// be what the older installments bought.
+  bool get lacksOldest =>
+      _paid.isNotEmpty &&
+      (unlistedDates.firstOrNull?.compareTo(_paid.firstKey()!) ?? 0) < 0;
+
+  /// Whether [nextUnlisted] may have bought some of the units beside the list.
+  bool get existingMayHoldNext =>
+      asksForExistingUnits &&
+      _number(ScheduleField.existingUnits) != 0 &&
+      lacksOldest &&
+      nextUnlisted!.compareTo(_paid.firstKey()!) < 0;
 
   bool get canAddScheduledInstallments =>
       _number(ScheduleField.sipAmount) != null;
