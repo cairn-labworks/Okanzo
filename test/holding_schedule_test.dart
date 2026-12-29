@@ -1227,21 +1227,19 @@ void main() {
       expect(val.currentValue, closeTo((50 + 40 + (10000 / 260)) * 280, 0.5));
       expect(val.interestOrGain, greaterThan(5900));
 
-      // The user corrects the units to what the statement says:
-      await repo.correctSipUnits(
-        updatedAsset,
-        129.5,
-        asOf: DateTime.utc(2026, 6, 15),
-      );
+      // Two more fell due before the user corrects the units.
+      final DateTime later = DateTime.utc(2026, 8, 10);
+      await repo.correctSipUnits(updatedAsset, 205.5, asOf: later);
       final AssetEntity corrected = dao.assets.single;
-      expect(corrected.quantity, 129.5);
-      expect(corrected.schedule?.reconciledDate, '2026-06-15');
-      expect(
-        corrected.evaluateSchedule(asOf: DateTime.utc(2026, 6, 15))!.totalUnits,
-        129.5,
-      );
+      expect(corrected.quantity, 205.5);
+      expect(corrected.schedule?.reconciledDate, '2026-08-10');
+      expect(corrected.evaluateSchedule(asOf: later)!.totalUnits, 205.5);
       // What was paid is not forgotten: the user can go back to the list.
-      expect(corrected.schedule?.sipLots, resolved.sipLots);
+      expect(corrected.schedule?.sipLots, <SipLot>[
+        ...resolved.sipLots,
+        const SipLot.unpriced(date: '2026-07-05', investedAmount: 10000),
+        const SipLot.unpriced(date: '2026-08-05', investedAmount: 10000),
+      ]);
     });
   });
 

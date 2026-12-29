@@ -248,13 +248,15 @@ class AssetRepository {
     DateTime? asOf,
   }) async {
     final HoldingSchedule? schedule = asset.schedule;
+    final DateTime today = asOf ?? DateTime.now();
     await save(
       asset.copyWith(
         quantity: units,
         schedule: schedule?.type == ScheduleType.sip
-            ? schedule!.copyWith(
-                reconciledDate: formatIsoDate(asOf ?? DateTime.now()),
-              )
+            ? ScheduleCalculator.recordSipInstallments(
+                schedule!,
+                asOf: today,
+              ).copyWith(reconciledDate: formatIsoDate(today))
             : schedule,
       ),
     );
