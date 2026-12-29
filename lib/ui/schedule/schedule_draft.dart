@@ -76,6 +76,7 @@ class ScheduleDraft {
     // Before there was a past, they are simply all the user has.
     if (!_hadPast && units > 0) _total = input(units);
     if (_hadPast) _loadPast(applied!);
+    _existingFor = _paid.firstKey();
     _opened = _entries;
   }
 
@@ -176,8 +177,25 @@ class ScheduleDraft {
   late final Map<ScheduleField, String> _text;
   bool _typing = false;
 
-  String text(ScheduleField field) =>
-      field == ScheduleField.totalUnits ? _total ?? _grownTotal : _text[field]!;
+  String text(ScheduleField field) => switch (field) {
+    ScheduleField.totalUnits => _total ?? _grownTotal,
+    ScheduleField.existingUnits when _existingIsOutdated => '',
+    _ => _text[field]!,
+  };
+
+  /// How far back the list went when the units beside it were entered, or null
+  /// if it was empty.
+  String? _existingFor;
+
+  /// Whether the list has got older installments since then. They may have bought
+  /// some of those units, so the number has to be entered again.
+  bool get _existingIsOutdated {
+    final String? oldest = _paid.firstKey();
+    return _existingFor != null &&
+        oldest != null &&
+        oldest.compareTo(_existingFor!) < 0 &&
+        double.tryParse(_text[ScheduleField.existingUnits]!) != 0;
+  }
 
   /// Takes in a keystroke. The first digits of a number say little about the
   /// whole, so a mismatch they cause is held back until [finishTyping]. One
@@ -189,6 +207,7 @@ class ScheduleDraft {
       _total = typed == _grownTotal ? null : typed;
     } else {
       _text[field] = typed;
+      if (field == ScheduleField.existingUnits) _existingFor = _paid.firstKey();
     }
     _typing = !mismatchShown;
   }
@@ -390,6 +409,12 @@ class ScheduleDraft {
     _paid.remove(replaced);
     _paid[date] = amount;
     _removed = null;
+    // The same installment, only a bit earlier.
+    if (replaced != null &&
+        replaced == _existingFor &&
+        date.compareTo(replaced) < 0) {
+      _existingFor = date;
+    }
   }
 
   void removeInstallment(String date) => _paid.remove(date);
@@ -446,17 +471,10 @@ class ScheduleDraft {
 
   void addScheduledInstallments() {
     final double amount = _number(ScheduleField.sipAmount)!;
-    final String? oldest = _paid.firstKey();
     for (final String date in unlistedDates) {
       _paid[date] = amount;
     }
     _removed = null;
-    // What was entered beside a shorter list may be what the new ones bought.
-    if (oldest != null &&
-        _paid.firstKey() != oldest &&
-        existingMayHoldUnlisted) {
-      _text[ScheduleField.existingUnits] = '';
-    }
   }
 
   /// What to suggest for one more installment: the next one that is missing, for

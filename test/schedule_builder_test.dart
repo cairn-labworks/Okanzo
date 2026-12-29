@@ -1312,6 +1312,45 @@ void main() {
       expect(sheet.result!.schedule!.sipLots, hasLength(9));
     });
 
+    testWidgets(
+      'has other units asked for again when it reaches further back',
+      (WidgetTester tester) async {
+        await openSip(
+          tester,
+          applied: started.copyWith(sipLots: paid),
+          units: 20,
+        );
+        expect(_typed(tester, 'Existing units'), '20');
+        await _tap(tester, _row('2026-10-05'));
+        await _pickDate(tester, 'Date', '10/03/2026');
+        await _tap(tester, save);
+        expect(
+          _typed(tester, 'Existing units'),
+          '20',
+          reason: 'the same installment on another day',
+        );
+
+        // An older one may have bought some of those 20 units.
+        await _tap(tester, addOne);
+        await _pickDate(tester, 'Date', '09/05/2026');
+        await _tap(tester, save);
+        expect(_typed(tester, 'Existing units'), isEmpty);
+        expect(_canApply(tester), isFalse);
+        await _tap(tester, _row('2026-09-05'));
+        await _tap(tester, find.text('Remove'));
+        expect(_typed(tester, 'Existing units'), '20');
+
+        // It makes no difference that the list was empty in between.
+        await _pickDate(tester, 'SIP start date', '04/05/2026');
+        await _tap(tester, find.text('Remove all'));
+        expect(_typed(tester, 'Existing units'), '20');
+        await _tap(tester, find.text('Add all 9 as scheduled'));
+        expect(_typed(tester, 'Existing units'), isEmpty);
+        await _enter(tester, 'Existing units', '5');
+        expect(_canApply(tester), isTrue);
+      },
+    );
+
     testWidgets('leaves out days that a wrong clock put on record', (
       WidgetTester tester,
     ) async {
