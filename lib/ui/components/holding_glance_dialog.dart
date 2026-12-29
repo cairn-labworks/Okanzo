@@ -86,6 +86,10 @@ class HoldingGlanceDialog extends StatelessWidget {
     String money(double value) => hideBalances
         ? CurrencyUtil.maskShort
         : CurrencyUtil.format(value, currency);
+    // A unit of a fund can cost so little that decimals matter.
+    String price(double value) => hideBalances
+        ? CurrencyUtil.maskShort
+        : CurrencyUtil.formatRate(value, currency);
     String quantity(double value) =>
         hideBalances ? CurrencyUtil.maskShort : formatQuantity(value);
     final String headlineValue = !isPriced
@@ -133,11 +137,11 @@ class HoldingGlanceDialog extends StatelessWidget {
         (
           'Last price'.tr(context),
           asset.lastPrice != null
-              ? money(asset.lastPrice!)
+              ? price(asset.lastPrice!)
               : 'Pending'.tr(context),
         ),
       if (purchases?.averageBuyPrice case final double averagePrice)
-        ('Average SIP price'.tr(context), money(averagePrice)),
+        ('Average SIP price'.tr(context), price(averagePrice)),
       if (isAsset &&
           (asset.type.valuationMode == ValuationMode.quantity ||
               asset.type == AssetType.metals && !asset.useTotalValue) &&
@@ -160,11 +164,7 @@ class HoldingGlanceDialog extends StatelessWidget {
       if (isAsset && asset.type == AssetType.metals && !asset.useTotalValue)
         (
           'Price per gram'.tr(context),
-          !asset.isPriced
-              ? 'Pending'.tr(context)
-              : hideBalances
-              ? CurrencyUtil.maskShort
-              : CurrencyUtil.formatRate(asset.metalRate!, currency),
+          !asset.isPriced ? 'Pending'.tr(context) : price(asset.metalRate!),
         ),
       if (isAsset && asset.type == AssetType.metals)
         (

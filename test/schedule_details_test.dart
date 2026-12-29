@@ -723,9 +723,9 @@ void main() {
           'Quantity',
           '712.7 (172.7 + 540 SIP)',
           'Last price',
-          '₹275',
+          '₹275.00',
           'Average SIP price',
-          '₹250',
+          '₹250.00',
         ]),
       );
 
@@ -1248,7 +1248,7 @@ void main() {
       await open(tester, asset: _completedSip.copyWith(schedule: schedule));
       expect(find.text('Existing units'), findsOne);
       expect(find.text(before), findsOne);
-      expect(find.text('712.7 × ₹275'), findsOne);
+      expect(find.text('712.7 × ₹275.00'), findsOne);
 
       await open(
         tester,

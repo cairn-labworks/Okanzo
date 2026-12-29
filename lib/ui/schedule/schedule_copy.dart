@@ -281,7 +281,7 @@ String scheduleCaption(
     case ScheduleType.sip:
       final String price = unitPrice == null
           ? localize('price not fetched yet')
-          : money(unitPrice);
+          : CurrencyUtil.formatRate(unitPrice, currency);
       return '${scheduleUnits(valuation.totalUnits)} × $price';
     case ScheduleType.loanEmi:
       return finishedWord(valuation, localize) ??

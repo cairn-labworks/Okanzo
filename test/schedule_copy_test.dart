@@ -336,7 +336,8 @@ void main() {
     });
 
     test('a SIP shows all its units and the price they are valued at', () {
-      expect(caption(_sip(price: 275), unitPrice: 275), '712.7 × ₹275');
+      // To the paisa, or the two would not multiply to the value beside them.
+      expect(caption(_sip(price: 95.64), unitPrice: 95.64), '712.7 × ₹95.64');
       expect(
         caption(
           _sip(
