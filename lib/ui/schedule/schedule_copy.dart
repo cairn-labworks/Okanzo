@@ -76,6 +76,28 @@ String scheduleDate(String iso, Locale locale) {
 String scheduleUnits(double units) =>
     formatPlainDecimal(double.parse(units.toStringAsFixed(2)));
 
+/// What a past installment of a SIP bought, e.g. "52.1 units at ₹287.90". Until
+/// its closing price is known, that is an estimate at the [latestPrice].
+String installmentBought(
+  SipLot installment, {
+  required String currency,
+  double? latestPrice,
+  required String Function(String) localize,
+}) {
+  final double price = installment.isPriced
+      ? installment.executionPrice
+      : latestPrice ?? 0;
+  if (price <= 0) return localize('Price pending');
+  final String words = localize('{units} units at {price}');
+  final String amount = CurrencyUtil.formatRate(price, currency);
+  final String bought = words
+      .replaceAll('{units}', scheduleUnits(installment.investedAmount / price))
+      .replaceAll('{price}', Bidi.hasAnyRtl(words) ? _isolate(amount) : amount);
+  return installment.isPriced && installment.isHistorical
+      ? bought
+      : '≈ $bought';
+}
+
 /// The word for a schedule that has run its course, or null until then.
 String? finishedWord(
   ScheduleValuation valuation,

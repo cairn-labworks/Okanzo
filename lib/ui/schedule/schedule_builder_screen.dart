@@ -11,6 +11,8 @@ import '../components/form_components.dart';
 import '../components/holding_editor_chrome.dart';
 import '../components/holding_editor_guard.dart';
 import '../theme/theme.dart';
+import 'installment_dialog.dart';
+import 'installment_list.dart';
 import 'schedule_copy.dart';
 import 'schedule_curve.dart';
 import 'schedule_draft.dart';
@@ -23,27 +25,26 @@ class ScheduleBuilderResult {
   const ScheduleBuilderResult.applied(
     this.schedule, {
     this.updatedAmountText,
+    this.updatedUnitsText,
     this.resolvedLatestPrice,
     this.resolvedAssetName,
-    this.newAmountForAll = false,
   }) : stopped = false;
 
   const ScheduleBuilderResult.stopped()
     : schedule = null,
       updatedAmountText = null,
+      updatedUnitsText = null,
       resolvedLatestPrice = null,
       resolvedAssetName = null,
-      newAmountForAll = false,
       stopped = true;
 
   final HoldingSchedule? schedule;
   final String? updatedAmountText;
+
+  /// The units to keep on the holding beside its SIP, unless they stay the same.
+  final String? updatedUnitsText;
   final double? resolvedLatestPrice;
   final String? resolvedAssetName;
-
-  /// Whether a new SIP amount is also what past installments cost. Hand it back
-  /// when the sheet opens again before the holding is saved.
-  final bool newAmountForAll;
   final bool stopped;
 }
 
@@ -117,7 +118,8 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
       draft: _draft,
       repository: repository,
       symbol: symbol,
-      onChanged: () => setState(() {}),
+      // The units a price stands for can be part of a number on screen.
+      onChanged: () => setState(_showEntries),
     )..load();
   }
 
@@ -151,11 +153,15 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
     _hideKeyboard();
     change();
     _onTypingPaused();
+    _showEntries();
+    _prices?.draftChanged();
+  }
+
+  void _showEntries() {
     for (final ScheduleField field in ScheduleField.values) {
       final String text = _draft.text(field);
       if (_inputs[field]!.text.trim() != text) _inputs[field]!.text = text;
     }
-    _prices?.draftChanged();
   }
 
   Future<void> _pickDate(String title) async {
@@ -194,6 +200,17 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
     if (picked != null && mounted) _change(() => onPicked(picked));
   }
 
+  /// Adds an installment to the list, or changes the one that is [listed].
+  Future<void> _editInstallment([SipLot? listed]) async {
+    _hideKeyboard();
+    final bool changed = await showInstallmentDialog(
+      context,
+      _draft,
+      listed: listed,
+    );
+    if (changed && mounted) _change(() {});
+  }
+
   Future<void> _apply() async {
     _hideKeyboard();
     final SipPriceLoader? prices = _prices;
@@ -206,9 +223,9 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
       ScheduleBuilderResult.applied(
         _draft.schedule,
         updatedAmountText: _draft.holdingAmount,
+        updatedUnitsText: _draft.holdingUnits,
         resolvedLatestPrice: _draft.lookedUp?.latestPrice,
         resolvedAssetName: _draft.lookedUp?.name,
-        newAmountForAll: _draft.newAmountForAll,
       ),
     );
   }
@@ -266,71 +283,87 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
         ),
         body: AbsorbPointer(
           absorbing: _applying,
-          child: SingleChildScrollView(
-            padding:
-                const EdgeInsets.fromLTRB(24, 10, 24, 24) +
-                sideInsetsOf(context),
-            child: Theme(
-              // Half the width of a small phone is not much for a message.
-              data: theme.copyWith(
-                inputDecorationTheme: theme.inputDecorationTheme.copyWith(
-                  helperMaxLines: 6,
-                  errorMaxLines: 6,
+          child: Theme(
+            // Half the width of a small phone is not much for a message.
+            data: theme.copyWith(
+              inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+                helperMaxLines: 6,
+                errorMaxLines: 6,
+              ),
+            ),
+            child: CustomScrollView(
+              slivers: <Widget>[
+                SliverPadding(
+                  padding:
+                      const EdgeInsets.fromLTRB(24, 10, 24, 24) +
+                      sideInsetsOf(context),
+                  sliver: SliverMainAxisGroup(
+                    slivers: <Widget>[
+                      _section(<Widget>[
+                        if (_draft.isDeposit)
+                          SegmentedChoice<ScheduleType>(
+                            options: <ScheduleType, String>{
+                              ScheduleType.fixedDeposit: 'Fixed deposit (FD)'
+                                  .tr(context),
+                              ScheduleType.recurringDeposit: 'Recurring (RD)'
+                                  .tr(context),
+                            },
+                            selected: _draft.type,
+                            onSelected: (ScheduleType type) =>
+                                _change(() => _draft.type = type),
+                          ),
+                        ..._fields(),
+                        if (_draft.asksAboutPast) ..._past(),
+                        // Above the list, which can be long. The short wait
+                        // below stays there, to not move rows from a finger.
+                        if (_prices case final SipPriceLoader prices)
+                          if (prices.hasFailed && !prices.isLoading)
+                            _PricesUnavailable(onRetry: prices.load),
+                      ]),
+                      if (_listsInstallments) ..._installments(),
+                      const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                      _section(<Widget>[
+                        if (_prices?.isLoading ?? false)
+                          Text(
+                            'Getting past prices…'.tr(context),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        if (valuation != null) ..._explanation(valuation),
+                        if (_draft.canBeStopped)
+                          TextButton(
+                            key: const ValueKey<String>('stop-schedule-button'),
+                            onPressed: () =>
+                                _leave(const ScheduleBuilderResult.stopped()),
+                            style: TextButton.styleFrom(
+                              foregroundColor:
+                                  theme.colorScheme.onSurfaceVariant,
+                            ),
+                            child: Text(
+                              'Stop schedule, keep today’s value'.tr(context),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                      ]),
+                    ],
+                  ),
                 ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 16,
-                children: <Widget>[
-                  if (_draft.isDeposit)
-                    SegmentedChoice<ScheduleType>(
-                      options: <ScheduleType, String>{
-                        ScheduleType.fixedDeposit: 'Fixed deposit (FD)'.tr(
-                          context,
-                        ),
-                        ScheduleType.recurringDeposit: 'Recurring (RD)'.tr(
-                          context,
-                        ),
-                      },
-                      selected: _draft.type,
-                      onSelected: (ScheduleType type) =>
-                          _change(() => _draft.type = type),
-                    ),
-                  ..._fields(),
-                  if (_draft.asksAboutPastInstallments) _pastInstallments(),
-                  if (_draft.asksAboutNewAmount) _newAmount(),
-                  if (_prices case final SipPriceLoader prices)
-                    if (prices.isLoading)
-                      Text(
-                        'Getting past prices…'.tr(context),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      )
-                    else if (prices.hasFailed)
-                      _PricesUnavailable(onRetry: prices.load),
-                  if (valuation != null) ..._explanation(valuation),
-                  if (_draft.canBeStopped)
-                    TextButton(
-                      key: const ValueKey<String>('stop-schedule-button'),
-                      onPressed: () =>
-                          _leave(const ScheduleBuilderResult.stopped()),
-                      style: TextButton.styleFrom(
-                        foregroundColor: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      child: Text(
-                        'Stop schedule, keep today’s value'.tr(context),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                ],
-              ),
+              ],
             ),
           ),
         ),
       ),
     );
   }
+
+  Widget _section(List<Widget> children) => SliverToBoxAdapter(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 16,
+      children: children,
+    ),
+  );
 
   List<Widget> _fields() {
     switch (_draft.type) {
@@ -454,6 +487,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
       decimal: true,
     ),
     List<TextInputFormatter>? inputFormatters,
+    bool showLabel = false,
   }) {
     final String name = label.tr(context);
     final String? error = _draft.errorOf(field);
@@ -469,7 +503,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
       box: LabeledTextField(
         key: ValueKey<ScheduleField>(field),
         canvas: true,
-        showLabel: false,
+        showLabel: showLabel,
         label: name,
         controller: _inputs[field]!,
         focusNode: _focus[field],
@@ -560,64 +594,111 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen> {
     ),
   );
 
-  Widget _pastInstallments() {
-    final ThemeData theme = Theme.of(context);
-    final String? through = _draft.includedThrough;
-    return Material(
-      color: theme.colorScheme.surfaceContainerLow,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: theme.colorScheme.outlineVariant),
-      ),
-      child: SwitchListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 15),
-        title: Text(
-          'My units already include past installments'.tr(context),
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
+  bool get _listsInstallments =>
+      _draft.asksAboutPast && _draft.listsInstallments;
+
+  /// Asks what the SIP bought before today, one way or the other.
+  List<Widget> _past() => <Widget>[
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 7,
+      children: <Widget>[
+        Text(
+          'Units held so far'.tr(context),
+          style: Theme.of(context).textTheme.labelMedium,
         ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Text(
-            (through == null
-                    ? 'Installments since {date} are added to your units.'
-                    : 'Only installments after {date} are added.')
-                .tr(context)
-                .replaceAll('{date}', _formatDate(through ?? _draft.startDate)),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+        SegmentedChoice<bool>(
+          options: <bool, String>{
+            false: 'Total units'.tr(context),
+            true: 'Each installment'.tr(context),
+          },
+          selected: _draft.listsInstallments,
+          onSelected: (bool each) =>
+              _change(() => _draft.listsInstallments = each),
+        ),
+      ],
+    ),
+    if (!_draft.listsInstallments)
+      _number(
+        ScheduleField.totalUnits,
+        'Total units held',
+        placeholder: _example('412.35'),
+        hint: 'Enter the total units on your latest statement. Future installments will be added to it.',
+      ).box
+    else if (_draft.asksForExistingUnits)
+      _number(
+        ScheduleField.existingUnits,
+        'Existing units',
+        placeholder: _example('0'),
+        hint: 'Units from before this SIP. Use 0 if you had none.',
+        showLabel: true,
+      ).box,
+  ];
+
+  /// The past installments one by one, and the ways to add more.
+  List<Widget> _installments() {
+    final List<SipLot> installments = _draft.installments;
+    final int scheduled = _draft.scheduledDates.length;
+    return <Widget>[
+      const SliverToBoxAdapter(child: SizedBox(height: 12)),
+      if (installments.isEmpty)
+        SliverToBoxAdapter(
+          child: DecoratedBox(
+            decoration: scheduleBox(context, ScheduleType.sip),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+              child: Text(
+                'Add each past installment with its date and amount. The closing price on that date is looked up for you.'
+                    .tr(context),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
             ),
           ),
+        )
+      else
+        InstallmentList(
+          installments: installments,
+          currency: _draft.currency,
+          latestPrice: _draft.latestPrice,
+          onSelected: _editInstallment,
         ),
-        value: _draft.pastIncluded,
-        onChanged: (bool included) =>
-            _change(() => _draft.pastIncluded = included),
+      SliverToBoxAdapter(
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          children: <Widget>[
+            TextButton.icon(
+              onPressed: _editInstallment,
+              icon: const Icon(Icons.add, size: 18),
+              label: Text('Add installment'.tr(context)),
+            ),
+            if (installments.length > 1)
+              TextButton(
+                onPressed: () => _change(_draft.removeInstallments),
+                child: Text('Remove all'.tr(context)),
+              ),
+            if (installments.isEmpty && scheduled > 1)
+              TextButton(
+                onPressed: _draft.canAddScheduledInstallments
+                    ? () => _change(_draft.addScheduledInstallments)
+                    : null,
+                child: Text(
+                  'Add all {count} as scheduled'
+                      .tr(context)
+                      .replaceAll('{count}', '$scheduled'),
+                ),
+              ),
+            if (_draft.canRestoreInstallments)
+              TextButton(
+                onPressed: () => _change(_draft.restoreInstallments),
+                child: Text('Undo'.tr(context)),
+              ),
+          ],
+        ),
       ),
-    );
+    ];
   }
-
-  Widget _newAmount() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: 7,
-    children: <Widget>[
-      Text(
-        'Use the new amount for'.tr(context),
-        style: Theme.of(context).textTheme.labelMedium,
-      ),
-      SegmentedChoice<bool>(
-        options: <bool, String>{
-          false: 'Future installments'.tr(context),
-          true: 'All installments'.tr(context),
-        },
-        selected: _draft.newAmountForAll,
-        onSelected: (bool forAll) =>
-            _change(() => _draft.newAmountForAll = forAll),
-      ),
-    ],
-  );
 
   /// What the entries add up to: only what the user did not just type.
   List<Widget> _explanation(ScheduleValuation valuation) {

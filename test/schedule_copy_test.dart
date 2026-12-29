@@ -654,5 +654,25 @@ void main() {
       localize: arabic,
     ).singleWhere((ScheduleFigure f) => f.tone == ScheduleTone.negative);
     expect(_painted(gain.value), '-₹13,500 (-10.0%)');
+
+    final String bought = _painted(
+      installmentBought(
+        const SipLot(
+          date: '2026-12-05',
+          investedAmount: 15000,
+          executionPrice: 250,
+          units: 60,
+          priceDate: '2026-12-07',
+        ),
+        currency: 'INR',
+        localize: arabic,
+      ),
+    );
+    expect(bought, contains('₹250.00'));
+    expect(
+      bought.indexOf('60'),
+      greaterThan(bought.indexOf('₹250.00')),
+      reason: 'the units come first when read from the right',
+    );
   });
 }

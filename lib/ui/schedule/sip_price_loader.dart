@@ -99,7 +99,7 @@ class SipPriceLoader {
           .resolveSipSchedule(
             symbol: symbol,
             currency: draft.currency,
-            schedule: draft.schedule!,
+            schedule: draft.sipToPrice,
             fallbackPrice: draft.latestPrice,
             asOf: draft.today,
             prefetchedHistory: known,

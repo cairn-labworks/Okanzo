@@ -636,6 +636,7 @@ class PickerField extends StatelessWidget {
     required this.value,
     this.icon = Icons.expand_more,
     this.supportingText,
+    this.isError = false,
     required this.onPressed,
     super.key,
   });
@@ -647,6 +648,9 @@ class PickerField extends StatelessWidget {
   final String value;
   final IconData icon;
   final String? supportingText;
+
+  /// Whether [supportingText] says what is wrong.
+  final bool isError;
   final VoidCallback onPressed;
 
   @override
@@ -671,7 +675,9 @@ class PickerField extends StatelessWidget {
                 color: _canvasFieldFill(context),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
-                  side: BorderSide(color: colors.outline),
+                  side: BorderSide(
+                    color: isError ? colors.error : colors.outline,
+                  ),
                 ),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(10),
@@ -719,7 +725,7 @@ class PickerField extends StatelessWidget {
               child: Text(
                 hint,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
+                  color: isError ? colors.error : colors.onSurfaceVariant,
                 ),
               ),
             ),

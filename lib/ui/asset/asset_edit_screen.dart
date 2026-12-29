@@ -266,11 +266,9 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
         assetType: form.type,
         currency: form.currency,
         amount: form.manualValue,
-        existingUnits: double.tryParse(form.quantity.trim()) ?? 0.0,
+        units: double.tryParse(form.quantity.trim()) ?? 0.0,
         latestPrice: form.lastPrice,
         applied: form.schedule,
-        saved: viewModel.savedSchedule,
-        newAmountForAll: viewModel.newAmountForAll,
         today: DateTime.now(),
       ),
       symbol: form.quoteSymbol,
@@ -286,13 +284,16 @@ class _AssetEditScreenState extends State<AssetEditScreen> {
     viewModel.onScheduleChange(
       result.schedule,
       updatedManualValue: result.updatedAmountText,
+      updatedQuantity: result.updatedUnitsText,
       resolvedLatestPrice: result.resolvedLatestPrice,
       resolvedAssetName: result.resolvedAssetName,
-      newAmountForAll: result.newAmountForAll,
     );
     if (result.updatedAmountText != null &&
         _manualValue.text != viewModel.form.manualValue) {
       _manualValue.text = viewModel.form.manualValue;
+    }
+    if (result.updatedUnitsText != null) {
+      _quantity.text = viewModel.form.quantity;
     }
   }
 

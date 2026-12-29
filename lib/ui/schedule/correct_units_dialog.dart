@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 
 import '../../data/local/entity/asset_entity.dart';
@@ -8,7 +6,7 @@ import '../../l10n/app_localizations.dart';
 import '../asset/asset_form_state.dart'
     show formatRoundedInput, losesInputPrecision, numberPrecisionError;
 import '../components/form_components.dart';
-import '../theme/app_material.dart';
+import 'schedule_dialog.dart';
 
 /// Asks how many units of a SIP holding the user really has, showing what the
 /// app counts on the day [asOf]. Returns null when they change their mind.
@@ -16,10 +14,9 @@ Future<double?> showCorrectUnitsDialog(
   BuildContext context, {
   required AssetEntity asset,
   required DateTime asOf,
-}) => showDialog<double>(
-  context: context,
-  barrierColor: appDialogBarrierColor(context),
-  builder: (BuildContext context) => _CorrectUnitsDialog(
+}) => showScheduleDialog<double>(
+  context,
+  _CorrectUnitsDialog(
     holding: asset.symbol ?? asset.displayName,
     valuation: asset.evaluateSchedule(asOf: asOf)!,
   ),
@@ -70,124 +67,72 @@ class _CorrectUnitsDialogState extends State<_CorrectUnitsDialog> {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
     final ScheduleValuation valuation = widget.valuation;
-    return BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
-      child: AlertDialog(
-        scrollable: true,
-        backgroundColor: appDialogBackgroundColor(context),
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        insetPadding: const EdgeInsets.all(20),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: BorderSide(color: canvasBoxBorderColor(colors)),
+    return ScheduleDialog(
+      eyebrow: widget.holding,
+      title: 'Correct units'.tr(context),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('Cancel'.tr(context)),
         ),
-        titlePadding: const EdgeInsets.fromLTRB(24, 22, 24, 10),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-        actionsPadding: const EdgeInsets.fromLTRB(24, 14, 24, 20),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              widget.holding,
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 1.35,
-                color: colors.onSurfaceVariant,
-              ),
+        FilledButton(
+          key: const ValueKey<String>('confirm-correct-units'),
+          onPressed: _save,
+          child: Text('Save'.tr(context)),
+        ),
+      ],
+      children: <Widget>[
+        Text(
+          'Enter the total units on your latest statement. Future installments will be added to it.'
+              .tr(context),
+          style: theme.textTheme.bodySmall?.copyWith(
+            fontSize: 13.5,
+            height: 1.55,
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 14),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+            child: Column(
+              children: <Widget>[
+                _UnitsRow(
+                  label: 'Existing units'.tr(context),
+                  units: _units(valuation.existingUnits),
+                ),
+                Divider(height: 1, color: colors.outlineVariant),
+                _UnitsRow(
+                  label: 'SIP units ({count})'
+                      .tr(context)
+                      .replaceAll('{count}', '${valuation.completedCount}'),
+                  // Unknown until there is a price to divide by.
+                  units: valuation.sipMarketValue == null
+                      ? '—'
+                      : '+${_units(valuation.sipUnits)}',
+                ),
+              ],
             ),
-            const SizedBox(height: 5),
-            Text(
-              'Correct units'.tr(context),
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontSize: 22,
-                fontWeight: FontWeight.w500,
-                letterSpacing: -0.6,
-                height: 1.25,
-                color: colors.onSurface,
-              ),
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width: 375,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Text(
-                'Enter the total units on your latest statement. Future installments will be added to it.'
-                    .tr(context),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 13.5,
-                  height: 1.55,
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 14),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: colors.outlineVariant),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 2,
-                  ),
-                  child: Column(
-                    children: <Widget>[
-                      _UnitsRow(
-                        label: 'Existing units'.tr(context),
-                        units: _units(valuation.existingUnits),
-                      ),
-                      Divider(height: 1, color: colors.outlineVariant),
-                      _UnitsRow(
-                        label: 'SIP units ({count})'
-                            .tr(context)
-                            .replaceAll(
-                              '{count}',
-                              '${valuation.completedCount}',
-                            ),
-                        // Unknown until there is a price to divide by.
-                        units: valuation.sipMarketValue == null
-                            ? '—'
-                            : '+${_units(valuation.sipUnits)}',
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              LabeledTextField(
-                canvas: true,
-                controller: _total,
-                label: 'Total units held'.tr(context),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                isError: _error != null,
-                supportingText: _error?.tr(context),
-                onChanged: (_) {
-                  if (_error != null) setState(() => _error = null);
-                },
-              ),
-            ],
           ),
         ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text('Cancel'.tr(context)),
-          ),
-          FilledButton(
-            key: const ValueKey<String>('confirm-correct-units'),
-            onPressed: _save,
-            child: Text('Save'.tr(context)),
-          ),
-        ],
-      ),
+        const SizedBox(height: 16),
+        LabeledTextField(
+          canvas: true,
+          controller: _total,
+          label: 'Total units held'.tr(context),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          isError: _error != null,
+          supportingText: _error?.tr(context),
+          onChanged: (_) {
+            if (_error != null) setState(() => _error = null);
+          },
+        ),
+      ],
     );
   }
 }

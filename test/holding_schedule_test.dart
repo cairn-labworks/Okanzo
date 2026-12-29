@@ -1796,7 +1796,6 @@ void main() {
         await vm.onCurrencyChange('INR');
         expect(vm.form.currency, 'INR');
         expectOnlyTheAmount(vm.form.schedule);
-        expectOnlyTheAmount(vm.savedSchedule);
 
         vm.onScheduleChange(sip);
         vm.onSymbolChange('MSFT');
