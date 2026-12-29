@@ -2662,6 +2662,13 @@ function unlistedDates() {
   const first=addDaysIso(listed[0],-3),last=addDaysIso(listed.at(-1),3);
   return dates.filter(date=>date<first||date>last);
 }
+// The one next to the list, so that it grows without gaps: after its newest, or else before its oldest.
+function nextUnlisted() {
+  const dates=unlistedDates(),newest=draftSched().installments.map(x=>x.date).sort().at(-1)||'';
+  return dates.find(date=>date>newest)||dates.at(-1);
+}
+// Whether installments that are not on the list may have bought some of the units beside it.
+const existingMayHoldUnlisted = () => asksForExistingUnits()&&Number(draftSched().existingUnits||NaN)!==0;
 // Says what the units on a statement must contain, so that no installment is missed or counted twice.
 function totalUnitsHint(sip) {
   const last=ScheduleEngine.scheduledSipDates(sip,effectiveDate()).at(-1)||effectiveDate();
@@ -4232,23 +4239,23 @@ function sipPast() {
   const unlisted=unlistedDates();
   const act=(action,label,disabled=false)=>`<button type="button" class="inline-button" data-action="${action}"${disabled?' disabled':''}>${label}</button>`;
   return choice
-    +(asksForExistingUnits()?schedInput('existingUnits','Existing units',{placeholder:'e.g. 0',hint:'Units not bought by the installments below. Use 0 if there are none.'}):'')
+    +(asksForExistingUnits()?schedInput('existingUnits','Existing units',{placeholder:'e.g. 0',hint:'Units not bought by the listed installments. Use 0 if there are none.'}):'')
     +(rows.length&&d.symbol&&state.connection!=='online'?`<div class="banner warning" style="margin:0 0 12px">${icon('info')}<span>Past prices unavailable. Using the latest price for now. <button type="button" class="inline-button" style="min-height:0" data-action="retry-sip-prices">Retry</button></span></div>`:'')
     +`<div class="sip-list tabular">${rows.length?shown.map(row=>`<button type="button" class="sip-row" data-action="edit-installment" data-value="${row.date}">
         <span class="grow"><strong class="num-ltr">${longDate(row.date)}</strong><small class="num-ltr">${installmentBought(row)}</small></span>
         <strong class="num-ltr">${rawMoney(row.amount,d.currency,0)}</strong>${icon('next','dir-flip')}</button>`).join('')
         +(shown.length<rows.length?`<button type="button" class="sip-row is-more" data-action="show-all-installments">Show all ${rows.length}</button>`:'')
       :'<p>Add each past installment with its date and amount. The closing price on that date is looked up for you.</p>'}</div>
-    ${rows.length&&unlisted.length?`<p class="subtle" style="margin:0 15px 2px">The installment of ${longDate(unlisted[0])} is not on the list, so it does not count.</p>`:''}
+    ${rows.length&&unlisted.length?`<p class="subtle" style="margin:0 15px 2px">The installment of ${longDate(nextUnlisted())} is not on the list${existingMayHoldUnlisted()?'. If you paid it, add it or include its units in the existing units.':', so it does not count.'}</p>`:''}
     <div class="sip-actions">${act('add-installment',`${icon('plus')}Add installment`)}
       ${unlisted.length>1?act('add-scheduled-installments',`Add all ${unlisted.length} as scheduled`,!positiveDecimal(s.sipAmount)):''}
       ${rows.length>1?act('remove-installments','Remove all'):''}
       ${!rows.length&&state.removedInstallments?act('restore-installments','Undo'):''}</div>`;
 }
-// The next one to add: the one after the newest on the list, for the same amount.
+// The next one to add: the next that is missing, for the same amount as the newest.
 function nextInstallment() {
   const s=draftSched(),newest=[...s.installments].sort((a,b)=>b.date.localeCompare(a.date))[0];
-  return {date:unlistedDates().find(date=>!newest||date>newest.date)||effectiveDate(),amount:newest?.amount??(positiveDecimal(s.sipAmount)?s.sipAmount:'')};
+  return {date:nextUnlisted()||effectiveDate(),amount:newest?.amount??(positiveDecimal(s.sipAmount)?s.sipAmount:'')};
 }
 function showInstallmentDialog(date='') {
   const row=draftSched().installments.find(x=>x.date===date),{date:day,amount}=row||nextInstallment();
@@ -4328,6 +4335,7 @@ function marketFields() {
   const sipOn=draftScheduleActive()&&s.mode==='sip';
   const included=sipOn&&s.reconciledDate;
   const qtyHint=included?`Includes SIP installments up to ${longDate(included)}.`
+    :sipOn&&s.listedThrough?'Units not bought by the listed installments. Use 0 if there are none.'
     :sipOn?'Units from before this SIP. Use 0 if you had none.'
     :type==='crypto'?'Fractional coins supported (e.g. 0.25)':type==='mutualFund'?'Units held (e.g. 15.5)':'Shares held (e.g. 10)';
   return `<div class="field"><span id="symbol-label">${label}</span>
@@ -4467,9 +4475,11 @@ function renderGlanceScheduleBox(holding,ev) {
   </div>`;
 }
 
+// Empty while an installment has no price: nobody knows what it bought.
+const countedUnits = ev => ev.hasPrice||!ev.pendingCount?exactUnits(ev.totalEstUnits):'';
 function showCorrectUnitsDialog(id) {
   const h=state.holdings.find(x=>x.id===id);if(!h)return;
-  const ev=evalHolding(h),suggested=exactUnits(ev.totalEstUnits);
+  const ev=evalHolding(h),suggested=countedUnits(ev);
   showDialog(`<p class="app-eyebrow">${escapeHTML(h.symbol||h.name)}</p>
     <h2 id="dialog-title">Correct units</h2>
     <p class="app-copy">${totalUnitsHint(h.schedule)}</p>
@@ -5541,7 +5551,10 @@ document.addEventListener('click',event=>{
   else if(action==='show-all-installments'){state.allInstallments=true;render(true);}
   else if(action==='add-scheduled-installments'){
     const s=draftSched();
-    s.installments=[...s.installments,...unlistedDates().map(date=>({date,amount:Number(s.sipAmount)}))];
+    const oldest=s.installments.map(x=>x.date).sort()[0],added=unlistedDates();
+    // What was entered beside a shorter list may be what the new ones bought.
+    if(oldest&&added[0]<oldest&&existingMayHoldUnlisted())s.existingUnits='';
+    s.installments=[...s.installments,...added.map(date=>({date,amount:Number(s.sipAmount)}))];
     state.removedInstallments=null;render(true);
   }
   else if(action==='retry-sip-prices')announce('Still offline. Using the latest price for now.');
@@ -5562,7 +5575,7 @@ document.addEventListener('click',event=>{
   else if(action==='open-correct-units')showCorrectUnitsDialog(Number(btn.dataset.id));
   else if(action==='confirm-correct-units'){
     const h=state.holdings.find(x=>x.id===Number(btn.dataset.id)),raw=document.getElementById('correct-units-input').value.trim();
-    if(raw===exactUnits(evalHolding(h).totalEstUnits)){holdingDetails(h.id);return;}
+    if(raw&&raw===countedUnits(evalHolding(h))){holdingDetails(h.id);return;}
     if(!numeric(raw)){document.getElementById('correct-units-err').textContent='Enter a valid non-negative number of units';return;}
     // What the installments paid so far stays on record, in case the user goes back to the list.
     const paid=ScheduleEngine.countedInstallments(h.schedule,effectiveDate()),known=new Set(paid.map(x=>x.date));
