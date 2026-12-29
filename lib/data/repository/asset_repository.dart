@@ -240,7 +240,8 @@ class AssetRepository {
   }
 
   /// Saves [units] as all that a SIP holding contains on the day [asOf], or
-  /// today. Only installments after that day are added to them.
+  /// today. Only installments after that day are added to them. What earlier
+  /// ones paid stays on record, for a user who wants to list them again.
   Future<void> correctSipUnits(
     AssetEntity asset,
     double units, {
@@ -253,7 +254,6 @@ class AssetRepository {
         schedule: schedule?.type == ScheduleType.sip
             ? schedule!.copyWith(
                 reconciledDate: formatIsoDate(asOf ?? DateTime.now()),
-                sipLots: const <SipLot>[],
               )
             : schedule,
       ),

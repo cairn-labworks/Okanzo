@@ -35,7 +35,7 @@ class ScheduleCurve extends StatelessWidget {
     final bool sip = schedule.type == ScheduleType.sip;
     // A SIP is drawn from its first counted installment up to today.
     final String start = sip
-        ? ScheduleCalculator.dueSipInstallments(schedule, asOf: today).first
+        ? ScheduleCalculator.countedSipInstallments(schedule, asOf: today).first
         : schedule.startDate;
     final String? end = valuation.endDate;
     final String endLabel = sip

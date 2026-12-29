@@ -240,6 +240,7 @@ class HoldingSchedule {
     this.frequency = ScheduleFrequency.monthly,
     this.contributionAmount,
     this.reconciledDate,
+    this.listedThrough,
     this.sipLots = const <SipLot>[],
     this.loanInputMode = LoanInputMode.emi,
     this.emiAmount,
@@ -275,7 +276,8 @@ class HoldingSchedule {
       compounding: CompoundingFrequency.fromName(json['compounding']),
       frequency: ScheduleFrequency.fromName(json['frequency']),
       contributionAmount: (json['contributionAmount'] as num?)?.toDouble(),
-      reconciledDate: _nonEmpty(json['reconciledDate']),
+      reconciledDate: _day(json['reconciledDate']),
+      listedThrough: _day(json['listedThrough']),
       sipLots: lots,
       loanInputMode: LoanInputMode.fromName(json['loanInputMode']),
       emiAmount: (json['emiAmount'] as num?)?.toDouble(),
@@ -336,13 +338,17 @@ class HoldingSchedule {
   final double? contributionAmount;
 
   /// `AssetEntity.quantity` already includes the SIP installments up to this
-  /// date (`YYYY-MM-DD`), because the user said so or corrected the units.
+  /// day (`YYYY-MM-DD`), because the user gave the total units they held.
   final String? reconciledDate;
+
+  /// Up to this day (`YYYY-MM-DD`) the past of a SIP is what [sipLots] says,
+  /// whatever the terms make due: the user listed it. Null while nobody did.
+  final String? listedThrough;
 
   /// What each past [ScheduleType.sip] installment paid and the price it bought
   /// at, keyed by its date. A record outranks [contributionAmount], so raising a
-  /// SIP leaves its history alone. One whose date is not due under the current
-  /// terms does not count, but is kept in case those terms are a mistake.
+  /// SIP leaves its history alone. See
+  /// [ScheduleCalculator.countedSipInstallments] for which of them count.
   final List<SipLot> sipLots;
 
   final LoanInputMode loanInputMode;
@@ -367,6 +373,7 @@ class HoldingSchedule {
       'frequency': frequency.storageName,
     if (contributionAmount != null) 'contributionAmount': contributionAmount,
     if (reconciledDate != null) 'reconciledDate': reconciledDate,
+    if (listedThrough != null) 'listedThrough': listedThrough,
     if (sipLots.isNotEmpty)
       'sipLots': <Object?>[for (final SipLot lot in sipLots) lot.toJson()],
     if (type == ScheduleType.loanEmi)
@@ -380,6 +387,7 @@ class HoldingSchedule {
   HoldingSchedule copyWith({
     double? contributionAmount,
     String? reconciledDate,
+    String? listedThrough,
     List<SipLot>? sipLots,
   }) => HoldingSchedule(
     type: type,
@@ -391,6 +399,7 @@ class HoldingSchedule {
     frequency: frequency,
     contributionAmount: contributionAmount ?? this.contributionAmount,
     reconciledDate: reconciledDate ?? this.reconciledDate,
+    listedThrough: listedThrough ?? this.listedThrough,
     sipLots: sipLots ?? this.sipLots,
     loanInputMode: loanInputMode,
     emiAmount: emiAmount,
@@ -418,6 +427,7 @@ class HoldingSchedule {
           frequency == other.frequency &&
           contributionAmount == other.contributionAmount &&
           reconciledDate == other.reconciledDate &&
+          listedThrough == other.listedThrough &&
           _listEquals(sipLots, other.sipLots) &&
           loanInputMode == other.loanInputMode &&
           emiAmount == other.emiAmount;
@@ -433,13 +443,14 @@ class HoldingSchedule {
     frequency,
     contributionAmount,
     reconciledDate,
+    listedThrough,
     Object.hashAll(sipLots),
     loanInputMode,
     emiAmount,
   );
 
-  static String? _nonEmpty(Object? value) =>
-      value is String && value.trim().isNotEmpty ? value.trim() : null;
+  static String? _day(Object? value) =>
+      value is String && parseIsoDate(value) != null ? value.trim() : null;
 
   static bool _listEquals<T>(List<T> a, List<T> b) {
     if (identical(a, b)) return true;
@@ -803,32 +814,53 @@ class ScheduleCalculator {
     );
   }
 
-  /// The dates (`YYYY-MM-DD`) of the SIP installments that are counted: due on or
-  /// before [asOf] and after [HoldingSchedule.reconciledDate].
-  static List<String> dueSipInstallments(
+  /// The days (`YYYY-MM-DD`) up to [asOf] on which the terms of a SIP ask for an
+  /// installment, earliest first, whether or not one was paid.
+  static List<String> scheduledSipDates(
     HoldingSchedule schedule, {
     DateTime? asOf,
   }) {
     final DateTime today = _dateOnly(asOf ?? DateTime.now());
     final DateTime? start = parseIsoDate(schedule.startDate);
-    if (start == null || today.isBefore(start)) return const <String>[];
-    final DateTime? includedThrough = parseIsoDate(schedule.reconciledDate);
-    final int? totalCount = plannedInstallmentCount(
-      schedule.durationMonths,
-      schedule.frequency,
-    );
-    final int cap = totalCount != null
-        ? math.min(totalCount, _maxInstallments)
-        : _maxInstallments;
+    if (start == null) return const <String>[];
+    final int cap = _plannedSipInstallments(schedule) ?? _maxInstallments;
     final List<String> dates = <String>[];
     for (int i = 0; i < cap; i++) {
       final DateTime date = stepScheduleDate(start, schedule.frequency, i);
       if (date.isAfter(today)) break;
-      if (includedThrough == null || date.isAfter(includedThrough)) {
-        dates.add(formatIsoDate(date));
-      }
+      dates.add(formatIsoDate(date));
     }
     return dates;
+  }
+
+  /// The days (`YYYY-MM-DD`) of the SIP installments that count on [asOf],
+  /// earliest first. Up to [HoldingSchedule.listedThrough] those are the ones on
+  /// record, wherever they fall, and after it the ones the terms ask for. One
+  /// that the units already include never counts.
+  static List<String> countedSipInstallments(
+    HoldingSchedule schedule, {
+    DateTime? asOf,
+  }) {
+    final String todayIso = formatIsoDate(asOf ?? DateTime.now());
+    final String included = schedule.reconciledDate ?? '';
+    final String listed = schedule.listedThrough ?? '';
+    return <String>[
+      for (final String date in _recordsOf(schedule).keys)
+        if (date.compareTo(included) > 0 &&
+            date.compareTo(listed) <= 0 &&
+            date.compareTo(todayIso) <= 0)
+          date,
+      for (final String date in scheduledSipDates(schedule, asOf: asOf))
+        if (date.compareTo(included) > 0 && date.compareTo(listed) > 0) date,
+    ]..sort();
+  }
+
+  static int? _plannedSipInstallments(HoldingSchedule schedule) {
+    final int? planned = plannedInstallmentCount(
+      schedule.durationMonths,
+      schedule.frequency,
+    );
+    return planned == null ? null : math.min(planned, _maxInstallments);
   }
 
   /// Evaluates a Stock or Mutual Fund / ETF SIP as of [asOf].
@@ -872,44 +904,9 @@ class ScheduleCalculator {
       );
     }
 
-    final DateTime? includedThrough = parseIsoDate(schedule.reconciledDate);
-    final int? rawTotalCount = plannedInstallmentCount(
-      schedule.durationMonths,
-      schedule.frequency,
-    );
-    final int? totalCount = rawTotalCount != null
-        ? math.min(rawTotalCount, _maxInstallments)
-        : null;
-    final bool upcoming = today.isBefore(start);
-    final int cap = totalCount ?? _maxInstallments;
-
-    int totalDueSinceStart = 0;
-    DateTime? nextDate;
-    final List<String> counted = <String>[];
-    if (!upcoming) {
-      for (int i = 0; i < cap; i++) {
-        final DateTime date = stepScheduleDate(start, schedule.frequency, i);
-        if (date.isAfter(today)) {
-          nextDate = date;
-          break;
-        }
-        totalDueSinceStart++;
-        if (includedThrough == null || date.isAfter(includedThrough)) {
-          counted.add(formatIsoDate(date));
-        }
-      }
-      if (nextDate == null &&
-          (totalCount == null || totalDueSinceStart < totalCount)) {
-        nextDate = stepScheduleDate(
-          start,
-          schedule.frequency,
-          totalDueSinceStart,
-        );
-      }
-    } else {
-      nextDate = start;
-    }
-
+    final int? totalCount = _plannedSipInstallments(schedule);
+    final int dueCount = scheduledSipDates(schedule, asOf: today).length;
+    final List<String> counted = countedSipInstallments(schedule, asOf: today);
     final Map<String, SipLot> records = _recordsOf(schedule);
 
     double sipInvested = 0.0;
@@ -946,10 +943,9 @@ class ScheduleCalculator {
         ? (sipGainLoss / sipInvested) * 100.0
         : null;
     final double? avgBuyPrice = sipUnits > 0 ? sipInvested / sipUnits : null;
-    final bool completed =
-        totalCount != null && totalDueSinceStart >= totalCount;
+    final bool completed = totalCount != null && dueCount >= totalCount;
     final double? progress = totalCount != null && totalCount > 0
-        ? (totalDueSinceStart / totalCount).clamp(0.0, 1.0)
+        ? dueCount / totalCount
         : null;
 
     return ScheduleValuation(
@@ -963,18 +959,18 @@ class ScheduleCalculator {
               stepScheduleDate(start, schedule.frequency, totalCount - 1),
             )
           : null,
-      nextEventDate: completed || nextDate == null
+      nextEventDate: completed
           ? null
-          : formatIsoDate(nextDate),
+          : formatIsoDate(
+              stepScheduleDate(start, schedule.frequency, dueCount),
+            ),
       completedCount: counted.length,
       totalCount: totalCount,
-      remainingCount: totalCount != null
-          ? math.max(0, totalCount - totalDueSinceStart)
-          : null,
+      remainingCount: totalCount != null ? totalCount - dueCount : null,
       progress: progress,
       todayFraction: 1.0,
       isCompleted: completed,
-      isUpcoming: upcoming,
+      isUpcoming: today.isBefore(start),
       existingUnits: existing,
       sipUnits: sipUnits,
       estimatedInstallmentCount: estimatedCount,
@@ -1235,20 +1231,18 @@ class ScheduleCalculator {
     HoldingSchedule schedule, {
     DateTime? asOf,
   }) {
-    if (schedule.type != ScheduleType.sip ||
-        (schedule.contributionAmount ?? 0.0) <= 0) {
-      return const <String>[];
-    }
+    if (schedule.type != ScheduleType.sip) return const <String>[];
     final DateTime today = asOf ?? DateTime.now();
     final String todayIso = formatIsoDate(today);
+    final double amount = schedule.contributionAmount ?? 0.0;
     final Map<String, SipLot> records = _recordsOf(schedule);
     return <String>[
-      for (final String date in dueSipInstallments(schedule, asOf: today))
-        if (!(records[date]?.isFinal(todayIso) ?? false)) date,
+      for (final String date in countedSipInstallments(schedule, asOf: today))
+        if (!(records[date]?.isFinal(todayIso) ?? amount <= 0)) date,
     ];
   }
 
-  /// Resolves historical daily closing prices onto each due SIP installment.
+  /// Resolves historical daily closing prices onto each counted SIP installment.
   ///
   /// For an installment on day `d`, selects the first trading day on or after `d`
   /// within a 10-day forward window (matching real-world execution when it lands
@@ -1259,8 +1253,7 @@ class ScheduleCalculator {
   /// `priceDate < today`) are marked `isHistorical: true` so weekend fallbacks
   /// and intraday same-day quotes automatically upgrade once the next trading
   /// day closes. Only the price of a record is ever replaced, never the amount.
-  /// Records of dates that are not due stay as they are: when a wrong term is
-  /// put right they count again.
+  /// Records of installments that do not count stay as they are.
   static List<SipLot> resolveSipLotsFromCloses({
     required HoldingSchedule schedule,
     required Map<String, double> dailyClosesByIsoDate,
@@ -1320,7 +1313,7 @@ class ScheduleCalculator {
     final bool hasPrice =
         latestPrice != null && latestPrice.isFinite && latestPrice > 0;
     final Map<String, SipLot> records = _recordsOf(schedule);
-    for (final String date in dueSipInstallments(schedule, asOf: asOf)) {
+    for (final String date in countedSipInstallments(schedule, asOf: asOf)) {
       final SipLot record =
           records[date] ?? SipLot.unpriced(date: date, investedAmount: amount);
       if (record.investedAmount <= 0) continue;

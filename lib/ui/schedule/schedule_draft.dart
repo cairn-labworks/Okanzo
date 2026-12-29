@@ -396,7 +396,7 @@ class ScheduleDraft {
       contributionAmount: amount,
       reconciledDate: includedThrough,
     );
-    final Set<String> due = ScheduleCalculator.dueSipInstallments(
+    final Set<String> due = ScheduleCalculator.countedSipInstallments(
       sip,
       asOf: today,
     ).toSet();

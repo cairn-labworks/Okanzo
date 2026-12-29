@@ -1022,11 +1022,147 @@ void main() {
         contributionAmount: 5000,
         reconciledDate: '2026-03-10',
       );
-      final List<String> due = ScheduleCalculator.dueSipInstallments(
-        schedule,
-        asOf: DateTime.utc(2026, 5, 20),
+      expect(
+        ScheduleCalculator.countedSipInstallments(
+          schedule,
+          asOf: DateTime.utc(2026, 5, 20),
+        ),
+        <String>['2026-04-05', '2026-05-05'],
       );
-      expect(due, <String>['2026-04-05', '2026-05-05']);
+    });
+
+    group('what the user listed', () {
+      const List<SipLot> listed = <SipLot>[
+        // Two days late, then a month skipped and a larger one.
+        SipLot(
+          date: '2026-01-07',
+          investedAmount: 15000,
+          executionPrice: 100,
+          units: 150,
+          priceDate: '2026-01-07',
+        ),
+        SipLot(
+          date: '2026-03-05',
+          investedAmount: 30000,
+          executionPrice: 150,
+          units: 200,
+          priceDate: '2026-03-05',
+        ),
+      ];
+      const HoldingSchedule monthly = HoldingSchedule(
+        type: ScheduleType.sip,
+        startDate: '2026-01-05',
+        contributionAmount: 20000,
+        listedThrough: '2026-04-20',
+        sipLots: listed,
+      );
+      ScheduleValuation on(
+        DateTime day, {
+        HoldingSchedule schedule = monthly,
+        double existingUnits = 0,
+      }) => ScheduleCalculator.evaluateSip(
+        existingUnits: existingUnits,
+        currentPrice: 200,
+        schedule: schedule,
+        asOf: day,
+      );
+
+      test('counts as it is, and the schedule goes on from there', () {
+        final ScheduleValuation april = on(DateTime.utc(2026, 4, 20));
+        expect(april.completedCount, 2);
+        expect(april.principalOrInvested, 45000);
+        expect(april.sipUnits, 350);
+        expect(april.nextEventDate, '2026-05-05');
+
+        final ScheduleValuation may = on(DateTime.utc(2026, 5, 20));
+        expect(may.completedCount, 3);
+        expect(may.principalOrInvested, 65000);
+        expect(may.sipUnits, 350 + 20000 / 200);
+      });
+
+      test('does not depend on the terms', () {
+        for (final HoldingSchedule terms in const <HoldingSchedule>[
+          HoldingSchedule(type: ScheduleType.sip, startDate: '2026-06-01'),
+          HoldingSchedule(
+            type: ScheduleType.sip,
+            startDate: '2026-02-02',
+            frequency: ScheduleFrequency.weekly,
+          ),
+          HoldingSchedule(
+            type: ScheduleType.sip,
+            startDate: '2026-01-05',
+            durationValue: 1,
+          ),
+        ]) {
+          final ScheduleValuation april = on(
+            DateTime.utc(2026, 4, 20),
+            schedule: terms.copyWith(
+              contributionAmount: 20000,
+              listedThrough: '2026-04-20',
+              sipLots: listed,
+            ),
+          );
+          expect(april.sipUnits, 350, reason: terms.startDate);
+          expect(april.principalOrInvested, 45000, reason: terms.startDate);
+        }
+      });
+
+      test('stays on record without counting once a total includes it', () {
+        final HoldingSchedule total = monthly.copyWith(
+          reconciledDate: '2026-04-20',
+        );
+        final ScheduleValuation april = on(
+          DateTime.utc(2026, 4, 20),
+          schedule: total,
+          existingUnits: 400,
+        );
+        expect(april.completedCount, 0);
+        expect(april.totalUnits, 400);
+        final ScheduleValuation may = on(
+          DateTime.utc(2026, 5, 20),
+          schedule: total,
+          existingUnits: 400,
+        );
+        expect(may.completedCount, 1);
+        expect(may.totalUnits, 400 + 20000 / 200);
+      });
+
+      test('gets the closing price of its own day', () {
+        final HoldingSchedule unpriced = monthly.withoutSipPrices();
+        expect(
+          ScheduleCalculator.unpricedSipInstallments(
+            unpriced,
+            asOf: DateTime.utc(2026, 4, 20),
+          ),
+          <String>['2026-01-07', '2026-03-05'],
+        );
+        expect(
+          ScheduleCalculator.resolveSipLotsFromCloses(
+            schedule: unpriced,
+            dailyClosesByIsoDate: const <String, double>{
+              '2026-01-05': 90,
+              '2026-01-07': 100,
+              '2026-02-05': 120,
+              '2026-03-05': 150,
+              '2026-04-06': 160,
+            },
+            asOf: DateTime.utc(2026, 4, 20),
+          ),
+          listed,
+        );
+      });
+
+      test('is saved, and only when there is something to save', () {
+        expect(HoldingSchedule.fromJson(monthly.toJson()), monthly);
+        expect(
+          const HoldingSchedule(
+            type: ScheduleType.sip,
+            startDate: '2026-01-05',
+            contributionAmount: 20000,
+          ).toJson().containsKey('listedThrough'),
+          isFalse,
+        );
+      });
     });
 
     test('AssetRepository fetches Yahoo historical daily closes, persists SIP lots, and corrects units', () async {
@@ -1100,7 +1236,12 @@ void main() {
       final AssetEntity corrected = dao.assets.single;
       expect(corrected.quantity, 129.5);
       expect(corrected.schedule?.reconciledDate, '2026-06-15');
-      expect(corrected.schedule?.sipLots, isEmpty);
+      expect(
+        corrected.evaluateSchedule(asOf: DateTime.utc(2026, 6, 15))!.totalUnits,
+        129.5,
+      );
+      // What was paid is not forgotten: the user can go back to the list.
+      expect(corrected.schedule?.sipLots, resolved.sipLots);
     });
   });
 
@@ -1683,7 +1824,7 @@ void main() {
         startDate: start,
         contributionAmount: 15000,
       );
-      final List<String> due = ScheduleCalculator.dueSipInstallments(sip);
+      final List<String> due = ScheduleCalculator.countedSipInstallments(sip);
       final List<SipLot> bought = <SipLot>[
         for (final (int i, double price) in <double>[100, 125].indexed)
           SipLot(
@@ -1922,6 +2063,24 @@ void main() {
           99,
         );
         expect(fromBackupLiability.schedule, isNull);
+
+        // A damaged day must not hide the installments around it.
+        final HoldingSchedule sip = HoldingSchedule.tryFromJson(
+          const <String, Object?>{
+            'type': 'SIP',
+            'startDate': '2026-01-05',
+            'contributionAmount': 5000,
+            'reconciledDate': 'yesterday',
+            'listedThrough': '2026-13-01',
+          },
+        )!;
+        expect(
+          ScheduleCalculator.countedSipInstallments(
+            sip,
+            asOf: DateTime.utc(2026, 2, 20),
+          ),
+          <String>['2026-01-05', '2026-02-05'],
+        );
       },
     );
 
