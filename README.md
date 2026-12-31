@@ -387,6 +387,8 @@ layout, copy, or behavior. Choose **All themes** in the header, or open
 `?style=pearl|enamel|banknote|ledger|ink|amber`. Their styles, artwork, and
 [open-licensed typefaces](docs/prototypes/themes/OFL.txt) are in
 [docs/prototypes/themes](docs/prototypes/themes).
+Before changing one or building it into the app, read the
+[handover](docs/prototypes/themes/HANDOVER.md).
 
 ![Okanzo's Home screen in Sage Polish and the six theme options, light and dark](docs/prototypes/themes/overview.webp)
 
