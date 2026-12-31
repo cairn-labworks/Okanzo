@@ -42,9 +42,34 @@ class ReleaseNotes {
 class AppReleaseNotes {
   const AppReleaseNotes._();
 
-  static const String currentVersion = '1.9.0';
+  static const String currentVersion = '1.10.0';
 
   static const List<ReleaseNotes> all = <ReleaseNotes>[
+    ReleaseNotes(
+      version: '1.10.0',
+      highlights: <ReleaseHighlight>[
+        ReleaseHighlight(
+          icon: ReleaseHighlightIcon.assets,
+          title: 'SIPs that match what you bought',
+          description: 'Enter your total units or list each past installment. Check SIPs added in 1.9.0, which assumed all past installments were paid.',
+        ),
+        ReleaseHighlight(
+          icon: ReleaseHighlightIcon.portfolio,
+          title: 'Schedules keep what you built up',
+          description: 'Stopping a schedule keeps its current value. A new SIP amount only changes later installments.',
+        ),
+        ReleaseHighlight(
+          icon: ReleaseHighlightIcon.statistics,
+          title: 'Accurate values every day',
+          description: 'Scheduled values update when the day changes, and leap years no longer add extra deposit interest.',
+        ),
+        ReleaseHighlight(
+          icon: ReleaseHighlightIcon.theme,
+          title: 'Clearer schedules',
+          description: 'See simpler wording, a progress bar and the next payment date at a glance.',
+        ),
+      ],
+    ),
     ReleaseNotes(
       version: '1.9.0',
       highlights: <ReleaseHighlight>[

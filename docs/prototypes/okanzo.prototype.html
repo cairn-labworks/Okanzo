@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
   Okanzo — Canonical Living UX Prototype (docs/prototypes/okanzo.prototype.html)
-  Kept in sync with cairn-labworks/Okanzo main (v1.9.0) + active UX work:
-  - Optional deposit, SIP and EMI schedules (#86, shipped in v1.9.0), refined after a re-review of #87:
+  Kept in sync with cairn-labworks/Okanzo main (v1.10.0) + active UX work:
+  - Optional deposit, SIP and EMI schedules (#86, shipped in v1.9.0), refined after a re-review of #87 (#93, shipped in v1.10.0):
     * Builder Sheet asks first and explains after: inputs on top, live value pinned in the editors' own footer,
       one small curve below. Nothing is invented, and nothing already typed is repeated back.
     * Stopping a schedule, or changing the holding's type, keeps the value it had reached.
@@ -23,7 +23,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Canonical interactive UX prototype for Okanzo: optional deposit, SIP and EMI schedules (#86), purposeful motion (#89), net worth history (#68/#88), themes, Quiet Overview Home, Statistics, Portfolios, Settings, and App Lock.">
-<title>Okanzo — Living UX Prototype (v1.9.0)</title>
+<title>Okanzo — Living UX Prototype (v1.10.0)</title>
 <style>
 :root {
   color-scheme: light;
@@ -1603,7 +1603,7 @@ body[data-mode="oled-dark"] .dialog-pinned { background: var(--surface); }
   <div class="brand-cluster">
     <span class="okanzo-mark" style="width:30px;height:30px"><svg aria-hidden="true"><use href="#okanzo-emblem"/></svg></span>
     <span class="brand-name">Okanzo</span>
-    <span class="brand-sub">Living UX Prototype · v1.9.0</span>
+    <span class="brand-sub">Living UX Prototype · v1.10.0</span>
   </div>
   <div class="header-pills">
     <button class="q-pill" id="pill-orient" data-action="toggle-orient" aria-pressed="false">Phone (&lt;600dp)</button>
@@ -1693,9 +1693,9 @@ body[data-mode="oled-dark"] .dialog-pinned { background: var(--surface); }
     </div>
 
     <div class="panel-card">
-      <p class="eyebrow">Canonical Living Prototype · v1.9.0</p>
+      <p class="eyebrow">Canonical Living Prototype · v1.10.0</p>
       <h1>Quiet overview.<br>Schedules that stay quiet.</h1>
-      <p>Synced with <code>main</code> (<code>v1.9.0</code>). Explore Home, Statistics, Portfolios, Settings, Net Worth History, and every holding flow.</p>
+      <p>Synced with <code>main</code> (<code>v1.10.0</code>). Explore Home, Statistics, Portfolios, Settings, Net Worth History, and every holding flow.</p>
 
       <span class="screen-map-lbl">Shell &amp; Core Screens</span>
       <div class="chip-grid" id="screen-jumps">
@@ -1716,7 +1716,7 @@ body[data-mode="oled-dark"] .dialog-pinned { background: var(--surface); }
         <button class="jump-chip" data-action="jump-settings" data-value="data">Data &amp; Backup</button>
         <button class="jump-chip" data-action="jump-settings" data-value="about">About</button>
         <button class="jump-chip" data-action="open-about">About Dialog</button>
-        <button class="jump-chip" data-action="open-whats-new">What's New 1.9.0</button>
+        <button class="jump-chip" data-action="open-whats-new">What's New 1.10.0</button>
         <button class="jump-chip" data-action="open-export">Export Backup</button>
       </div>
 
@@ -1847,7 +1847,7 @@ body[data-mode="oled-dark"] .dialog-pinned { background: var(--surface); }
 
 <script>
 'use strict';
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.10.0';
 const ASSETS = [
   {id:'stock',label:'Stock',icon:'trend',mode:'market',hint:'Company shares'},
   {id:'mutualFund',label:'Mutual fund / ETF',icon:'grid',mode:'market',hint:'Funds and indexes'},
@@ -1954,6 +1954,15 @@ const activeWording = () => HISTORY_COPY;
 
 function getReleaseNotes() {
   return [
+    {
+      version:'1.10.0',
+      highlights:[
+        ['bank','SIPs that match what you bought','Enter your total units or list each past installment. Check SIPs added in 1.9.0, which assumed all past installments were paid.'],
+        ['wallet','Schedules keep what you built up','Stopping a schedule keeps its current value. A new SIP amount only changes later installments.'],
+        ['trend','Accurate values every day','Scheduled values update when the day changes, and leap years no longer add extra deposit interest.'],
+        ['palette','Clearer schedules','See simpler wording, a progress bar and the next payment date at a glance.']
+      ]
+    },
     {
       version:'1.9.0',
       highlights:[
