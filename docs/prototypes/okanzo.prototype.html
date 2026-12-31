@@ -16,7 +16,8 @@
     * Purposeful Motion (#89), Portfolio Deletion Lock (#84/#90), Sage Polish / Sculpted / Liquid Glass × Light / Dark
       (Midnight) / OLED Dark / System, Quiet Overview Home, Interactive Donut Statistics, Multi-Portfolios, Settings,
       Encrypted Backup, Arabic RTL, Guided Tour, and App Lock.
-  Self-contained HTML/CSS/JS; fictional data; zero network or persistence.
+  - Theme options under review: six more looks for the same screens, in themes/. Open with ?view=themes to compare them.
+  HTML/CSS/JS with local files only; fictional data; zero network or persistence.
 -->
 <html lang="en">
 <head>
@@ -769,6 +770,7 @@ body[data-resolved-theme="dark"] .tone-tile.is-neg { background: color-mix(in sr
 .trend-svg { width: 100%; height: 158px; display: block; overflow: visible; }
 .trend-svg.is-compact { height: 122px; }
 .trend-svg path, .trend-svg line, .trend-svg circle { vector-effect: non-scaling-stroke; }
+.trend-area-texture { display: none; }
 .trend-grid-line { stroke: var(--trend-grid); stroke-width: 1; }
 .trend-zero-line { stroke: var(--neg); stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.55; }
 .trend-line-assets { stroke: var(--pos); stroke-width: 1.5; stroke-dasharray: 4 3; fill: none; opacity: 0.78; }
@@ -1125,6 +1127,7 @@ body[data-style="liquid-glass"] .section-tabs { border: var(--card-border); }
 .picker > svg.picker-search-trail { width: 16px; transform: none; color: var(--accent); }
 .currency-glyph { display: grid; place-items: center; min-width: 22px; color: var(--accent); font-weight: 650; }
 .picker-list { max-height: min(310px, 46dvh); overflow: auto; }
+.picker-list:has(.theme-swatch) { max-height: min(580px, 67dvh); }
 .picker-option {
   display: flex; align-items: center; gap: 11px; padding: 11px 8px; min-height: 54px;
   width: 100%; border-bottom: 1px solid var(--line); text-align: left;
@@ -1134,6 +1137,7 @@ body[data-style="liquid-glass"] .section-tabs { border: var(--card-border); }
 .picker-option .grow { flex: 1; min-width: 0; }
 .picker-option strong { display: block; font-size: 0.83em; font-weight: 550; }
 .picker-option small { display: block; font-size: 0.68em; color: var(--muted); }
+.theme-swatch { width: 40px; height: 40px; border-radius: 11px; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14); }
 .picker-empty { font-size: 0.75em; color: var(--muted); padding: 14px 4px; }
 .picker-error { display: block; font-size: 0.67em; color: var(--danger); padding: 8px 4px; }
 .ticker-mark {
@@ -1519,12 +1523,50 @@ body[data-mode="oled-dark"] .dialog-pinned { background: var(--surface); }
   display: flex; justify-content: space-between; font-size: 11px; color: var(--lab-muted); margin-top: 5px;
 }
 
+/* All themes: live copies of this page, side by side */
+.wall { display: none; }
+body[data-view="themes"] :is(.studio, #pill-orient, #pill-style) { display: none; }
+body[data-view="themes"] .wall {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 18px; align-items: start;
+  max-width: 1560px; margin: 0 auto; padding: 14px 24px 48px;
+}
+.wall-note { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--lab-muted); }
+.wall figure { margin: 0; min-width: 0; }
+.wall-today { grid-row: span 2; position: sticky; top: 72px; }
+.wall-phone {
+  position: relative; overflow: hidden; aspect-ratio: 402 / 852; border-radius: 10% / 4.7%; cursor: pointer;
+  background: rgba(24, 42, 31, 0.08); box-shadow: 0 14px 34px rgba(24, 42, 31, 0.16); outline: 2px solid transparent; outline-offset: 4px;
+}
+.wall-phone.is-active { outline-color: #9BB89E; }
+.wall-phone iframe {
+  position: absolute; top: 0; left: 0; width: 402px; height: 852px; border: 0; pointer-events: none;
+  transform: scale(var(--k, 0.56)); transform-origin: 0 0; opacity: 0; transition: opacity var(--move) ease;
+}
+.wall-phone iframe.is-ready { opacity: 1; }
+.wall figcaption { margin-top: 10px; font-size: 12.5px; line-height: 1.4; color: var(--lab-muted); }
+.wall-name {
+  display: block; padding: 2px 0; font-size: 15px; font-weight: 650; color: var(--lab-ink);
+  text-decoration: underline; text-decoration-color: #B9B2A2; text-underline-offset: 4px;
+}
+.wall-name:hover { text-decoration-color: currentColor; }
+@media (max-width: 860px) {
+  body[data-view="themes"] .wall { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wall-today { grid-row: auto; position: static; }
+}
+body[data-view="phone"] { background: transparent; overflow: hidden; }
+body[data-view="phone"] :is(.lab-header, .studio > :not(.device-wrap), .device-wrap > :not(.device)) { display: none; }
+body[data-view="phone"] .studio { display: block; max-width: none; padding: 0; }
+body[data-view="phone"] .device { box-shadow: none; }
+body[data-view="phone"] * { scrollbar-width: none; }
+
 @media (max-width: 1200px) {
   .studio { grid-template-columns: 1fr; justify-items: center; }
   .studio > section, .studio > aside { width: 100%; max-width: 724px; }
   .device-wrap { order: -1; }
 }
 </style>
+<link rel="stylesheet" href="themes/fonts.css">
+<link rel="stylesheet" href="themes/themes.css">
 </head>
 <body data-style="classic" data-mode="light" data-resolved-theme="light">
 <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -1533,10 +1575,10 @@ body[data-mode="oled-dark"] .dialog-pinned { background: var(--surface); }
     <stop offset="100%" stop-color="#195824"/>
   </linearGradient>
   <symbol id="okanzo-emblem" viewBox="0 0 108 108">
-    <rect width="108" height="108" fill="url(#okanzo-bg-grad)"/>
-    <path d="M27 72L45 54L57 63L81 36" fill="none" stroke="#F4FBF6" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M67 36H81V50" fill="none" stroke="#F4FBF6" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="27" cy="72" r="4.6" fill="#C9E9D0"/>
+    <rect width="108" height="108" style="fill:var(--mark-bg,url(#okanzo-bg-grad))"/>
+    <path d="M27 72L45 54L57 63L81 36" fill="none" style="stroke:var(--mark-line,#F4FBF6)" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M67 36H81V50" fill="none" style="stroke:var(--mark-line,#F4FBF6)" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="27" cy="72" r="4.6" style="fill:var(--mark-dot,#C9E9D0)"/>
   </symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6M8 12h12"/></symbol>
@@ -1597,6 +1639,12 @@ body[data-mode="oled-dark"] .dialog-pinned { background: var(--surface); }
   <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
   <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <!-- For the theme options in themes/themes.css -->
+  <linearGradient id="line-pearl" gradientUnits="userSpaceOnUse" x1="8" y1="0" x2="304" y2="0"><stop stop-color="#A9617F"/><stop offset=".5" stop-color="#5F7A9C"/><stop offset="1" stop-color="#2C7168"/></linearGradient>
+  <linearGradient id="line-pearl-dark" gradientUnits="userSpaceOnUse" x1="8" y1="0" x2="304" y2="0"><stop stop-color="#F0B0C8"/><stop offset=".5" stop-color="#AFC0EC"/><stop offset="1" stop-color="#96E0CC"/></linearGradient>
+  <pattern id="fill-engraved" patternUnits="userSpaceOnUse" width="24" height="158"><g fill="none" stroke="#2B3270" stroke-opacity=".62"><path stroke-width="1.35" d="M0 15.5q6 -1.3 12 0t12 0"/><path stroke-width="1.32" d="M0 18.6q6 -1.3 12 0t12 0"/><path stroke-width="1.28" d="M0 21.7q6 -1.3 12 0t12 0"/><path stroke-width="1.25" d="M0 24.8q6 -1.3 12 0t12 0"/><path stroke-width="1.22" d="M0 27.9q6 -1.3 12 0t12 0"/><path stroke-width="1.19" d="M0 31.0q6 -1.3 12 0t12 0"/><path stroke-width="1.16" d="M0 34.1q6 -1.3 12 0t12 0"/><path stroke-width="1.12" d="M0 37.2q6 -1.3 12 0t12 0"/><path stroke-width="1.09" d="M0 40.3q6 -1.3 12 0t12 0"/><path stroke-width="1.06" d="M0 43.4q6 -1.3 12 0t12 0"/><path stroke-width="1.03" d="M0 46.5q6 -1.3 12 0t12 0"/><path stroke-width="1.00" d="M0 49.6q6 -1.3 12 0t12 0"/><path stroke-width="0.97" d="M0 52.7q6 -1.3 12 0t12 0"/><path stroke-width="0.94" d="M0 55.8q6 -1.3 12 0t12 0"/><path stroke-width="0.90" d="M0 58.9q6 -1.3 12 0t12 0"/><path stroke-width="0.87" d="M0 62.0q6 -1.3 12 0t12 0"/><path stroke-width="0.84" d="M0 65.1q6 -1.3 12 0t12 0"/><path stroke-width="0.81" d="M0 68.2q6 -1.3 12 0t12 0"/><path stroke-width="0.78" d="M0 71.3q6 -1.3 12 0t12 0"/><path stroke-width="0.75" d="M0 74.4q6 -1.3 12 0t12 0"/><path stroke-width="0.72" d="M0 77.5q6 -1.3 12 0t12 0"/><path stroke-width="0.69" d="M0 80.6q6 -1.3 12 0t12 0"/><path stroke-width="0.66" d="M0 83.7q6 -1.3 12 0t12 0"/><path stroke-width="0.63" d="M0 86.8q6 -1.3 12 0t12 0"/><path stroke-width="0.60" d="M0 89.9q6 -1.3 12 0t12 0"/><path stroke-width="0.58" d="M0 93.0q6 -1.3 12 0t12 0"/><path stroke-width="0.55" d="M0 96.1q6 -1.3 12 0t12 0"/><path stroke-width="0.52" d="M0 99.2q6 -1.3 12 0t12 0"/><path stroke-width="0.49" d="M0 102.3q6 -1.3 12 0t12 0"/><path stroke-width="0.46" d="M0 105.4q6 -1.3 12 0t12 0"/><path stroke-width="0.43" d="M0 108.5q6 -1.3 12 0t12 0"/><path stroke-width="0.41" d="M0 111.6q6 -1.3 12 0t12 0"/><path stroke-width="0.38" d="M0 114.7q6 -1.3 12 0t12 0"/><path stroke-width="0.35" d="M0 117.8q6 -1.3 12 0t12 0"/><path stroke-width="0.33" d="M0 120.9q6 -1.3 12 0t12 0"/><path stroke-width="0.30" d="M0 124.0q6 -1.3 12 0t12 0"/><path stroke-width="0.28" d="M0 127.1q6 -1.3 12 0t12 0"/><path stroke-width="0.25" d="M0 130.2q6 -1.3 12 0t12 0"/><path stroke-width="0.23" d="M0 133.3q6 -1.3 12 0t12 0"/><path stroke-width="0.20" d="M0 136.4q6 -1.3 12 0t12 0"/><path stroke-width="0.18" d="M0 139.5q6 -1.3 12 0t12 0"/><path stroke-width="0.16" d="M0 142.6q6 -1.3 12 0t12 0"/><path stroke-width="0.14" d="M0 145.7q6 -1.3 12 0t12 0"/></g></pattern>
+  <pattern id="fill-engraved-dark" patternUnits="userSpaceOnUse" width="24" height="158"><g fill="none" stroke="#8FEDCD" stroke-opacity=".55"><path stroke-width="1.35" d="M0 15.5q6 -1.3 12 0t12 0"/><path stroke-width="1.32" d="M0 18.6q6 -1.3 12 0t12 0"/><path stroke-width="1.28" d="M0 21.7q6 -1.3 12 0t12 0"/><path stroke-width="1.25" d="M0 24.8q6 -1.3 12 0t12 0"/><path stroke-width="1.22" d="M0 27.9q6 -1.3 12 0t12 0"/><path stroke-width="1.19" d="M0 31.0q6 -1.3 12 0t12 0"/><path stroke-width="1.16" d="M0 34.1q6 -1.3 12 0t12 0"/><path stroke-width="1.12" d="M0 37.2q6 -1.3 12 0t12 0"/><path stroke-width="1.09" d="M0 40.3q6 -1.3 12 0t12 0"/><path stroke-width="1.06" d="M0 43.4q6 -1.3 12 0t12 0"/><path stroke-width="1.03" d="M0 46.5q6 -1.3 12 0t12 0"/><path stroke-width="1.00" d="M0 49.6q6 -1.3 12 0t12 0"/><path stroke-width="0.97" d="M0 52.7q6 -1.3 12 0t12 0"/><path stroke-width="0.94" d="M0 55.8q6 -1.3 12 0t12 0"/><path stroke-width="0.90" d="M0 58.9q6 -1.3 12 0t12 0"/><path stroke-width="0.87" d="M0 62.0q6 -1.3 12 0t12 0"/><path stroke-width="0.84" d="M0 65.1q6 -1.3 12 0t12 0"/><path stroke-width="0.81" d="M0 68.2q6 -1.3 12 0t12 0"/><path stroke-width="0.78" d="M0 71.3q6 -1.3 12 0t12 0"/><path stroke-width="0.75" d="M0 74.4q6 -1.3 12 0t12 0"/><path stroke-width="0.72" d="M0 77.5q6 -1.3 12 0t12 0"/><path stroke-width="0.69" d="M0 80.6q6 -1.3 12 0t12 0"/><path stroke-width="0.66" d="M0 83.7q6 -1.3 12 0t12 0"/><path stroke-width="0.63" d="M0 86.8q6 -1.3 12 0t12 0"/><path stroke-width="0.60" d="M0 89.9q6 -1.3 12 0t12 0"/><path stroke-width="0.58" d="M0 93.0q6 -1.3 12 0t12 0"/><path stroke-width="0.55" d="M0 96.1q6 -1.3 12 0t12 0"/><path stroke-width="0.52" d="M0 99.2q6 -1.3 12 0t12 0"/><path stroke-width="0.49" d="M0 102.3q6 -1.3 12 0t12 0"/><path stroke-width="0.46" d="M0 105.4q6 -1.3 12 0t12 0"/><path stroke-width="0.43" d="M0 108.5q6 -1.3 12 0t12 0"/><path stroke-width="0.41" d="M0 111.6q6 -1.3 12 0t12 0"/><path stroke-width="0.38" d="M0 114.7q6 -1.3 12 0t12 0"/><path stroke-width="0.35" d="M0 117.8q6 -1.3 12 0t12 0"/><path stroke-width="0.33" d="M0 120.9q6 -1.3 12 0t12 0"/><path stroke-width="0.30" d="M0 124.0q6 -1.3 12 0t12 0"/><path stroke-width="0.28" d="M0 127.1q6 -1.3 12 0t12 0"/><path stroke-width="0.25" d="M0 130.2q6 -1.3 12 0t12 0"/><path stroke-width="0.23" d="M0 133.3q6 -1.3 12 0t12 0"/><path stroke-width="0.20" d="M0 136.4q6 -1.3 12 0t12 0"/><path stroke-width="0.18" d="M0 139.5q6 -1.3 12 0t12 0"/><path stroke-width="0.16" d="M0 142.6q6 -1.3 12 0t12 0"/><path stroke-width="0.14" d="M0 145.7q6 -1.3 12 0t12 0"/></g></pattern>
+  <filter id="brush" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".012" numOctaves="2" seed="11" result="bend"/><feDisplacementMap in="SourceGraphic" in2="bend" scale="9" xChannelSelector="R" yChannelSelector="G" result="bent"/><feTurbulence type="fractalNoise" baseFrequency=".12" numOctaves="2" seed="4" result="grain"/><feDisplacementMap in="bent" in2="grain" scale="1.5" xChannelSelector="R" yChannelSelector="G"/></filter>
 </defs></svg>
 
 <header class="lab-header">
@@ -1606,6 +1654,7 @@ body[data-mode="oled-dark"] .dialog-pinned { background: var(--surface); }
     <span class="brand-sub">Living UX Prototype · v1.10.0</span>
   </div>
   <div class="header-pills">
+    <button class="q-pill" id="pill-wall" data-action="toggle-wall" aria-pressed="false">All themes</button>
     <button class="q-pill" id="pill-orient" data-action="toggle-orient" aria-pressed="false">Phone (&lt;600dp)</button>
     <button class="q-pill" id="pill-style" data-action="cycle-style">Style: Sage Polish</button>
     <button class="q-pill" id="pill-mode" data-action="cycle-mode">Theme: Light</button>
@@ -1613,6 +1662,8 @@ body[data-mode="oled-dark"] .dialog-pinned { background: var(--surface); }
     <button class="q-pill" id="pill-motion" data-action="toggle-motion" aria-pressed="false">Remove animations</button>
   </div>
 </header>
+
+<main class="wall" id="theme-wall" aria-label="All themes"></main>
 
 <main class="studio">
   <section aria-label="Navigation & design variants">
@@ -1775,9 +1826,19 @@ body[data-mode="oled-dark"] .dialog-pinned { background: var(--surface); }
       <h2>Theme, Window &amp; UX Knobs</h2>
       <label class="control">Theme style
         <select id="theme-style" class="lab-select">
-          <option value="classic">Sage Polish</option>
-          <option value="sculpted">Sculpted</option>
-          <option value="liquid-glass">Liquid Glass</option>
+          <optgroup label="In the app">
+            <option value="classic">Sage Polish</option>
+            <option value="sculpted">Sculpted</option>
+            <option value="liquid-glass">Liquid Glass</option>
+          </optgroup>
+          <optgroup label="Options">
+            <option value="pearl">Pearl</option>
+            <option value="enamel">Enamel</option>
+            <option value="banknote">Banknote</option>
+            <option value="ledger">Red Ledger</option>
+            <option value="ink">Ink</option>
+            <option value="amber">Amber</option>
+          </optgroup>
         </select>
       </label>
       <label class="control">Appearance
@@ -2003,7 +2064,21 @@ const CONCEPTS = {
   A:{name:'The canvas',question:'Can a familiar form feel effortless, without hiding anything?',tradeoff:'Amount-led, one screen, immediate save. Fast for repeat use; more decisions visible at once.'},
   B:{name:'The guide',question:'Would a little guidance make the first holding feel easier?',tradeoff:'Choose a type, enter details, review. Lower initial density; extra transitions for experienced users.'}
 };
-const THEME_STYLE_LABELS = {classic:'Sage Polish',sculpted:'Sculpted','liquid-glass':'Liquid Glass'};
+const THEME_STYLES = [
+  {id:'classic',label:'Sage Polish',hint:'Warm Mineral Ledger paper & deep-green Midnight',swatch:['#F2ECE0','#20302A']},
+  {id:'sculpted',label:'Sculpted',hint:'Layered satin surfaces & tactile raised controls',swatch:['#DCE3D3','#304438']},
+  {id:'liquid-glass',label:'Liquid Glass',hint:'Translucent frosted cards & ambient light',swatch:['#D5E7DA','#2C483E']},
+  // Options under review: themes/themes.css
+  {id:'pearl',label:'Pearl',hint:'Silver by day, black pearl by night',swatch:['url(themes/art/pearl-light.webp)','url(themes/art/pearl-dark.webp)'],option:true},
+  {id:'enamel',label:'Enamel',hint:'Peacock glaze held in gold wire',swatch:['url(themes/art/enamel-wire-light.svg) 100% 0/170%,#0B4757','url(themes/art/enamel-wire-dark.svg) 100% 0/170%,#083846'],option:true},
+  {id:'banknote',label:'Banknote',hint:'Engraved lines by day, UV ink by night',swatch:['url(themes/art/rosette-light.svg),#ECEBF7','url(themes/art/rosette-dark.svg),#1B1736'],option:true},
+  {id:'ledger',label:'Red Ledger',hint:'A cloth-bound account book with paper labels',swatch:['url(themes/art/ledger-stitch.svg),url(themes/art/ledger-light.webp)','url(themes/art/ledger-stitch.svg),url(themes/art/ledger-dark.webp)'],option:true},
+  {id:'ink',label:'Ink',hint:'Black for what you own, red for what you owe',swatch:['url(themes/art/ink-light.webp) 80% 22%/210%,#fff','url(themes/art/ink-dark.webp) 80% 22%/210%,#191918'],option:true},
+  {id:'amber',label:'Amber',hint:'Warm glowing amber on a quiet page',swatch:['url(themes/art/amber-light.webp)','url(themes/art/amber-dark.webp)'],option:true}
+];
+const THEME_STYLE_LABELS = Object.fromEntries(THEME_STYLES.map(s=>[s.id,s.label]));
+const isThemeOption = id => Boolean(THEME_STYLES.find(s=>s.id===id)?.option);
+const themeSwatch = s => `<span class="theme-swatch" style="background:${s.swatch[resolvedTheme()==='dark'?1:0].replace(/(url\([^)]*\))(?=,|$)/g,'$1 50%/cover')}" aria-hidden="true"></span>`;
 const APPEARANCE_MODES = [
   ['light','Light','sun'],
   ['dark','Dark','moon'],
@@ -2012,6 +2087,7 @@ const APPEARANCE_MODES = [
 ];
 const MODE_LABELS = Object.fromEntries(APPEARANCE_MODES.map(([id,label])=>[id,label]));
 const params = new URLSearchParams(location.search);
+document.body.dataset.view = params.get('view')==='phone'&&window!==parent?'phone':params.get('view')==='themes'?'themes':'studio';
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const icon = (name,cls='') => `<svg${cls?` class="${cls}"`:''} aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const okanzoMark = (size=26) => `<span class="okanzo-mark" style="width:${size}px;height:${size}px" aria-hidden="true"><svg viewBox="0 0 108 108"><use href="#okanzo-emblem"/></svg></span>`;
@@ -2458,7 +2534,7 @@ const seedHoldings = () => [
 
 const state = {
   variant:Object.hasOwn(CONCEPTS,params.get('variant'))?params.get('variant'):'A',
-  style:['classic','sculpted','liquid-glass'].includes(params.get('style'))?params.get('style'):'classic',
+  style:Object.hasOwn(THEME_STYLE_LABELS,params.get('style'))?params.get('style'):'classic',
   mode:Object.hasOwn(MODE_LABELS,params.get('mode'))?params.get('mode'):'light',
   orient:params.get('orient')==='landscape'?'landscape':'portrait',
   screen:params.get('window')||'home',
@@ -2549,6 +2625,7 @@ function resolvedTheme() {
 function syncThemeAttributes() {
   const resolved=resolvedTheme();
   document.body.dataset.style=state.style;
+  document.body.toggleAttribute('data-material',isThemeOption(state.style));
   document.body.dataset.mode=state.mode;
   document.body.dataset.resolvedTheme=resolved;
   document.body.dataset.reducedMotion=String(state.reducedMotion);
@@ -3147,6 +3224,7 @@ function renderTrendPlotHtml(chartId,points,dispCurr,{compact=false,isHero=false
       }).join('')}
       ${hasZeroLine?`<line class="trend-zero-line" x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${(W-padR).toFixed(1)}" y2="${zeroY.toFixed(1)}"/>`:''}
       <path class="${motion.drawTrend?'trend-area-draw':''}" d="${netArea}" fill="url(#${gradId})" stroke="none"/>
+      <path class="trend-area-texture" d="${netArea}" stroke="none"/>
       ${showSeries?`<path class="trend-line-assets trend-series-fade" d="${assetLine}"/><path class="trend-line-liab trend-series-fade" d="${liabLine}"/>`:''}
       <path class="trend-line-net${motion.drawTrend?' is-drawing':''}" d="${netLine}"/>
       <line class="trend-crosshair" id="trend-xhair-${chartId}" x1="${activeCoord.x.toFixed(1)}" y1="${padT}" x2="${activeCoord.x.toFixed(1)}" y2="${baselineY.toFixed(1)}" style="opacity:${pinnedIdx!==null?0.75:0}"/>
@@ -3681,8 +3759,8 @@ function homeView() {
 }
 
 /* Interactive Donut Chart Helper for Statistics */
-const ASSET_PALETTE = ['#355D46','#588267','#7EA58B','#4B7B78','#8A9B6E','#6A7F96'];
-const LIAB_PALETTE = ['#8A4A32','#B0684B','#C98A6D','#9E5B53','#7D5C4D'];
+const ASSET_PALETTE = ['#355D46','#588267','#7EA58B','#4B7B78','#8A9B6E','#6A7F96'].map((c,i)=>`var(--asset-${i+1},${c})`);
+const LIAB_PALETTE = ['#8A4A32','#B0684B','#C98A6D','#9E5B53','#7D5C4D'].map((c,i)=>`var(--debt-${i+1},${c})`);
 
 function donutCard(chartKey,title,subtitle,slices,totalVal,{defaultCenterLabel='Total',defaultCenterVal=totalVal,isLiab=false}={}) {
   if(!slices.length||totalVal<=0)return '';
@@ -3726,8 +3804,8 @@ function statisticsView() {
   const t=totals(state.portfolio,state.baseCurrency);
   const snaps=state.snapshots[state.portfolio]||[];
   const overviewSlices=[
-    ...(t.assets>0?[{id:'assets',label:'Assets',value:t.assets,color:'#355D46'}]:[]),
-    ...(t.liabilities>0?[{id:'liabilities',label:'Liabilities',value:t.liabilities,color:'#8A4A32'}]:[])
+    ...(t.assets>0?[{id:'assets',label:'Assets',value:t.assets,color:ASSET_PALETTE[0]}]:[]),
+    ...(t.liabilities>0?[{id:'liabilities',label:'Liabilities',value:t.liabilities,color:LIAB_PALETTE[0]}]:[])
   ];
   const assetSlices=ASSETS.map((tp,i)=>({
     id:tp.id,label:groupLabels[tp.id]||tp.label,color:ASSET_PALETTE[i%ASSET_PALETTE.length],
@@ -5084,11 +5162,7 @@ function marketPicker() {
 function themeStylePicker() {
   selectionPicker({
     eyebrow:'Appearance',title:'Theme style',searchable:false,
-    items:[
-      ['classic','Sage Polish','Warm Mineral Ledger paper & deep-green Midnight'],
-      ['sculpted','Sculpted','Layered satin surfaces & tactile raised controls'],
-      ['liquid-glass','Liquid Glass','Translucent frosted cards & ambient light']
-    ].map(([id,t,sub])=>({action:'pick-theme-style',value:id,selected:state.style===id,leading:icon('palette'),title:t,subtitle:sub,search:t}))
+    items:THEME_STYLES.map(s=>({action:'pick-theme-style',value:s.id,selected:state.style===s.id,leading:themeSwatch(s),title:s.label,subtitle:s.hint,search:s.label}))
   });
 }
 function languagePicker() {
@@ -5148,6 +5222,7 @@ function switchVariant(value) {
 function syncUrl() {
   const url=new URL(location.href);
   url.searchParams.delete('ux');
+  if(document.body.dataset.view==='studio')url.searchParams.delete('view');else url.searchParams.set('view',document.body.dataset.view);
   url.searchParams.set('variant',state.variant);
   url.searchParams.set('style',state.style);
   url.searchParams.set('mode',state.mode);
@@ -5634,7 +5709,7 @@ document.addEventListener('click',event=>{
   else if(action==='import-kind'){state.importKind=value;showImportDialog();}
   else if(action==='previous-variant'||action==='next-variant'){const k=Object.keys(CONCEPTS),i=k.indexOf(state.variant);switchVariant(k[(i+(action==='next-variant'?1:k.length-1))%k.length]);}
   else if(action==='toggle-orient'){state.orient=state.orient==='landscape'?'portrait':'landscape';syncUrl();render(true);}
-  else if(action==='cycle-style'){const s=['classic','sculpted','liquid-glass'];state.style=s[(s.indexOf(state.style)+1)%s.length];syncUrl();render(true);}
+  else if(action==='cycle-style'){const s=Object.keys(THEME_STYLE_LABELS);state.style=s[(s.indexOf(state.style)+1)%s.length];syncUrl();render(true);}
   else if(action==='cycle-mode'){
     const index=APPEARANCE_MODES.findIndex(([id])=>id===state.mode);
     state.mode=APPEARANCE_MODES[(index+1)%APPEARANCE_MODES.length][0];syncUrl();render(true);
@@ -5665,6 +5740,8 @@ document.addEventListener('click',event=>{
   }
   else if(action==='theme-style-picker')themeStylePicker();
   else if(action==='pick-theme-style'){state.style=value;closeDialog();syncUrl();render(true);}
+  else if(action==='toggle-wall'){showWall(document.body.dataset.view!=='themes');syncUrl();}
+  else if(action==='open-theme')openFromWall(value);
   else if(action==='language-picker')languagePicker();
   else if(action==='pick-language'){state.language=value;closeDialog();render(true);}
   else if(action==='base-currency-picker')currencyPicker(true);
@@ -6119,7 +6196,91 @@ document.addEventListener('wheel',e=>{
   wheelPullAcc+=Math.abs(e.deltaY);
   if(wheelPullAcc>180){wheelPullAcc=0;void refreshHoldings();}
 },{passive:true});
+
+// All themes: each phone is this page in an iframe. The page passes taps and scrolling to the phone under the pointer,
+// which acts and reports the element it hit, and where within it. The others repeat that, so they stay in step.
+const wall = {el:document.getElementById('theme-wall'),frames:[],now:null};
+const wallScale = new ResizeObserver(entries=>entries.forEach(({target,contentRect})=>target.style.setProperty('--k',contentRect.width/402)));
+const wallSettings = () => ({mode:state.mode,language:state.language,reducedMotion:state.reducedMotion});
+const wallScreen = screen => ['statistics','portfolios','settings','lock'].includes(screen)?screen:'home';
+const tellPhones = (msg,except) => wall.frames.forEach(f=>{if(f!==except)f.contentWindow.postMessage({okanzo:msg},'*');});
+function showWall(on) {
+  document.body.dataset.view=on?'themes':'studio';
+  document.getElementById('pill-wall').setAttribute('aria-pressed',String(on));
+  const phoneUrl=style=>{
+    const url=new URL(location.pathname,location.href);
+    Object.entries({view:'phone',style,mode:state.mode,window:wallScreen(state.screen),reducedMotion:Number(state.reducedMotion)}).forEach(([k,v])=>url.searchParams.set(k,v));
+    return escapeHTML(url.href);
+  };
+  wallScale.disconnect();
+  wall.el.innerHTML=!on?'':`<p class="wall-note">Tap any phone and the rest follow. Once tapped, it scrolls too. Choose a name to open that theme full size.</p>`
+    +THEME_STYLES.filter(s=>s.id==='classic'||s.option).map(s=>`<figure${s.option?'':' class="wall-today"'}>
+      <div class="wall-phone"><iframe title="${escapeHTML(s.label)}" tabindex="-1" src="${phoneUrl(s.id)}"></iframe></div>
+      <figcaption><button class="wall-name" type="button" data-action="open-theme" data-value="${s.id}">${escapeHTML(s.label)}</button>${s.option?escapeHTML(s.hint):'The app today'}</figcaption></figure>`).join('');
+  wall.frames=[...wall.el.querySelectorAll('iframe')];wall.now=null;
+  wall.frames.forEach(f=>wallScale.observe(f.parentElement));
+}
+function openFromWall(style) {
+  Object.assign(state,wall.now,{style,screen:wallScreen(wall.now?.screen||state.screen)});
+  showWall(false);syncUrl();render();window.scrollTo(0,0);
+}
+for(const type of ['pointerdown','pointermove','pointerup','pointercancel','click','wheel'])wall.el.addEventListener(type,e=>{
+  const phone=e.target.closest('.wall-phone');
+  if(!phone||type==='pointermove'&&!e.buttons||wall.frames.some(f=>!f.classList.contains('is-ready')))return;
+  if(type==='wheel'){if(!phone.classList.contains('is-active')||e.ctrlKey)return;e.preventDefault();}
+  if(type==='pointerdown'){phone.classList.add('is-active');phone.setPointerCapture(e.pointerId);}
+  const box=phone.getBoundingClientRect(),k=402/box.width;
+  phone.firstElementChild.contentWindow.postMessage({okanzo:{type,x:(e.clientX-box.left)*k,y:(e.clientY-box.top)*k,by:e.deltaY*(e.deltaMode?16:1)}},'*');
+},{passive:false});
+wall.el.addEventListener('pointerout',e=>{const phone=e.target.closest('.wall-phone');if(!phone?.contains(e.relatedTarget))phone?.classList.remove('is-active');});
+document.addEventListener('click',e=>{if(e.target.closest('.header-pills'))tellPhones({set:wallSettings()});});
+window.addEventListener('message',({source,data})=>{
+  const from=wall.frames.find(f=>f.contentWindow===source),msg=data?.okanzo;
+  if(!from||!msg)return;
+  if(msg.ready){source.postMessage({okanzo:{set:wallSettings()}},'*');from.classList.add('is-ready');}
+  else if(msg.open)openFromWall(msg.open);
+  else if(msg.pageScroll)window.scrollBy(0,msg.pageScroll);
+  else{wall.now=msg.now;tellPhones(msg,from);}
+});
+
+if(document.body.dataset.view==='phone'){
+  const everything=()=>[...document.body.querySelectorAll('*')];
+  const reply=msg=>parent.postMessage({okanzo:msg},'*');
+  const scroller=el=>{while(el&&!(el.scrollHeight>el.clientHeight&&/auto|scroll/.test(getComputedStyle(el).overflowY)))el=el.parentElement;return el;};
+  const act=(el,{type,fx,fy,top})=>{
+    const box=el.getBoundingClientRect();
+    if(type==='wheel')el.scrollTop=top;
+    else if(!el.closest('a[href]'))el.dispatchEvent(new (type==='click'?MouseEvent:PointerEvent)(type,{bubbles:true,cancelable:true,clientX:box.left+fx*box.width,clientY:box.top+fy*box.height,pointerId:1}));
+  };
+  window.addEventListener('message',({source,data})=>{
+    const msg=data?.okanzo;
+    if(source!==parent||!msg)return;
+    if(msg.set){Object.assign(state,msg.set);render(true);return;}
+    if('index' in msg){const el=everything()[msg.index];if(el)act(el,msg);return;}
+    let el=document.elementFromPoint(msg.x,msg.y)?.closest(':not(svg,svg *)');
+    if(msg.type==='wheel'){
+      el=scroller(el)||document.querySelector('dialog[open]')||document.querySelector('.app-scroll');
+      const from=el?.scrollTop;
+      if(el)msg.top=el.scrollTop+=msg.by;
+      if(!el||el.scrollTop===from){reply({pageScroll:msg.by});return;}
+    }
+    if(!el)return;
+    const theme=msg.type==='click'&&el.closest('[data-action="pick-theme-style"]');
+    if(theme){reply({open:theme.dataset.value});return;}
+    const index=everything().indexOf(el),box=el.getBoundingClientRect();
+    Object.assign(msg,{fx:(msg.x-box.left)/box.width,fy:(msg.y-box.top)/box.height});
+    act(el,msg);
+    reply({...msg,index,now:{screen:state.screen,settingsSection:state.settingsSection,homeTab:state.homeTab,portfolio:state.portfolio,hidden:state.hidden}});
+  });
+  // Seven phones must not fight over the page's focus.
+  const {showModal}=HTMLDialogElement.prototype;
+  HTMLDialogElement.prototype.showModal=function(){this.inert=true;showModal.call(this);this.inert=false;};
+  HTMLElement.prototype.focus=()=>{};
+  Element.prototype.setPointerCapture=()=>{};
+}
 render();
+if(document.body.dataset.view==='themes')showWall(true);
+if(document.body.dataset.view==='phone')parent.postMessage({okanzo:{ready:true}},'*');
 if(params.get('tour')==='welcome')showGuidedTourWelcome();
 else if(params.get('tour')==='start')startGuidedTour();
 </script>

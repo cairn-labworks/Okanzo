@@ -379,6 +379,17 @@ before Quantity. Use **Enter / Next** to move through the fields and **Save**
 to see a centered confirmation matching the holding glance on Home. The live
 estimate (or outstanding liability amount) stays above the editor action.
 
+Six more theme styles are under review, in the prototype only: **Pearl**,
+**Enamel**, **Banknote**, **Red Ledger**, **Ink**, and **Amber**, each in Light,
+Dark, and OLED Dark. They change surfaces, color, type, and corner shapes, not
+layout, copy, or behavior. Choose **All themes** in the header, or open
+`?view=themes`, to see them beside Sage Polish. To open one on its own, use
+`?style=pearl|enamel|banknote|ledger|ink|amber`. Their styles, artwork, and
+[open-licensed typefaces](docs/prototypes/themes/OFL.txt) are in
+[docs/prototypes/themes](docs/prototypes/themes).
+
+![Okanzo's Home screen in Sage Polish and the six theme options, light and dark](docs/prototypes/themes/overview.webp)
+
 For historical design studies, open
 [the Warm Minimalism end-to-end navigation study](docs/prototypes/warm-minimalism-e2e.prototype.html)
 (`?mode=studio|renders`) or
